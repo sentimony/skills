@@ -3,7 +3,7 @@ name: doc-preview
 description: Render saved Markdown, JSON, YAML, TOML, CSV or text files, including requests, specs and plans, as HTML previews with a table of contents, cross-file links, and a maintained folder README index. Use after an authoring workflow saves or edits a file, or when the user explicitly requests a preview. Not for arbitrary Markdown editing.
 argument-hint: "<path>"
 metadata:
-  version: "0.0.12"
+  version: "0.0.13"
 license: MIT
 ---
 

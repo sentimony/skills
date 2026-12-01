@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.13] - 2026-12-01
+
+### Fixed
+
+- A Markdown file that starts with YAML front matter no longer renders it as a paragraph with a setext heading: the block is shown as a `yaml` code block.
+
 ## [0.0.12] - 2026-11-21 - [0.0.115]
 
 ### Changed
