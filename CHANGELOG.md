@@ -6,13 +6,6 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
-## [0.0.122] - 2026-12-07
-
-### Changed
-
-1. `commit-all` 0.0.26: no longer slash-only; the user's words asking to commit all current changes start it too, never the agent's own initiative or another skill.
-2. README: the version column shows `commit-all` 0.0.26, and the Antigravity install command names `v0.0.122`.
-
 ## [0.0.121] - 2026-12-02
 
 ### Changed
