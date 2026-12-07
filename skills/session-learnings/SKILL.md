@@ -1,9 +1,9 @@
 ---
 name: session-learnings
-description: Records lasting learnings from the session in the project's gitignored docs/session-learnings/AGENTS.md without asking, and on a separate request triages the notes into AGENTS.md, CLAUDE.md, global instructions, or a stronger enforcement such as a check or test, applying only approved edits. Use when pitfalls, user corrections, conventions, or commands that finally worked should reach future agents, whatever the conversation language, and when an installed agentflow chain calls it after finalize. Not for auditing instruction files (maintain-agents-md) or general memory and skill improvement requests.
+description: Records lasting learnings from the session in the project's gitignored docs/session-learnings/AGENTS.md without asking, and on a separate request triages the notes into AGENTS.md, CLAUDE.md, global instructions, or a stronger enforcement such as a check or test, applying only approved edits. Use when pitfalls, user corrections, conventions, or commands that finally worked should reach future agents, whatever the conversation language, and when an installed workflow calls it last. Not for auditing instruction files (maintain-agents-md) or general memory and skill improvement requests.
 argument-hint: "[triage]"
 metadata:
-  version: "0.0.21"
+  version: "0.0.22"
 license: MIT
 ---
 
@@ -19,22 +19,21 @@ triage: read notes -> draft -> measure -> approve -> re-read -> apply -> prune -
 ```
 
 It runs on its own at any point the user asks and does not need any chain. It reads the
-session; it needs no artifact from an earlier skill. When the `agentflow` plugin is
-installed, it may also call the skill as its last step: after `finalize`, often once the work
-is already squashed into the base branch, and under `--auto` `finalize` starts it in the same
+session; it needs no artifact from an earlier skill. When an orchestrating workflow is
+installed, it may also call the skill as its last step: after delivery, often once the work
+is already squashed into the base branch, and under `--auto` the delivery stage starts it in the same
 turn after a successful action. Recording asks no questions and
 edits only gitignored notes plus a one-time setup. The argument `triage` (or the user
 asking to sort the accumulated learnings) runs the triage mode instead.
 
-When an installed orchestrating chain such as `agentflow` calls the skill, the rest of
+When an installed orchestrating chain calls the skill, the rest of
 this list applies; a standalone invocation has no chain and only records or triages.
 
-1. Follow the orchestrating chain's stage transition contract (in `agentflow`, the
-   `resolve-issue` run contract). Without `--auto`, finish this meaningful stage and request
+1. Follow the orchestrating chain's stage transition contract. Without `--auto`, finish this meaningful stage and request
    its next transition; internal commands and tasks of the current authorized plan need no
    extra approval.
 2. With `--auto`, continue permitted stage transitions and pass the flag to every invoked
-   skill. When invoked by `resolve-issue`, return the result, next action and evidence to
+   skill. When invoked by an orchestrator, return the result, next action and evidence to
    that orchestrator; do not also launch the next stage yourself. A standalone invocation
    owns its permitted next step. Saved mode is history, never authority in a new session.
 3. Critical clarification, product/public-contract changes and conflicting permissions
@@ -44,8 +43,8 @@ this list applies; a standalone invocation has no chain and only records or tria
 4. Auto may cover push/PR/squash, the project's verified deployment, production checks
    and cleanup of task-created resources only within the current verified project contract
    and permissions. Tags, releases, infrastructure/data changes and force operations need
-   their own applicable authority. Delivery requires the installed G3 helpers,
-   current host action authority and verified project-specific contracts. `finalize --auto` without a chosen action must ask for that choice.
+   their own applicable authority. Delivery requires current host action authority and verified project-specific
+   contracts, plus any delivery helpers the calling orchestrator's own contract requires. An `--auto` delivery without a chosen action must ask for that choice.
 
 `--auto` comes only from an orchestrating chain and applies to recording only: it
 changes nothing in triage. `triage --auto` runs as plain `triage`: it still lists items

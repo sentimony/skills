@@ -24,69 +24,124 @@ class WriteTests(unittest.TestCase):
                                     prepare=None, refresh=None, rotate=None)
         self.draft = make_draft(self.repo)
 
-    def test_delegated_sessions_through_fake_sibling(self):
-        scripts = Path(self.tmp.name) / 'skills/transfer-context/scripts'
-        sibling = Path(self.tmp.name) / 'skills/cross-agent/scripts'
-        scripts.mkdir(parents=True)
-        sibling.mkdir(parents=True)
-        module = scripts / 'transfer_context.py'
-        shutil.copy(ct.__file__, module)
-        fake = sibling / 'cross_agent.py'
-        host = Path(self.tmp.name) / 'host.json'
-        host.write_text('{}')
-        fields = ('session_id', 'task', 'family', 'model', 'effort',
-                  'cli_session_id', 'state', 'alive')
-        sessions = [dict(zip(fields, ('id1', 'task1', 'claude', 'model1', 'medium',
-                                      'cli1', 'running', True))),
-                    dict(zip(fields, ('id2', 'task2', 'codex', 'model2', 'high',
-                                      'cli2', 'done', False)))]
-        fake.write_text('import json, sys\nassert sys.argv[1:] == ' +
-                        repr(['--host-context', str(host), '--status']) +
-                        '\nprint(' + repr(json.dumps({'sessions': sessions})) + ')\n')
-        def invoke(*args):
-            return subprocess.run([sys.executable, str(module), *args], capture_output=True,
-                                  text=True, check=True)
-        facts = json.loads(invoke('facts', '--repo', str(self.repo), '--store', str(self.store),
-                                  '--json', '--host-context', str(host)).stdout)
+    FIELDS = ('session_id', 'task', 'family', 'model', 'effort',
+              'cli_session_id', 'state', 'alive')
+
+    def run_cli(self, *args, check=True):
+        return subprocess.run([sys.executable, ct.__file__, *args], capture_output=True,
+                              text=True, check=check)
+
+    def sessions_file(self, content, name='delegated.json'):
+        path = Path(self.tmp.name) / name
+        path.write_text(content if isinstance(content, str) else json.dumps(content))
+        return path
+
+    def base(self, command):
+        return [command, '--repo', str(self.repo), '--store', str(self.store), '--json']
+
+    def test_delegated_sessions_file_is_read_and_checkpointed(self):
+        sessions = [dict(zip(self.FIELDS, ('id1', 'task1', 'claude', 'model1', 'medium',
+                                           'cli1', 'running', True))),
+                    dict(zip(self.FIELDS, ('id2', 'task2', 'codex', 'model2', 'high',
+                                           'cli2', 'done', False)))]
+        # Extra keys in a session are ignored.
+        listed = [dict(sessions[0], extra='ignored'), sessions[1]]
+        path = self.sessions_file({'sessions': listed})
+        facts = json.loads(self.run_cli(*self.base('facts'), '--delegated-sessions', str(path)).stdout)
         self.assertEqual(facts['delegated_sessions'], sessions)
-        written = json.loads(invoke('write', '--repo', str(self.repo), '--store', str(self.store),
-                                    '--json', '--host-context', str(host), str(self.draft)).stdout)
-        self.assertEqual(ct.parse_checkpoint(Path(written['path']).read_text())[0]['delegated_sessions'], sessions)
-        without = json.loads(invoke('facts', '--repo', str(self.repo), '--store', str(self.store),
-                                    '--json').stdout)['delegated_sessions']
-        self.assertEqual(without, {'not_captured': 'no --host-context'})
-        reasons = []
-        for code in ('import sys; sys.exit(1)', "print('invalid json')"):
-            fake.write_text(code)
-            result = json.loads(invoke('facts', '--repo', str(self.repo), '--store', str(self.store),
-                                       '--json', '--host-context', str(host)).stdout)
-            reasons.append(result['delegated_sessions']['not_captured'])
-        self.assertEqual(len(set(reasons + [without['not_captured']])), 3)
-        fake.unlink()
-        result = json.loads(invoke('facts', '--repo', str(self.repo), '--store', str(self.store),
-                                   '--json', '--host-context', str(host)).stdout)
-        self.assertIn('not_captured', result['delegated_sessions'])
+        written = json.loads(self.run_cli(*self.base('write'), '--delegated-sessions', str(path),
+                                          str(self.draft)).stdout)
+        meta = ct.parse_checkpoint(Path(written['path']).read_text())[0]
+        self.assertEqual(meta['delegated_sessions'], sessions)
+        checked = json.loads(self.run_cli('validate', '--json', written['path']).stdout)
+        self.assertEqual(checked['errors'], [])
+        empty = self.sessions_file({'sessions': []})
+        facts = json.loads(self.run_cli(*self.base('facts'), '--delegated-sessions', str(empty)).stdout)
+        self.assertEqual(facts['delegated_sessions'], [])
 
-    def test_missing_sibling_launcher_records_why_it_is_not_captured(self):
-        # Plugin installs have no sibling cross-agent skill: the reason must say so.
+    def test_without_the_flag_delegated_sessions_are_not_captured(self):
+        facts = json.loads(self.run_cli(*self.base('facts')).stdout)
+        self.assertEqual(facts['delegated_sessions'],
+                         {'not_captured': 'no --delegated-sessions file'})
+        written = json.loads(self.run_cli(*self.base('write'), str(self.draft)).stdout)
+        meta = ct.parse_checkpoint(Path(written['path']).read_text())[0]
+        self.assertEqual(meta['delegated_sessions'],
+                         {'not_captured': 'no --delegated-sessions file'})
+
+    def test_bad_sessions_file_is_a_clear_error_without_traceback(self):
+        missing = Path(self.tmp.name) / 'absent.json'
+        cases = {
+            'missing': (str(missing), 'file not found'),
+            'empty path': ('', 'path is empty'),
+            'directory': (self.tmp.name, 'cannot read'),
+            'not json': (str(self.sessions_file('{not json', 'a.json')), 'invalid status JSON'),
+            'no sessions key': (str(self.sessions_file({'other': []}, 'b.json')), 'invalid status JSON'),
+            'sessions not a list': (str(self.sessions_file({'sessions': 'x'}, 'c.json')), 'invalid status JSON'),
+            'missing field': (str(self.sessions_file({'sessions': [{'session_id': 'a'}]}, 'd.json')),
+                              'invalid status JSON'),
+            'top level list': (str(self.sessions_file([], 'e.json')), 'invalid status JSON'),
+            'top level null': (str(self.sessions_file('null', 'f.json')), 'invalid status JSON'),
+            'NaN value': (str(self.sessions_file('{"sessions": [{"session_id": "a", "task": "t", "family": "f", "model": "m", "effort": "e", "cli_session_id": "c", "state": "s", "alive": NaN}]}', 'g.json')), 'invalid status JSON'),
+            'deep nesting': (str(self.sessions_file('[' * 100000, 'h.json')), 'invalid status JSON'),
+        }
+        for name, (path, message) in cases.items():
+            for command in ('facts', 'write'):
+                with self.subTest(case=name, command=command):
+                    extra = [str(self.draft)] if command == 'write' else []
+                    result = self.run_cli(*self.base(command), '--delegated-sessions', path,
+                                          *extra, check=False)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertNotIn('Traceback', result.stdout + result.stderr)
+                    error = json.loads(result.stdout)['errors'][0]
+                    self.assertIn('--delegated-sessions', error)
+                    self.assertIn(message, error)
+        self.assertFalse(self.store.exists() and any(self.store.glob('*.md')))
+
+    def test_no_launcher_is_looked_up_next_to_the_skill(self):
         scripts = Path(self.tmp.name) / 'skills/transfer-context/scripts'
+        # The sibling launcher directory the skill used to look in (built from parts on purpose).
+        launcher = Path(self.tmp.name) / 'skills' / ('cross' + '-agent') / 'scripts'
         scripts.mkdir(parents=True)
+        launcher.mkdir(parents=True)
         module = scripts / 'transfer_context.py'
         shutil.copy(ct.__file__, module)
-        host = Path(self.tmp.name) / 'host.json'
-        host.write_text('{}')
-        facts = json.loads(subprocess.run(
-            [sys.executable, str(module), 'facts', '--repo', str(self.repo), '--store',
-             str(self.store), '--json', '--host-context', str(host)],
-            capture_output=True, text=True, check=True).stdout)
-        reason = facts['delegated_sessions']['not_captured']
-        self.assertIn('cross-agent', reason)
-        self.assertIn('not installed', reason)
+        marker = Path(self.tmp.name) / 'launcher-ran'
+        (launcher / 'cross_agent.py').write_text(
+            'import pathlib; pathlib.Path(%r).write_text("ran"); print("{\\"sessions\\": []}")' % str(marker))
+        host = self.sessions_file({'sessions': []})
+        result = subprocess.run([sys.executable, str(module), *self.base('facts'),
+                                 '--delegated-sessions', str(host)], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout)['delegated_sessions'], [])
+        result = subprocess.run([sys.executable, str(module), *self.base('facts')],
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout)['delegated_sessions'],
+                         {'not_captured': 'no --delegated-sessions file'})
+        self.assertFalse(marker.exists())
 
-    def test_delegated_timeout(self):
-        with mock.patch.object(ct.subprocess, 'run', side_effect=subprocess.TimeoutExpired('fake', 30)):
-            with mock.patch.object(ct.Path, 'is_file', return_value=True):
-                self.assertIn('timeout', ct.capture_delegated('host')['not_captured'])
+    def test_old_checkpoints_still_validate_and_resume(self):
+        # Checkpoints written before this change recorded a launcher reason or a session list.
+        listed = [dict(zip(self.FIELDS, ('id1', 'task1', 'claude', 'model1', 'medium', 'cli1', 'running', True)))]
+        for reason in ('cross-agent launcher not installed next to this skill', 'no --host-context',
+                       'status timeout', listed):
+            with self.subTest(reason=reason):
+                store = Path(self.tmp.name) / ('old-' + str(abs(hash(json.dumps(reason)))))
+                args = SimpleNamespace(**dict(vars(self.args), store=str(store)))
+                if isinstance(reason, list):
+                    args.delegated_sessions = str(self.sessions_file({'sessions': reason}, 'old.json'))
+                path = ct.write_checkpoint(self.draft, args)
+                if isinstance(reason, str):
+                    text = path.read_text()
+                    old = text.replace('no --delegated-sessions file', reason)
+                    self.assertNotEqual(old, text)
+                    path.write_text(old)
+                meta = ct.parse_checkpoint(path.read_text())[0]
+                self.assertEqual(meta['delegated_sessions'],
+                                 reason if isinstance(reason, list) else {'not_captured': reason})
+                checked = json.loads(self.run_cli('validate', '--json', str(path)).stdout)
+                self.assertEqual(checked['errors'], [])
+                resumed = json.loads(self.run_cli('resume-check', '--json', '--repo', str(self.repo),
+                                                  '--store', str(store), str(path)).stdout)
+                self.assertIn(resumed['verdict'], ('fresh', 'drifted'))
 
     def test_write_idempotent_and_previous(self):
         first = ct.write_checkpoint(self.draft, self.args)

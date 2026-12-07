@@ -4,16 +4,8 @@ This skill is an original workflow informed by the review, feedback, subagent or
 and verification skills in obra/superpowers. It is not a copy of an upstream skill.
 
 The upstream material was inspected at commit b36e0829c6d0140e93cfef2ca599b1b07d4a7797
-(release v6.3.0, 2026-08-12):
-
-- requesting-code-review:
-  https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/requesting-code-review
-- receiving-code-review:
-  https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/receiving-code-review
-- subagent-driven-development:
-  https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/subagent-driven-development
-- verification-before-completion:
-  https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/verification-before-completion
+(release v6.3.0, 2026-08-12), in its skills directory:
+https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills
 
 Retained ideas:
 
@@ -30,7 +22,7 @@ Changed for this skill:
 - the target model explicitly covers committed ranges and current working trees;
 - selected untracked files and content identities are part of a working-tree boundary;
 - requirements, scope, quality, risk, evidence, and gaps are explicit brief fields;
-- review output is handed to received-review without fixing or disposition;
+- review output is handed to the findings handler without fixing or disposition;
 - stale reviews and idempotent reuse are tied to a target fingerprint;
 - harness capabilities are detected and degraded gracefully.
 

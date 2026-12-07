@@ -1,8 +1,8 @@
 ---
 name: skill-crafting
-description: Decide whether a recurring workflow needs a reusable agent skill, and design, evaluate, improve, split, merge or retire skills. Use when working on trigger boundaries, architecture, behavior contracts or effectiveness evaluation. Not for agent instruction files (maintain-agents-md), settled planning (plan-craft) or code fixes (tdd).
+description: Decide whether a recurring workflow needs a reusable agent skill, and design, evaluate, improve, split, merge or retire skills. Use when working on trigger boundaries, architecture, behavior contracts or effectiveness evaluation. Not for agent instruction files (maintain-agents-md), settled planning (plan-crafting) or code fixes (tdd).
 metadata:
-  version: "0.0.15"
+  version: "0.0.16"
 license: MIT
 ---
 
@@ -24,14 +24,14 @@ This skill decides:
 
 Route adjacent work to its owner:
 
-- `plan-craft` produces an implementation plan after requirements are settled;
+- `plan-crafting` produces an implementation plan after requirements are settled;
 - `tdd` owns test-first development for code behavior inside a skill task;
 - `maintain-agents-md` owns how instructions load across AGENTS.md, CLAUDE.md, rules, and
   SKILL.md files (always-loaded cost, duplication, conflicts); this skill owns one skill's
   capability, trigger, and evals;
 - `request-review` obtains independent review of an implementation diff;
 - `verify-gate` gives the final evidence-backed completion verdict;
-- `finalize` decides integration, preservation, and workspace cleanup.
+- `branch-finish` decides integration, preservation, and workspace cleanup.
 
 The portable eval contract and execution tooling are owned by this package. Use
 [`scripts/eval_contract.py`](scripts/eval_contract.py) and
@@ -240,7 +240,7 @@ Adjacent ownership is explicit:
 
 - use `maintain-agents-md` for auditing or restructuring existing agent instruction
   architecture, including a maintenance pass over SKILL.md files;
-- use `plan-craft` for an implementation plan after design or requirements are settled;
+- use `plan-crafting` for an implementation plan after design or requirements are settled;
 - use `tdd` for test-first code behavior that a skill task introduces;
 - use `request-review` for independent review of the resulting diff;
 - use the package eval scripts and the repository root adapters for eval execution and

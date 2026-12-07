@@ -5,18 +5,11 @@ root-cause debugging, delegated development, and verification practices in
 [obra/superpowers](https://github.com/obra/superpowers). It is not a copy of an upstream skill.
 
 The upstream material was inspected at commit `b36e0829c6d0140e93cfef2ca599b1b07d4a7797`
-(release `v6.3.0`, 2026-08-12):
-
-- [receiving-code-review](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/receiving-code-review)
-- [requesting-code-review](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/requesting-code-review)
-- [verification-before-completion](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/verification-before-completion)
-- [systematic-debugging](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/systematic-debugging)
-- [subagent-driven-development](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills/subagent-driven-development)
+(release `v6.3.0`, 2026-08-12), in its [skills directory](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797/skills).
 
 The local responsibility boundaries were checked against
-[`review-request`](https://github.com/sentimony/skills/tree/61919613972e63f2c833c1c5ad4744d7c40ad05a/plugins/skills/skills/review-request),
-[`debugging`](https://github.com/sentimony/skills/tree/61919613972e63f2c833c1c5ad4744d7c40ad05a/plugins/skills/skills/debugging), and
-[`tdd`](https://github.com/sentimony/skills/tree/61919613972e63f2c833c1c5ad4744d7c40ad05a/plugins/skills/skills/tdd).
+the review request, debugging, and test-first skills of
+[sentimony/skills at commit 6191961](https://github.com/sentimony/skills/tree/61919613972e63f2c833c1c5ad4744d7c40ad05a/plugins/skills/skills).
 
 ## Retained mechanisms
 
@@ -36,7 +29,7 @@ The local responsibility boundaries were checked against
 - Stale, duplicate, contradictory, security, test-quality, and load-bearing findings have
   explicit paths.
 - Accepted fixes produce finding-level evidence, while final integrated proof belongs to
-  `verify-gate`.
+  the completion verification.
 - The loop uses a bounded circuit breaker without importing the upstream task ledger or
   implementer orchestration.
 

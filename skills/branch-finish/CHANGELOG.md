@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.25] - 2026-12-02 - [0.0.119]
+
+### Changed
+
+- Renamed back from `finalize` (directory rename); the skill name and the mentions of renamed skills changed, no other content change. State, marker and data names recorded under either name keep working.
+
 ## [0.0.24] - 2026-12-01 - [0.0.118]
 
 ### Changed

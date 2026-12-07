@@ -28,6 +28,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -101,12 +102,19 @@ def is_github_host(scheme, host):
     return resolve_ssh_host(host) == HOST
 
 
-def project_repos(root):
+def project_repos(root, strict=False):
     repos = set()
     try:
-        lines = run(["git", "-C", str(root), "remote", "-v"]).stdout.splitlines()
+        done = run(["git", "-C", str(root), "remote", "-v"])
     except (OSError, subprocess.TimeoutExpired):
+        done = None
+    if done is None or done.returncode != 0:
+        # An empty set reads as "no github.com remote" and skips the switch silently; the
+        # project's own check must stop instead (a sibling that cannot be read is just skipped).
+        if strict:
+            raise Stop(STATE, "could not read the Git remotes")
         return repos
+    lines = done.stdout.splitlines()
     for line in lines:
         parts = line.split()
         match = REMOTE.match(parts[1]) if len(parts) > 1 else None
@@ -260,7 +268,7 @@ def read_login(root, environ):
 
 
 LEGACY_HINT = ("gh-switch: {var} is in .env/.env but not in accounts.md; account unchanged. Ask the user to "
-               "confirm the import, then run: gh_switch.py --migrate --yes")
+               "confirm the import, then run: gh_switch.py --migrate --yes --cwd {cwd}")
 
 
 def legacy_acc(root, var):
@@ -548,7 +556,7 @@ def ensure(cwd, target, environ, switch=True):
     host = environ.get("GH_HOST", "")
     if host and host.lower() != HOST:
         return None
-    repos = project_repos(root)
+    repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
     if target and normalize_target(target) not in repos:
         message = "gh-switch: no project config for this target; account unchanged"
@@ -563,7 +571,7 @@ def ensure(cwd, target, environ, switch=True):
     if not repos:
         return None
     if has_legacy(root, "GH_ACC"):
-        return LEGACY_HINT.format(var="GH_ACC")
+        return LEGACY_HINT.format(var="GH_ACC", cwd=shlex.quote(str(cwd)))
     main = main_checkout(root)
     login = adopt_login(root, main, owners_of({normalize_target(target)} if target else repos), environ)
     if login is None:
@@ -654,7 +662,7 @@ def ensure_gitlab(cwd, environ):
     if login is None:
         message = "no GL_ACC row for this project in accounts.md; the helper does not write GL_ACC itself"
         if has_legacy(root, "GL_ACC"):
-            message += ". " + LEGACY_HINT.format(var="GL_ACC")[len("gh-switch: "):]
+            message += ". " + LEGACY_HINT.format(var="GL_ACC", cwd=shlex.quote(str(cwd)))[len("gh-switch: "):]
         raise Stop(CONFIG, message)
     text = read_env(root)
     if len(hosts) > 1:
@@ -687,7 +695,7 @@ def migrate(cwd, environ, confirmed):
             raise Stop(CONFIG, f"{var} in .env/.env is empty or malformed; nothing imported") from None
         found.append((var, value))
     if not found:
-        return ["gh-switch: nothing to migrate"]
+        return [f"gh-switch: nothing to migrate for {main}/"]
     rows = read_table(environ)
     for var, value in found:
         current = lookup(rows, main, var)

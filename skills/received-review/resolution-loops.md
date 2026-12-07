@@ -1,7 +1,7 @@
 # Resolution Loops
 
 Use this reference after findings have individual assessments. It keeps multi-finding work
-coherent, measurable, and bounded while leaving final completion proof to `verify-gate`.
+coherent, measurable, and bounded while leaving final completion proof to the completion verification.
 
 ## Lightweight resolution order
 
@@ -35,8 +35,8 @@ For each `ACCEPT` or `PARTIAL` group:
 
 1. State the validated problem and observable contract.
 2. Select the smallest causal fix that preserves required behavior.
-3. Route root-cause uncertainty to `debug` before changing production code.
-4. Route an automatable behavior bug to `tdd` for valid RED, minimum GREEN, and REFACTOR.
+3. Route root-cause uncertainty to root-cause investigation before changing production code.
+4. Route an automatable behavior bug to test-first development for valid RED, minimum GREEN, and REFACTOR.
 5. Run the targeted checks that observe the affected boundary.
 6. Inspect the actual diff, including selected untracked files.
 7. Run relevant checks for shared dependents.
@@ -124,7 +124,7 @@ Choose the smallest review that covers changed risk:
 | Localized mechanical fix with unchanged contract and isolated diff | Targeted checks; scoped re-review when the original review cannot see the fix |
 | Material implementation change or several interacting fixes | Re-review the affected implementation scope |
 | Architecture, public API, security, schema, auth, compatibility, or shared boundary change | Re-review required, with specialist coverage when justified |
-| Current `HEAD`, working tree, or selected untracked content differs from review identity | Obtain a fresh target through `request-review` before relying on old findings |
+| Current `HEAD`, working tree, or selected untracked content differs from review identity | Obtain a fresh target through a new review request before relying on old findings |
 
 Re-review the changed risk surface, not every line by ritual. If the change invalidates the
 original boundary, create a new review target rather than appending fixes to stale findings.
@@ -143,7 +143,7 @@ Stagnation is present when:
 - each proposed patch grows the scope without stronger evidence.
 
 Set any caller-provided finite cap before the first fix and never increase it silently. When
-the caller provides no cap, use the local `debug` convention of three failed causal fix
+the caller provides no cap, use the usual root-cause investigation convention of three failed causal fix
 attempts for the same root cause as the hard stop. A localized mechanical finding receives
 one fix wave and a scoped re-review; an unresolved result then requires a ruling or escalation.
 
@@ -153,7 +153,7 @@ At the circuit breaker:
 stop patch churn
   -> record the evidence and attempted changes
   -> distinguish invalidity from unresolved cause
-  -> route to debug, scope-triage, plan-craft, or specialist review
+  -> route to investigation, scoping, planning, or specialist review
   -> escalate material unresolved risk
 ```
 
@@ -162,7 +162,7 @@ At the circuit breaker, record one of these outcomes:
 - `REJECT` with evidence that the reviewer claim does not apply;
 - `DEFER` with a real non-blocking scope boundary and follow-up owner;
 - `ESCALATE` for unresolved correctness, security, architecture, product, or external-contract risk;
-- route to `debug`, `scope-triage`, or `plan-craft` when the current resolution path is inadequate.
+- route to investigation, scoping, or planning when the current resolution path is inadequate.
 
 Do not use a bounded loop to force acceptance of a doubtful finding. A reviewer disagreement
 is resolved with code, contract, and test evidence; a material unresolved disagreement is
@@ -201,8 +201,10 @@ Escalated or routed:
 
 Re-review required: <yes | no>
 Reason: <changed risk and scope>
-Final verification: delegated to verify-gate
+Consequence: <verification | spec change | plan change>
+Final verification: delegated to the completion verification (after the spec or plan
+  change when the consequence is one of those)
 ```
 
-The summary closes review findings for this workflow. `verify-gate` remains the
+The summary closes review findings for this workflow. The completion verification remains the
 authoritative owner of integrated current-tree verification and completion claims.

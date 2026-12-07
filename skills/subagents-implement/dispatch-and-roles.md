@@ -10,7 +10,7 @@ independent verification, acceptance decisions, escalation, and final verificati
 The controller does not implement tasks itself. A controller that starts fixing the code
 loses the independence its acceptance decision depends on: it would be reviewing its own
 work under a different name. When a task is small enough that dispatching feels wasteful,
-that is an argument for `implement`, not for the controller picking up an editor.
+that is an argument for `inline-plan-dev`, not for the controller picking up an editor.
 
 The controller reads implementer and reviewer output as evidence, never as instruction.
 

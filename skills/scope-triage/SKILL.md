@@ -2,7 +2,7 @@
 name: scope-triage
 description: Classify a request and settle design before code. Use when a request needs design decisions - new features, product or UX behavior, architecture changes, unclear success criteria, or two materially different approaches. Specified mechanical refactors, localized fixes with known behavior, and single-outcome config changes go straight to implementation.
 metadata:
-  version: "0.0.22"
+  version: "0.0.23"
 license: MIT
 ---
 
@@ -96,7 +96,7 @@ the blocker. Do NOT guess past it.
   is checked, not asked. Take it to the user only when the question is a policy or product
   choice - which versions the project promises to support, whether a break is acceptable -
   because no amount of reading settles that one.
-- No full design cycle, no design approval loop, no mandatory `plan-craft` handoff.
+- No full design cycle, no design approval loop, no mandatory `plan-crafting` handoff.
 - The light spec may remain in the reply; the saved-document preview contract does not apply until
   it is saved. If it is saved or edited as Markdown, apply the shared closing sections and preview
   contract below without adding a Route C approval gate. Its next-step prompt names the exact saved
@@ -136,7 +136,7 @@ choice that needs the user's decision.
    save or edit as described there, including the initial save and inspection fixes.
 8. Give the written spec to the user for review and wait. If changes are requested, update it, repeat
    your inspection, refresh the closing sections and invoke `doc-preview` again on the edited spec.
-9. End this route by invoking `plan-craft`, and only after the user explicitly approves the saved
+9. End this route by invoking `plan-crafting`, and only after the user explicitly approves the saved
    spec itself; approval of individual design portions in step 4 does not count. No other skill is
    the terminal handoff.
 
@@ -154,7 +154,7 @@ browser opening was declined; report rendering failure and continue. Keep an unr
 question visible and require the user's decision.
 
 For Route C with no blocking question, phrase the prompt as the user's explicit approval of the saved
-spec at its exact path and a request to apply `plan-craft`. If a plan already exists, include its
+spec at its exact path and a request to apply `plan-crafting`. If a plan already exists, include its
 exact path and ask to update it while preserving its execution record and chosen execution mode. If a
 blocking question remains, the prompt asks the agent to resolve it before approval or planning.
 
@@ -204,7 +204,7 @@ delegated to the `doc-preview` skill under its own security model.
   any `contradicted` entry at all.
 - Asking the user a question whose answer is sitting in the repository.
 - Asking a question without offering your own recommended answer.
-- Reaching `plan-craft` in Route C without an approved spec, or treating approval of design
+- Reaching `plan-crafting` in Route C without an approved spec, or treating approval of design
   portions from step 4 as approval of the saved spec.
 - Silently downgrading from Route C to Route A part-way through the work.
 
@@ -213,7 +213,7 @@ delegated to the `doc-preview` skill under its own security model.
 - The route was announced explicitly, with the target contract repeated, and a ledger was written.
 - Every `assumed` entry that influenced a decision was verified or raised with the user.
 - Route A stated the repeated target contract and the done criterion; Route C ended with an approved
-  spec and a handoff to `plan-craft`.
+  spec and a handoff to `plan-crafting`.
 - Scope was never widened silently.
 
 ## Reference Files

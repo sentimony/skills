@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.16] - 2026-12-02 - [0.0.121]
+
+### Changed
+
+- The migration hint printed with exit 0 now ends with `--cwd <dir>`, the directory of the failing call, and `--migrate` reports `nothing to migrate for <main checkout>/`, so the project it worked on is named in every line; `SKILL.md` documents both (ihororlovskyi/skills-aiassist#252).
+- The github.com check stops with exit 5 and `could not read the Git remotes` when `git remote -v` fails, as the GitLab check does, instead of returning no remotes and skipping the switch silently; a sibling clone that cannot be read is still skipped. New tests cover both changes (ihororlovskyi/skills-aiassist#169).
+
 ## [0.0.15] - 2026-11-23 - [0.0.116]
 
 ### Changed

@@ -1,8 +1,8 @@
 ---
 name: cross-review
-description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-craft, implement, or subagents-implement reach their cross-review step. Same-host review is request-review; deciding on findings is received-review; not for spec or per-task review.
+description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement reach their cross-review step. Same-host review is request-review; deciding on findings is received-review; not for spec or per-task review.
 metadata:
-  version: "0.0.21"
+  version: "0.0.23"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -46,9 +46,9 @@ this contract.
 | Trigger | Mode | On failure |
 | --- | --- | --- |
 | User explicitly asks for a cross-review or the other agent's opinion | as requested | report the reason and offer a same-host review through `request-review` |
-| `plan-craft` saved a plan that references a spec | `plan` | one line with the reason; the plan handoff continues |
-| `plan-craft` saved a plan without a spec | none | skip silently; an explicit user request still runs `plan` |
-| `implement` or `subagents-implement` reach the final review | `implementation` | one line with the reason; the final review runs through `request-review` |
+| `plan-crafting` saved a plan that references a spec | `plan` | one line with the reason; the plan handoff continues |
+| `plan-crafting` saved a plan without a spec | none | skip silently; an explicit user request still runs `plan` |
+| `inline-plan-dev` or `subagents-implement` reach the final review | `implementation` | one line with the reason; the final review runs through `request-review` |
 | User explicitly asks to review a change made from conversation requests, with no spec or plan | `implementation` | as for any explicit request |
 
 A cross-review never blocks a plan handoff. An automatic call that cannot run returns
@@ -95,8 +95,8 @@ both explicitly. `--model` and `--effort` replace them only when the user gives 
 Effort outside the five levels is not passed on: ask the user before the run. Model
 examples and the reviewer table are in
 [cli-runtime.md](cli-runtime.md); the runner does not validate model names, so
-a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-craft`,
-`implement`, and `subagents-implement` use the defaults. Later rounds and `resume`
+a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-crafting`,
+`inline-plan-dev`, and `subagents-implement` use the defaults. Later rounds and `resume`
 keep the agent, model, and effort of the first round unless the user gives new ones.
 
 ## Workflow
@@ -164,7 +164,7 @@ detection. Pass the boundary to the runner, which then computes the file list, t
 standard exclusions, and the fingerprint and appends them to the brief:
 
 - `--target working-tree BASE` - `git diff BASE` with selected untracked files; the
-  default for the final review, including after `implement` when the plan, spec, or
+  default for the final review, including after `inline-plan-dev` when the plan, spec, or
   fixes are still uncommitted, and for a later round with uncommitted fixes;
 - `--target range BASE..HEAD` - committed changes only;
 - `--target working-tree` - uncommitted changes against `HEAD`, the usual boundary of a
@@ -307,7 +307,21 @@ Automatic rounds:
 - **Skip.** Do not start a round automatically when the last round had no accepted
   Critical or Important finding, when the round was `unavailable`, or when the user said
   not to repeat the review for this target. An explicit request on an unchanged target
-  after a clean round follows step 1.
+  after a clean round follows step 1. A goal of zero findings of every severity, set by
+  the user or the project (for example `3xPASS, 3x0`), overrides **Skip** after accepted
+  Minor fixes: run the round on the fixed tree.
+- **Not re-reviewed.** When a round is skipped but findings of any severity from the
+  previous round were accepted and fixed, the report carries
+  `Not re-reviewed: <base>..<head> (fixes for <IDs>)`, where `<base>` is the head the
+  reviewers saw and `<head>` the fixed tree, and asks the user one question: whether to run
+  a round on that delta. The round is `run --followup` with `--target range <base>..<head>`
+  for the delta, or the full target range when the fixes also change code the delta cannot
+  show. Never describe the fixed tree as cross-reviewed.
+- **Recurring findings.** When one reviewer gives accepted Critical or Important findings in
+  the same component two rounds in a row, each after the fixes of the previous ones, stop
+  before the next round and propose a design decision (narrow the input format, move it to a
+  separate issue, document the limit) with a recommendation. With an explicit round count or
+  without a user channel, put it in the round report and pick the narrowest option yourself.
 - **After round 3.** Ask before every further round and give a recommendation with its
   reason: worth it when the last round found an accepted Critical or Important finding
   whose fix changed a contract; can stop when only Minor, rejected, or deferred findings
@@ -326,7 +340,9 @@ Automatic rounds:
   with a reason) and zero findings of every severity. A count
   without a condition works as in **Requested count**.
 
-Each round report shows the round cost and the cumulative cost of the target.
+Each round report shows the round cost and the cumulative cost of the target. From round 3 it
+also shows `Recurring: <file or component> - N rounds` for every place where accepted
+findings repeat.
 
 The round counter lives in the conversation, with no state file. It is separate from the
 fix-attempt and mechanism counters of `received-review`. Write the dispositions file
@@ -335,7 +351,9 @@ rejected with reason, or deferred, and the author of each decision: `host` (the 
 `received-review`) or `owner` with the date and the owner's words. Example:
 `R3: rejected (host) - <reason>; owner not asked`, or
 `R4: deferred (owner 2026-11-15: "later") - <reason>`. The runner rejects a row without an
-author and names it.
+author and names it. Add an accepted design decision from **Recurring findings** as its own
+row (`D1: design decision (host) - <decision>`, or with the owner's date and words), so the
+reviewer does not raise the same topic again.
 
 ### 9. Follow up in the same session
 
@@ -407,8 +425,8 @@ Limits:
 | --- | --- |
 | `request-review` | Owns implementation review methodology and the finding contract this skill copies into the brief; same-host fallback. |
 | `received-review` | Validates findings, chooses dispositions, fixes accepted findings, and decides on re-review. |
-| `plan-craft` | Calls `plan` mode after saving a plan that references a spec. |
-| `implement` | Calls `implementation` mode as the final review before `verify-gate`. |
+| `plan-crafting` | Calls `plan` mode after saving a plan that references a spec. |
+| `inline-plan-dev` | Calls `implementation` mode as the final review before `verify-gate`. |
 | `subagents-implement` | Calls `implementation` mode for the whole-branch review; per-task review stays with `request-review`. |
 | `secret-hygiene` | Governs what may enter the brief and how sensitive paths are reported. |
 | `verify-gate` | Produces completion evidence; a review verdict does not replace it. |

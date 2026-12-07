@@ -1,0 +1,29 @@
+{
+  "generated": "2026-12-02",
+  "sources": [
+    {
+      "repo": "sentimony/agentic-workflow",
+      "commit": "074a36f7653e17beaf64613805c30464312bbf17",
+      "skills": [
+        "cr-received",
+        "cr-request",
+        "finalize",
+        "implement",
+        "plan-craft",
+        "resolve-ci",
+        "resolve-issue",
+        "resolve-pr",
+        "resume-task",
+        "specify",
+        "verify"
+      ]
+    },
+    {
+      "repo": "sentimony/cross-agent",
+      "commit": "52367165b49ba151538e7ab517db51776503ba5a",
+      "skills": [
+        "cross-agent"
+      ]
+    }
+  ]
+}

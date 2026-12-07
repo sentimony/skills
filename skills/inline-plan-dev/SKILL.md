@@ -1,8 +1,8 @@
 ---
-name: implement
+name: inline-plan-dev
 description: Task-by-task execution of an existing plan in the current session, with plan drift handling and verification. Use when executing a plan directly, including resuming interrupted execution. Not for subagent-driven execution (subagents-implement).
 metadata:
-  version: "0.0.25"
+  version: "0.0.27"
 license: MIT
 ---
 
@@ -11,7 +11,7 @@ license: MIT
 ## When to use and responsibility
 
 Apply this skill when an implementation plan exists and the current agent executes it in
-this session, task by task. The plan may come from `plan-craft`, from another tool, or
+this session, task by task. The plan may come from `plan-crafting`, from another tool, or
 from the user by hand. Resuming an execution that was interrupted enters here as well.
 
 ```text
@@ -39,12 +39,12 @@ Once the user chose inline execution, execution stays inline until the user expl
 Read any explicit `Execution mode` field or recorded choice on start and resume. A recorded mode
 is history, not permission to execute in a new conversation: proceed when the user has requested
 execution or resumption in the current conversation. An explicit current invocation of
-`implement` for this plan selects inline mode, even when the recorded mode differs. A recorded `inline-plan-dev` or `plan-execution` is this skill's earlier name. Before
+`inline-plan-dev` for this plan selects inline mode, even when the recorded mode differs. A recorded mode named implement or `plan-execution` is this skill's other name. Before
 switching an in-progress plan, reconcile the prior controller's state, active workers, worktrees,
 and unfinished task changes with the plan and Git; do not dispatch or edit a task while another
 live worker owns it. If another worker is active, continue only independent safe work or report
 the blocker if safe reconciliation is not possible. Once safe, add or update its `Execution mode`
-field to `implement` without erasing execution history. Otherwise a conflicting recorded
+field to `inline-plan-dev` without erasing execution history. Otherwise a conflicting recorded
 mode needs the user's decision. The availability of subagents alone is not a reason to switch.
 
 When a task genuinely is unreasonable to execute inline, say so, name
@@ -146,8 +146,8 @@ under section 2 before implementing.
 **Execute inline.** The current agent does the work. Follow the task's steps where they
 still hold, adapt them where reality moved, and keep the acceptance criteria fixed.
 
-**Per-task cross-review (optional).** Only when the user asks to run the plan "with
-`cross-agent`" or "with `cross-review`", each task is followed by one independent review:
+**Per-task cross-review (optional).** Only when the user asks to run the plan with one independent
+review per task, for example "with `cross-review`" or "with another agent CLI", each task is followed by one independent review:
 after the task's commit, one read-only reviewer from `cross-review` reviews that commit,
 and `received-review` dispositions its findings before the next task starts. Execution
 stays inline. Do not enable the mode on your own and do not infer it from `cross-review`
@@ -233,7 +233,7 @@ is in [execution-discipline.md](execution-discipline.md).
 
 | Situation | Skill | Boundary |
 | --- | --- | --- |
-| The plan does not exist yet, or scope must be reopened | `plan-craft`, `scope-triage` | They produce the plan and its acceptance criteria; this skill executes an existing one. |
+| The plan does not exist yet, or scope must be reopened | `plan-crafting`, `scope-triage` | They produce the plan and its acceptance criteria; this skill executes an existing one. |
 | Execution through scoped subagents with review gates | `subagents-implement` | It owns orchestration, its `~/.sentimony` state and reviewer loops; this skill is the inline alternative, not a reduced copy. |
 | Implementing a behavior change | `tdd` | It owns the test-first micro-cycle inside a task; this skill supplies the task's outcome and scope. |
 | An unexpected failure with an unclear cause | `debug` | It owns causal investigation; this skill resumes the same task boundary afterwards. |
@@ -242,7 +242,7 @@ is in [execution-discipline.md](execution-discipline.md).
 | Independent review of the implementation | `request-review`, `received-review` | The first owns the review methodology and is the same-host final reviewer when `cross-review` cannot run; the second dispositions findings. This skill neither reviews its own work nor decides finding validity. |
 | Final review by other agent CLIs, and the optional per-task review | `cross-review` | It owns the brief, the runner, and the result check in `implementation` mode; this skill supplies `BASE_SHA` and the initial dirty paths from the execution record. The per-task review is one read-only reviewer after a task commit, requested by the user, and is no `subagents-implement` reviewer loop. |
 | The completion claim itself | `verify-gate` | It owns the authoritative pass or fail verdict; this skill supplies fresh evidence to it. |
-| Merge, cleanup and branch lifecycle | `finalize` | It owns what happens after the plan is complete. |
+| Merge, cleanup and branch lifecycle | `branch-finish` | It owns what happens after the plan is complete. |
 | An isolated workspace is needed | `worktree-isolation` | It owns creating and handing out a safe workspace. |
 | Several units of work might run concurrently | `parallel-agents` | It owns independence assessment and bounded dispatch; inline execution is sequential by contract. |
 
@@ -300,7 +300,7 @@ the first merge add one line `Post-merge journal: <choice>` to the block (by def
 pull request from the updated default branch that records the post-merge steps), and update
 `Conclusion` and `Next step` in the last pull request before merging. For stacked pull
 requests, point the next one at the default branch before its base is merged and the base
-branch is deleted (`finalize`). The resume sequence, the reset of unproven `done` tasks, and
+branch is deleted (`branch-finish`). The resume sequence, the reset of unproven `done` tasks, and
 the base check are in
 [plan-reconciliation.md](plan-reconciliation.md#resume-from-the-execution-record).
 
@@ -367,7 +367,7 @@ Each passing row is backed by a command run against the current tree in this ses
 outcome review and matrix format are in
 [verification-and-completion.md](verification-and-completion.md). The
 completion claim itself, and the final applicable matrix, belong to `verify-gate`;
-this skill supplies the evidence for it, then hands the branch to `finalize`.
+this skill supplies the evidence for it, then hands the branch to `branch-finish`.
 
 ## 12. Record evidence, not assertions
 

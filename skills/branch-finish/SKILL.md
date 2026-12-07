@@ -1,8 +1,8 @@
 ---
-name: finalize
+name: branch-finish
 description: Integration or handoff decision for verified work, based on actual Git state and evidence. Use when verified work is ready for merging, pushing, opening a pull request, preserving or discarding a branch, or cleaning up its workspace.
 metadata:
-  version: "0.0.24"
+  version: "0.0.25"
 license: MIT
 ---
 
@@ -299,8 +299,8 @@ This skill coordinates completion and does not absorb another skill's methodolog
 | Skill | Owns |
 | --- | --- |
 | `scope-triage` | Turning a rough idea into a settled scope and specification. |
-| `plan-craft` | Writing the implementation plan. |
-| `implement` | Executing a plan inline in the current session, and the plan's state. |
+| `plan-crafting` | Writing the implementation plan. |
+| `inline-plan-dev` | Executing a plan inline in the current session, and the plan's state. |
 | `subagents-implement` | Executing a plan through scoped subagents, and its state under `~/.sentimony` (legacy `.sdd/`). |
 | `tdd` | The test-first micro-cycle inside a task. |
 | `debug` | Causal investigation of a failure. |

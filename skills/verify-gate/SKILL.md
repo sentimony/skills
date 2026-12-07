@@ -2,7 +2,7 @@
 name: verify-gate
 description: Evidence-backed pass or fail verdict on a completion claim. Use when work is about to be called done, fixed, ready, or mergeable, before a merge or pull request, a branch finish, or a handoff report.
 metadata:
-  version: "0.0.17"
+  version: "0.0.18"
 license: MIT
 ---
 
@@ -252,8 +252,8 @@ reliability. Root-cause work and further execution belong to the active workflow
 | Skill | Boundary |
 | --- | --- |
 | `scope-triage` | Routes the request; a completion claim on material work still passes this gate. |
-| `plan-craft` | Supplies acceptance criteria; this skill checks them against evidence. |
-| `implement` | Performs local verification during implementation; delegates the final authoritative gate here. |
+| `plan-crafting` | Supplies acceptance criteria; this skill checks them against evidence. |
+| `inline-plan-dev` | Performs local verification during implementation; delegates the final authoritative gate here. |
 | `subagents-implement` | Owns task orchestration; its implementer reports are input, not evidence. |
 | `tdd` | Proves behavior during implementation; GREEN is local evidence and not final proof. |
 | `debug` | Owns root cause when a failure is not understood. |
@@ -264,7 +264,7 @@ reliability. Root-cause work and further execution belong to the active workflow
 | `vitest` | Supplies test-runner mechanics for the project's actual tooling. |
 | `typescript` | Supplies typecheck mechanics and diagnostics. |
 | `worktree-isolation` | Reports which workspace is under verification; this skill verifies that tree. |
-| `finalize` | Consumes the verdict as a merge precondition; it does not invent its own verification. |
+| `branch-finish` | Consumes the verdict as a merge precondition; it does not invent its own verification. |
 
 ## Security Model
 

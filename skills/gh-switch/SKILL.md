@@ -2,7 +2,7 @@
 name: gh-switch
 description: Keep the active github.com account matching the project before gh runs. Use before any project-scoped gh command on github.com (every one in the session), when checking or switching the project account, before the first project-scoped GitLab API or glab call in a GitLab-remote project, and after gh or GitLab access failures. Not for plain git, SSH, gh help or version, auth setup or other GitHub hosts.
 metadata:
-  version: "0.0.15"
+  version: "0.0.16"
 license: MIT
 ---
 
@@ -36,7 +36,7 @@ confirmed `--migrate --yes` imports it.
 Older versions kept `GH_ACC=` and `GL_ACC=` lines in the gitignored `.env/.env`. They no
 longer pick an account. When such a line exists and the table has no row, the helper says so;
 after the user confirms, run `gh_switch.py --migrate` (lists what would be added) and then
-`gh_switch.py --migrate --yes` (adds it). A row that already holds another value is never
+`gh_switch.py --migrate --yes` (adds it), both with the same `--cwd` as the failing call. A row that already holds another value is never
 overwritten (exit 2). `.env/.env` itself is not changed.
 
 A project on a GitLab host keeps its token in `.env/.env`:
@@ -127,15 +127,15 @@ again before it ("before every later one" above).
 | 0 | stdout `GH_TOKEN="$(...)"`, stderr `gh-switch: prefix the command with ...; account unchanged` | `--no-switch` only: run the `gh` command with exactly the stdout line as its prefix |
 | 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above |
 | 0 | `gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand` | The helper found no unambiguous account. Tell the user and run the command as is. If it fails on access, suggest adding a `<main checkout>/ \| GH_ACC=<login>` row to `accounts.md` and wait; never pick an account yourself |
-| 0 | `gh-switch: GH_ACC is in .env/.env but not in accounts.md; account unchanged. ...` | An older `.env/.env` line was found. Show it to the user and ask whether to import it; only after a yes run `--migrate --yes` |
+| 0 | `gh-switch: GH_ACC is in .env/.env but not in accounts.md; account unchanged. ...` | An older `.env/.env` line was found. Show it to the user and ask whether to import it; only after a yes run the command the line gives (`--migrate --yes --cwd <dir>`, same `--cwd` as your call); a `--migrate` without `--cwd` works on the session directory, which can be another project |
 | 0 | `gh-switch: would add: <row>` (one per line) | `--migrate` without `--yes`: show the rows to the user and ask for confirmation; nothing was written |
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
-| 0 | `gh-switch: nothing to migrate` | `.env/.env` has no `GH_ACC` or `GL_ACC` line |
+| 0 | `gh-switch: nothing to migrate for <main checkout>/` | `.env/.env` of that project has no `GH_ACC` or `GL_ACC` line; the line names the project `--migrate` worked on |
 | 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run the command as is. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
 | 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no `GL_ACC` row for a GitLab remote, a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or remotes on more than one non-GitHub host | Report the message; do not run the command until the user fixes the file or the row |
 | 3 | The account is not logged in | Suggest `gh auth login --hostname github.com` for that account; do not log in yourself and do not run the command |
 | 4 | `GH_TOKEN` or `GITHUB_TOKEN` in the session environment overrides stored accounts | Report the conflict; do not run the command until the user removes the override or confirms the current credentials. A prefix on a single `gh` command is not in the helper's environment and never causes this |
-| 5 | `gh` missing or too old, unreadable state or Git remotes, invalid stored credentials, or the GitLab API unreachable, rejecting the token, redirecting, or unreadable | Report the message; do not run the command |
+| 5 | `gh` missing or too old, unreadable state or Git remotes (also in the github.com check, which no longer stays silent), invalid stored credentials, or the GitLab API unreachable, rejecting the token, redirecting, or unreadable | Report the message; do not run the command |
 | 6 | Switch failed or not confirmed | Report it without claiming a switch; do not run the command |
 | 7 | `gh-switch: GITLAB_TOKEN belongs to <user>, expected <username>` | Report it; do not run the GitLab call until the user fixes the token or GL_ACC |
 

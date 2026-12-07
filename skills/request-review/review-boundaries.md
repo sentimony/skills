@@ -119,7 +119,7 @@ An existing review is reusable only when all of these remain stable:
 4. the implementation content.
 
 Any material change to a relevant commit, tracked patch, selected untracked file, or
-review contract makes the old result stale. Hand the stale result to received-review
+review contract makes the old result stale. Hand the stale result to the findings handler
 as context when useful, while requesting a new review for the new target.
 
 If required and unrelated edits share one file, a path-level selection cannot separate

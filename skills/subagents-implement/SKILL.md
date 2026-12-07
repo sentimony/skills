@@ -1,8 +1,8 @@
 ---
 name: subagents-implement
-description: Plan execution through coordinated subagents - delegation, review, verification, integration. Use when executing an existing plan via subagents, including resuming interrupted orchestration. Not for inline execution (implement) or unrelated parallel investigations.
+description: Plan execution through coordinated subagents - delegation, review, verification, integration. Use when executing an existing plan via subagents, including resuming interrupted orchestration. Not for inline execution (inline-plan-dev) or unrelated parallel investigations.
 metadata:
-  version: "0.0.27"
+  version: "0.0.29"
 license: MIT
 ---
 
@@ -11,7 +11,7 @@ license: MIT
 ## When to use and responsibility
 
 Apply this skill when an implementation plan exists and is executed through scoped
-subagents under a controller. The plan may come from `plan-craft`, from another tool,
+subagents under a controller. The plan may come from `plan-crafting`, from another tool,
 or from the user by hand. Resuming an interrupted orchestration enters here as well.
 
 ```text
@@ -76,7 +76,7 @@ safely, leave that file untouched and report the blocker. Never relabel new edit
 dirty or exclude them from review. A displayed prompt does not authorize an action; the controller
 remains the sole writer of the record and state.
 
-A plan too vague to dispatch is returned to the user or to `plan-craft`. It is not
+A plan too vague to dispatch is returned to the user or to `plan-crafting`. It is not
 executed on guesses: an implementer given an underspecified brief invents the missing
 decision, and the controller then reviews an answer to a question nobody asked.
 
@@ -239,7 +239,7 @@ trains the controller to skip verification entirely. Procedure and examples are 
 [verification-and-completion.md](verification-and-completion.md).
 
 The controller alone writes the plan's execution record and `state.json`. An implementer
-never edits them, even when a skill it runs (such as `verify`) asks for a record line: it
+never edits them, even when a skill it runs (such as a verification skill) asks for a record line: it
 returns the line in its report and the controller adds it after accepting the task.
 
 For user-facing interface tasks, include `frontend-craft`
@@ -323,8 +323,8 @@ Parallelism is an optimization rather than a default.
 
 | Situation | Skill | Boundary |
 | --- | --- | --- |
-| The plan does not exist yet, or scope must be reopened | `plan-craft`, `scope-triage` | They produce the plan and its acceptance criteria; this skill executes an existing one. |
-| Execution directly in the current session without orchestration | `implement` | It owns the inline mode; this skill is chosen when scoped implementers, review gates and independent acceptance are wanted. |
+| The plan does not exist yet, or scope must be reopened | `plan-crafting`, `scope-triage` | They produce the plan and its acceptance criteria; this skill executes an existing one. |
+| Execution directly in the current session without orchestration | `inline-plan-dev` | It owns the inline mode; this skill is chosen when scoped implementers, review gates and independent acceptance are wanted. |
 | Implementing a behavior change inside a task | `tdd` | It owns the test-first micro-cycle; the brief supplies the outcome and scope. |
 | An unexpected failure with an unclear cause | `debug` | It owns causal investigation; the task boundary resumes afterwards. |
 | Framework mechanics and project test commands | `vitest`, `typescript` | They own tool-specific invocation; this skill decides which depth to run. |
@@ -332,7 +332,7 @@ Parallelism is an optimization rather than a default.
 | Obtaining and dispositioning review findings | `request-review`, `received-review` | The first owns the reviewer brief and review methodology, including per-task review and the same-host whole-branch fallback; the second owns finding validity and disposition. This skill owns who is dispatched and whether the task is accepted. |
 | Whole-branch review by other agent CLIs | `cross-review` | It owns the brief, the runner, and the result check in `implementation` mode; this skill supplies `base_sha` and `initial_dirty_paths` from `state.json`. Per-task review never goes through it. |
 | The completion claim itself | `verify-gate` | It owns the authoritative pass or fail verdict; this skill supplies fresh evidence to it. |
-| Merge, cleanup and branch lifecycle | `finalize` | It owns what happens after the plan is complete. |
+| Merge, cleanup and branch lifecycle | `branch-finish` | It owns what happens after the plan is complete. |
 | An isolated workspace for a task or a wave | `worktree-isolation` | It owns creating and safely handing out the workspace. |
 | Independence, isolation topology and bounded dispatch for a wave | `parallel-agents` | It owns proving independence and running the wave; this skill nominates, `parallel-agents` gives the final go/no-go. |
 
@@ -374,7 +374,7 @@ that set instead. Every row appears in the output; a row that does not apply say
 explicitly rather than being dropped, because a dropped row reads as a passed check. Each passing row is backed by a command run
 against the current tree in this session. The matrix format is in
 [verification-and-completion.md](verification-and-completion.md). Hand the
-completion claim itself to `verify-gate` and the branch lifecycle to `finalize`.
+completion claim itself to `verify-gate` and the branch lifecycle to `branch-finish`.
 The matrix commands run independently against the current working tree; load `vitest`
 when runner-specific knowledge is needed to execute or diagnose them.
 
@@ -430,7 +430,7 @@ obtain isolated
 workspaces through `worktree-isolation`. Four bounds keep that reach in check:
 verification depth follows the task's risk level in section 7, the real diff is checked
 against the brief's expected scope in section 8, a parallel wave runs only on proof of
-independence in section 11, and merge, push and branch lifecycle belong to `finalize`
+independence in section 11, and merge, push and branch lifecycle belong to `branch-finish`
 rather than to this skill. The whole-branch review in section 13 may go through
 `cross-review`, which sends the selected diff to the reviewer CLIs (by default the
 opposite agent CLI and Antigravity) and their vendor APIs

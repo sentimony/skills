@@ -59,7 +59,7 @@ The full analysis is recorded in the maintainer repository as
   outright and offers batching instead;
 - completion ends in a verification matrix of six rows by default, with `verify-gate`
   owning the final applicable set, then hands the verdict to `verify-gate` and the
-  branch lifecycle to `finalize`.
+  branch lifecycle to `branch-finish`.
 
 ## Intentionally excluded
 

@@ -1,6 +1,6 @@
 # Migrating from context-transfer
 
-`context-transfer` was renamed to `transfer-context` in 0.0.5 (plugin `cross-agent` 0.0.6); since `skills` 0.0.112 the skill ships in the `skills` plugin.
+`context-transfer` was renamed to `transfer-context` in 0.0.5 (0.0.6 in the plugin that held it before); since `skills` 0.0.112 the skill ships in the `skills` plugin.
 Checkpoints are not rewritten: the store, the environment variable and the marker keep
 their original names, so existing checkpoints resume unchanged.
 

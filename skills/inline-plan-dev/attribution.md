@@ -52,7 +52,7 @@ The full analysis is recorded in the maintainer repository as
   interrupted session;
 - `.sdd/`, `.superpowers/` and any equivalent runtime state directory under another name;
 - the mandatory handoff into branch finishing, which merges two separate decisions: this
-  skill hands the verdict to `verify-gate` and the lifecycle to `finalize`;
+  skill hands the verdict to `verify-gate` and the lifecycle to `branch-finish`;
 - subagent orchestration, reviewer loops, model routing and task ledgers, which belong to
   `subagents-implement`.
 

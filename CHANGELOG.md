@@ -6,6 +6,39 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.121] - 2026-12-02
+
+### Changed
+
+1. `gh-switch` 0.0.16: the migration hint and `--migrate` output name the project's `--cwd`, and an unreadable `git remote -v` stops the github.com check instead of skipping the switch (ihororlovskyi/skills-aiassist#252, #169).
+2. `transfer-context` 0.0.15: `resume-check` reports `not-found` for a missing checkpoint file and a `reason` for `invalid` (ihororlovskyi/skills-aiassist#254).
+3. `cross-review` 0.0.23: step 8 reports fixes that no reviewer saw, lets a zero-findings goal override **Skip**, and stops recurring findings with a design decision (ihororlovskyi/skills-aiassist#239, #253).
+
+### Fixed
+
+1. `skills-workflow` 0.0.1: the `description` is quoted, so the frontmatter parses as YAML and `gh skill publish` accepts the skill; the text is unchanged and the skill, not published before, keeps its version.
+2. README: the version column shows `cross-review` 0.0.23, `gh-switch` 0.0.16 and `transfer-context` 0.0.15, and the Antigravity install command names `v0.0.121`.
+
+## [0.0.120] - 2026-12-02
+
+### Added
+
+1. `skills-workflow` 0.0.1: an index of the skills plugin workflow (skillflow), with the order of the skills, a transition table and the mapping of review consequence types to skills. The README section "Agentic Workflow" is now "Skills Workflow" (ihororlovskyi/skills-aiassist#241).
+2. `scripts/check_skill_refs.py` and its test: CI fails when a skill names a current skill of another plugin, and when `request-review` or `received-review` names any other skill. The foreign names come from the committed snapshot `scripts/foreign-skills.json` (source commits and date), so the check needs no network; a separate step compares the snapshot with the live `main` of both sources and only warns (ihororlovskyi/skills-aiassist#241, #264).
+3. `transfer-context` 0.0.14 no longer depends on the `cross-agent` launcher: delegated sessions come from a file given with `--delegated-sessions <file>`, and the CI waiver for `transfer-context` is removed.
+
+### Changed
+
+1. Skills of this plugin no longer name or depend on skills of the `agentflow` and `cross-agent` plugins: `debug` 0.0.26, `doc-preview` 0.0.13, `inline-plan-dev` 0.0.27, `parallel-agents` 0.0.22, `plan-crafting` 0.0.34, `session-learnings` 0.0.22, `subagents-implement` 0.0.29, `tdd` 0.0.22 and `worktree-isolation` 0.0.19.
+2. `request-review` 0.0.19 and `received-review` 0.0.23 name no other skill and work as independent skills; `received-review` names the consequence of a resolution by type (`verification`, `spec change`, `plan change`) instead of a skill.
+
+## [0.0.119] - 2026-12-02
+
+### Changed
+
+1. `plan-craft` is renamed back to `plan-crafting` 0.0.33, `implement` to `inline-plan-dev` 0.0.26 and `finalize` to `branch-finish` 0.0.25 by directory rename, with no other content change; `plan-craft`, `implement` and `finalize` move to the `Deprecated` group. A recorded `implement` or `plan-execution` execution mode keeps working in `inline-plan-dev`. The `agentflow` plugin keeps its own `plan-craft`, `implement` and `finalize`.
+2. Mentions of the renamed skills are updated in `commit-all` 0.0.25, `cross-review` 0.0.22, `debug` 0.0.25, `parallel-agents` 0.0.21, `received-review` 0.0.22, `request-review` 0.0.18, `scope-triage` 0.0.23, `secret-hygiene` 0.0.10, `skill-crafting` 0.0.16, `subagents-implement` 0.0.28, `tdd` 0.0.21, `verify-gate` 0.0.18 and `worktree-isolation` 0.0.18.
+
 ## [0.0.118] - 2026-12-01
 
 ### Changed

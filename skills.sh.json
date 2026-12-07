@@ -4,12 +4,12 @@
   "groupings": [
     {
       "title": "Skills",
-      "description": "Agent skills for development, writing, and everyday engineering (scope-triage, doc-preview, plan-craft, implement, subagents-implement, worktree-isolation, parallel-agents, tdd, cross-review, request-review, received-review, debug, verify-gate, finalize, prose-craft, dashfix, negafix, skill-crafting, echarts, playwright-debug, agent-browser-debug, commit-all, gh-switch, frontend-craft, vitest, typescript, maintain-agents-md, secret-hygiene, session-learnings, transfer-context).",
+      "description": "Agent skills for development, writing, and everyday engineering (scope-triage, doc-preview, plan-crafting, inline-plan-dev, subagents-implement, worktree-isolation, parallel-agents, tdd, cross-review, request-review, received-review, debug, verify-gate, branch-finish, prose-craft, dashfix, negafix, skill-crafting, echarts, playwright-debug, agent-browser-debug, commit-all, gh-switch, frontend-craft, vitest, typescript, maintain-agents-md, secret-hygiene, session-learnings, transfer-context, skills-workflow).",
       "skills": [
         "scope-triage",
         "doc-preview",
-        "plan-craft",
-        "implement",
+        "plan-crafting",
+        "inline-plan-dev",
         "subagents-implement",
         "worktree-isolation",
         "parallel-agents",
@@ -19,7 +19,7 @@
         "received-review",
         "debug",
         "verify-gate",
-        "finalize",
+        "branch-finish",
         "prose-craft",
         "dashfix",
         "negafix",
@@ -35,33 +35,34 @@
         "maintain-agents-md",
         "secret-hygiene",
         "session-learnings",
-        "transfer-context"
+        "transfer-context",
+        "skills-workflow"
       ]
     },
     {
       "title": "Deprecated",
-      "description": "Skills that were renamed (scope-check → doc-preview · git-worktree-isolation → worktree-isolation · workspace-isolation → worktree-isolation · maintaining-agent-context → maintain-agents-md · inline-plan-dev → implement · subagent-plan-dev → subagents-implement · agent-instructions → maintain-agents-md · plan-crafting → plan-craft · plan-execution → implement · plan-orchestration → subagents-implement · debugging → debug · review-request → request-review · review-resolution → received-review · verification-gate → verify-gate · branch-finish → finalize · md-preview → doc-preview · prose-crafting → prose-craft · frontend-crafting → frontend-craft · web-debug → playwright-debug · webapp-debugger → agent-browser-debug) or moved to another repository (none). No files remain under these names.",
+      "description": "Skills that were renamed (scope-check → doc-preview · git-worktree-isolation → worktree-isolation · workspace-isolation → worktree-isolation · maintaining-agent-context → maintain-agents-md · subagent-plan-dev → subagents-implement · agent-instructions → maintain-agents-md · plan-execution → inline-plan-dev · plan-orchestration → subagents-implement · debugging → debug · review-request → request-review · review-resolution → received-review · verification-gate → verify-gate · plan-craft → plan-crafting · implement → inline-plan-dev · finalize → branch-finish · md-preview → doc-preview · prose-crafting → prose-craft · frontend-crafting → frontend-craft · web-debug → playwright-debug · webapp-debugger → agent-browser-debug) or moved to another repository (none). No files remain under these names.",
       "skills": [
         "scope-check",
         "git-worktree-isolation",
         "workspace-isolation",
         "maintaining-agent-context",
-        "inline-plan-dev",
         "subagent-plan-dev",
         "agent-instructions",
-        "plan-crafting",
         "plan-execution",
         "plan-orchestration",
         "debugging",
         "review-request",
         "review-resolution",
         "verification-gate",
-        "branch-finish",
         "md-preview",
         "prose-crafting",
         "frontend-crafting",
         "web-debug",
-        "webapp-debugger"
+        "webapp-debugger",
+        "plan-craft",
+        "implement",
+        "finalize"
       ]
     }
   ]

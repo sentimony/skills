@@ -1,8 +1,8 @@
 ---
-name: plan-craft
+name: plan-crafting
 description: Multi-step implementation plan from an approved design or settled requirements. Use when a plan is needed before code changes.
 metadata:
-  version: "0.0.32"
+  version: "0.0.34"
 license: MIT
 ---
 
@@ -10,7 +10,7 @@ license: MIT
 
 ## Plan contract
 
-Tell the user at the outset: "I'll use plan-craft to prepare the implementation plan."
+Tell the user at the outset: "I'll use plan-crafting to prepare the implementation plan."
 Unless the user explicitly directs another location, save the document at
 `docs/plans/YYMMDDTHHMM-<feature-name>.md`. The prefix is the local time of saving
 (`date +%y%m%dT%H%M`) and `<feature-name>` is a kebab-case name of at most 24 characters.
@@ -46,7 +46,7 @@ in the constraints, one per line; they apply to every task.
 ```markdown
 # [Deliverable] Implementation Plan
 
-> **For agentic workers:** Execute in this session with `implement`, or delegate scoped work using `subagents-implement`. Track actions with numbered checkbox (`1. [ ]`) syntax.
+> **For agentic workers:** Execute in this session with `inline-plan-dev`, or delegate scoped work using `subagents-implement`. Track actions with numbered checkbox (`1. [ ]`) syntax.
 
 **Goal:** [Describe the intended result in one sentence]
 
@@ -85,8 +85,8 @@ The prompt names the exact plan path. Choose the first applicable state:
    appropriate and request its continuation, preserving any chosen mode. This does not change the
    automatic review rules below. A skipped or unavailable review must not be described as passed.
 3. If all implementation tasks are done, name `verify-gate` for outstanding verification; after
-   the required gates pass, name `finalize` for the handoff decision.
-4. If review is complete, skipped, or not required and the mode is unknown, name `plan-craft` and
+   the required gates pass, name `branch-finish` for the handoff decision.
+4. If review is complete, skipped, or not required and the mode is unknown, name `plan-crafting` and
    ask to present the numbered choices in reply text without selecting one.
 5. Otherwise name the chosen execution skill and ask to start or resume according to current task
    state. A displayed prompt or historical mode does not itself authorize execution.
@@ -166,7 +166,7 @@ Stage only the files listed in this task's **Files** block. Never `git add -A` o
 When an expected output follows from a formatting rule (aligned tables, indentation, hashes,
 serialization), compute it with a throwaway script or by running the existing code, never by
 hand. Mark such a value `computed by script` with the command that reproduces it. A value that
-could not be computed is marked `verify during execution`.
+could not be computed is marked `confirm during execution`.
 
 Browser automation scripts in a plan (Playwright and similar) are drafts: the executor refines selectors against the live page during execution, because overlays, menus, and portals change what a locator sees.
 
@@ -301,7 +301,7 @@ other executor changes the mode. Before editing an in-progress plan, check for c
 writers; if one is active, defer the conflicting edit and report the blocker rather than overwrite
 their work. The selected executor reconciles prior state, workers, worktrees, and unfinished task
 changes before resuming. Once safe, update the field and preserve execution history. If a mode was
-explicitly chosen but is not recorded, add `**Execution mode:** implement` or
+explicitly chosen but is not recorded, add `**Execution mode:** inline-plan-dev` or
 `**Execution mode:** subagents-implement` near the plan header, outside the execution record.
 Refresh the closing sections and preview the saved edit. A known choice selects the execution
 skill; do not offer a fresh mode choice unless the user asks to change it. After the applicable
@@ -325,7 +325,7 @@ Execution requires an explicit mode choice and current-conversation authorizatio
 Keep the options in this order, named after the skills, each with its short description
 next to the name in the list:
 
-1. `implement` - execute the plan directly in the current agent and session, task
+1. `inline-plan-dev` - execute the plan directly in the current agent and session, task
    by task, with drift checks and proportional verification.
 2. `subagents-implement` - execute the plan through scoped subagents with review gates,
    independent verification, state tracking, and controlled escalation.
@@ -345,4 +345,4 @@ findings to `received-review` as above, and offer the same choice again for the
 corrected plan. A failed or incomplete run is reported in one line, and the choice is
 offered again.
 
-Use `implement` or `subagents-implement` to execute the plan.
+Use `inline-plan-dev` or `subagents-implement` to execute the plan.

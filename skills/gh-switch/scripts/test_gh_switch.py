@@ -403,7 +403,29 @@ class GhSwitchTest(unittest.TestCase):
         result = self.run_helper()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("is in .env/.env but not in accounts.md", result.stdout)
-        self.assertIn("--migrate --yes", result.stdout)
+        self.assertIn(f"--migrate --yes --cwd {self.project}", result.stdout)
+        self.assertEqual(self.switch_calls(), [])
+
+    def test_unreadable_remotes_stop_the_github_check(self):
+        real_run = gh_switch.run
+        failures = (
+            subprocess.TimeoutExpired(["git"], 1),
+            OSError("git missing"),
+            subprocess.CompletedProcess(["git"], 128, "", "fatal"),
+        )
+        for failure in failures:
+            def fake_run(argv, failure=failure):
+                if "remote" not in argv:
+                    return real_run(argv)
+                if isinstance(failure, BaseException):
+                    raise failure
+                return failure
+            with self.subTest(failure=type(failure).__name__), \
+                    mock.patch.object(gh_switch, "run", fake_run), \
+                    self.assertRaises(gh_switch.Stop) as caught:
+                gh_switch.ensure(self.project, None, {"HOME": str(self.home)}, switch=False)
+            self.assertEqual((caught.exception.code, str(caught.exception)),
+                             (gh_switch.STATE, "could not read the Git remotes"))
         self.assertEqual(self.switch_calls(), [])
 
     def test_invalid_table_stops_with_the_line_number(self):
@@ -811,7 +833,7 @@ class GhSwitchTest(unittest.TestCase):
     def test_migrate_with_nothing_to_import(self):
         self.write_env("OTHER=1\n")
         result = self.run_helper("--migrate", "--yes")
-        self.assertEqual((result.returncode, result.stdout), (0, "gh-switch: nothing to migrate\n"))
+        self.assertEqual((result.returncode, result.stdout), (0, f"gh-switch: nothing to migrate for {gh_switch.main_checkout(self.project)}/\n"))
         self.assertFalse(self.table().exists())
 
     def test_migrate_rejects_a_malformed_value_without_echoing_it(self):
@@ -1297,7 +1319,7 @@ class EnsureGitLabTest(unittest.TestCase):
         (directory / ".env").write_text(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n", encoding="utf-8")
         code, message = self.stop()
         self.assertEqual(code, gh_switch.CONFIG)
-        self.assertIn("--migrate --yes", message)
+        self.assertIn(f"--migrate --yes --cwd {self.project}", message)
 
     def test_duplicate_legacy_line_still_gets_the_migration_hint(self):
         directory = self.project / ".env"

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.22] - 2026-12-02 - [0.0.120]
+
+### Changed
+
+1. The description and the orchestrated-call text no longer name another plugin's chain or its stages; an installed orchestrating workflow is described generically (ihororlovskyi/skills-aiassist#241).
+
 ## [0.0.21] - 2026-12-01 - [0.0.118]
 
 ### Changed

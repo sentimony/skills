@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.23] - 2026-12-02 - [0.0.121]
+
+### Changed
+
+- Step 8 gets three rules: a skipped round after accepted fixes reports `Not re-reviewed: <base>..<head> (fixes for <IDs>)` and asks whether to review that delta, a user or project goal of zero findings overrides **Skip** after Minor fixes (ihororlovskyi/skills-aiassist#239); findings that recur in one component two rounds in a row stop the rounds and propose a design decision, the report shows `Recurring:` from round 3, and the decision goes into the dispositions file as its own row (ihororlovskyi/skills-aiassist#253).
+
+## [0.0.22] - 2026-12-02 - [0.0.119]
+
+### Changed
+
+- Mentions of renamed skills updated (`plan-craft` to `plan-crafting`, `implement` to `inline-plan-dev`, `finalize` to `branch-finish`); no other change.
+
 ## [0.0.21] - 2026-12-01 - [0.0.118]
 
 ### Changed

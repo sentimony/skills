@@ -164,5 +164,5 @@ and decides its disposition; accepted fixes land before the final verification.
 
 **Completion workflow.** The completion claim itself is not this skill's to make. Hand
 the claims, the matrix, and the evidence to `verify-gate` for the authoritative
-verdict. After a pass, `finalize` owns merge, cleanup, and branch lifecycle. This
+verdict. After a pass, `branch-finish` owns merge, cleanup, and branch lifecycle. This
 skill does not merge, push, tag, or delete a branch.

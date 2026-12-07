@@ -248,8 +248,8 @@ def main():
         page.set_viewport_size({'width': 700, 'height': 900})
         long_text = 'Опис із довгим текстом, який має переноситися за словами, а не обрізатися, навіть у вузькому вікні, бо колонка довга. '
         table = ('| Request | Plugin & skills | Description |\n| --- | --- | --- |\n'
-                 '| [20261022-0252](https://example.com/a) | `cross-agent`<sup>[0.0.7](https://github.com/sentimony/cross-agent/tree/v0.0.7/skills/cross-agent)</sup>'
-                 '<br>↳ `cross-agent`<sup>0.0.6</sup><br>↳ `parallel-agents`<sup>0.0.5</sup> | ' + long_text + '`--mode read-only\\|no-network` лишається у клітинці |\n')
+                 '| [20261022-0252](https://example.com/a) | `agent-skill`<sup>[0.0.7](https://github.com/sentimony/agent-skills/tree/v0.0.7/skills/agent-skill)</sup>'
+                 '<br>↳ `agent-skill`<sup>0.0.6</sup><br>↳ `parallel-agents`<sup>0.0.5</sup> | ' + long_text + '`--mode read-only\\|no-network` лишається у клітинці |\n')
         source.write_text(table, encoding='utf-8')
         assert render.main([str(source)], tmp_root=root) == 0
         page.goto(render.html_path(source, root).as_uri(), wait_until='networkidle')
@@ -281,10 +281,10 @@ def main():
         for tops in rows:
             assert tops and max(t[0] for t in tops) < min(t[1] for t in tops), rows
         print('PASS table short columns nowrap')
-        assert page.locator('#content td').nth(1).locator('code').nth(1).inner_text() == 'cross-agent'
+        assert page.locator('#content td').nth(1).locator('code').nth(1).inner_text() == 'agent-skill'
         print('PASS table unorg plugin and full request number')
         link = cell.locator('sup > a')
-        assert link.get_attribute('href') == 'https://github.com/sentimony/cross-agent/tree/v0.0.7/skills/cross-agent'
+        assert link.get_attribute('href') == 'https://github.com/sentimony/agent-skills/tree/v0.0.7/skills/agent-skill'
         assert link.inner_text() == '0.0.7'
         print('PASS table sup link')
         desc = page.locator('#content td').nth(2)

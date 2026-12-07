@@ -81,6 +81,20 @@ jobs:
           python scripts/check_plugin_layout.py
           python scripts/check_plugin_layout.py --self-test
 
+      - name: Check skill references
+        # Rule A: no skill names a current skill of another plugin; the foreign names come from
+        # the committed snapshot scripts/foreign-skills.json, so the step needs no network.
+        # Rule B: request-review and received-review name no other skill. A deliberate, tracked
+        # exception goes through --allow SKILL:NAME.
+        run: python scripts/check_skill_refs.py --root . --isolated request-review --isolated received-review
+
+      - name: Compare the foreign skill snapshot with live main
+        # Only warns: drift and a network failure must not fail CI. Refresh the snapshot with
+        # python scripts/check_skill_refs.py --update-snapshot and commit it.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python scripts/check_skill_refs.py --root . --compare-snapshot
+
       - name: Compile Python scripts and examples
         run: |
           python -m compileall -q scripts skills/*/scripts skills/*/examples

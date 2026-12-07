@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.22] - 2026-12-02 - [0.0.120]
+
+### Changed
+
+1. Composition boundaries name only skills of this plugin; the mentions of another plugin's skills are removed (ihororlovskyi/skills-aiassist#241).
+
+## [0.0.21] - 2026-12-02 - [0.0.119]
+
+### Changed
+
+- Mentions of renamed skills updated (`plan-craft` to `plan-crafting`, `implement` to `inline-plan-dev`, `finalize` to `branch-finish`); no other change.
+
 ## [0.0.20] - 2026-12-01 - [0.0.117]
 
 ### Changed

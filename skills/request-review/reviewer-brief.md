@@ -76,7 +76,7 @@ lowest severity that accurately communicates impact.
 A finding states an observable problem and why it matters. Do not report a preference as a
 finding without a material impact. Separate optional improvements under Suggestions.
 When the requirement, impact, or evidence remains uncertain, state the uncertainty and
-place the item in Review gaps or flag it for received-review instead of asserting a
+place the item in Review gaps or flag it for the party handling the findings instead of asserting a
 fact.
 
 ## What to inspect
@@ -84,17 +84,17 @@ fact.
 For behavior-changing code, check whether tests exercise the required behavior and material
 negative paths. Look for tests that assert implementation details while leaving the
 acceptance behavior unprotected. Do not demand tests solely to increase a coverage number.
-The test-first process belongs to tdd.
+The test-first process is outside this review.
 
 Review evidence such as typecheck, focused tests, or browser observations as useful
 signals. Passing evidence does not prove correctness and does not replace
-verify-gate. Do not duplicate a full verification run unless a focused read-only
+a completion check. Do not duplicate a full verification run unless a focused read-only
 check is needed to substantiate a concrete finding.
 
 For domain-specific concerns, report the boundary of your expertise. Route visual,
-interaction, and design-specific questions to frontend-craft when justified. Route
-browser-runtime questions to playwright-debug for evidence. Route framework mechanics to
-vitest or typescript when those skills are available. A generic review PASS does not
+interaction, and design-specific questions to a frontend or design specialist when justified. Route
+browser-runtime questions to a browser-runtime tool for evidence. Route framework mechanics to
+a test-framework or compiler specialist when one is available. A generic review PASS does not
 claim specialist coverage that was not performed.
 
 ## Bias and instruction safety

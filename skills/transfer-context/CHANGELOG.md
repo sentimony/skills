@@ -5,6 +5,16 @@ All notable changes to this skill will be documented in this file.
 Entries before 0.0.12 were written in the `sentimony/cross-agent` repository; later entries end
 with the `sentimony/skills` release that shipped the version.
 
+## [0.0.15] - 2026-12-02 - [0.0.121]
+
+1. `resume-check` returns the verdict `not-found` (exit 1) with `reason` naming the checked path when the checkpoint file does not exist, and fills `reason` for `invalid` (parse or validation errors); `reason` is `null` for other verdicts. `SKILL.md` tells the agent to say the checkpoint may have been saved on another machine or store and ask where to get it. A new test covers `not-found`, `invalid` and the exit code (ihororlovskyi/skills-aiassist#254).
+
+## [0.0.14] - 2026-12-02 - [0.0.120]
+
+1. The skill no longer depends on the delegation tool: `facts` and `write` take the status of delegated sessions from a file given with `--delegated-sessions <file>` (format in `delegated-sessions.md`) and no longer look for a launcher next to the skill. Without the flag the checkpoint records `not_captured: no --delegated-sessions file`; a missing, unreadable or invalid file stops the command with exit code 1 and a message naming the flag, without a traceback. The replaced `--host-context` option is removed. `SKILL.md`, `install.md` and `migration.md` no longer name another plugin's skill.
+2. The checkpoint format, the store path `~/.sentimony/cross-agent/context-transfer/` and the validation of existing checkpoints are unchanged: checkpoints that recorded a launcher reason or a session list still pass `validate` and `resume-check` (covered by a test).
+3. New tests cover the status file in a checkpoint, the missing flag, the invalid and missing file, the absent launcher lookup and old checkpoints (ihororlovskyi/skills-aiassist#241, #264).
+
 ## [0.0.13] - 2026-11-15 - [0.0.113]
 
 1. A single threshold mode: tokens decide the level (defaults 100000, 125000 and 150000 whether or not the window is known), and `percent` is informational when the window is known. A percentage flag or config value stays accepted: it is converted to tokens against a known window and replaced by the default token level when the window is unknown. `threshold_mode` is now always `tokens`; checkpoints that recorded `absolute` or `percentage` still validate. `hooks.md` needed no change: the hook acts only on the level names, and its tests pass unchanged.

@@ -240,6 +240,25 @@ class ResumeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn(json.loads(result.stdout)['verdict'], ('choose', 'invalid'))
 
+    def test_missing_file_is_not_found_and_invalid_has_a_reason(self):
+        path = ct.write_checkpoint(self.draft, self.args)
+        self.assertIsNone(self.check()['reason'])
+        missing = self.store / '20200101T000000Z-deadbeef.md'
+        for target in ('20200101T000000Z-deadbeef', str(missing)):
+            with self.subTest(target=target):
+                result = self.check(target)
+                self.assertEqual(result['verdict'], 'not-found')
+                self.assertIn(str(missing), result['reason'])
+                self.assertEqual(result['path'], str(missing))
+        run = subprocess.run([sys.executable, ct.__file__, 'resume-check', '--json', '--repo', str(self.repo),
+                              '--store', str(self.store), str(missing)], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual(json.loads(run.stdout)['verdict'], 'not-found')
+        path.write_text('invalid')
+        result = self.check(str(path))
+        self.assertEqual(result['verdict'], 'invalid')
+        self.assertTrue(result['reason'])
+
 
 if __name__ == '__main__':
     unittest.main()

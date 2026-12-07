@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.26] - 2026-12-07 - [0.0.122]
+
+### Changed
+
+- The skill is no longer slash-only: `disable-model-invocation` is removed and Codex allows implicit invocation, so the user's words asking to commit all current changes start it too. The agent still never starts it on its own initiative, from a description of finished work, or from another skill.
+
+## [0.0.25] - 2026-12-02 - [0.0.119]
+
+### Changed
+
+- Mentions of renamed skills updated (`plan-craft` to `plan-crafting`, `implement` to `inline-plan-dev`, `finalize` to `branch-finish`); no other change.
+
 ## [0.0.24] - 2026-12-01 - [0.0.118]
 
 ### Changed

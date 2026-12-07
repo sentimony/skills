@@ -1,10 +1,9 @@
 ---
 name: commit-all
-description: Commit all current changes at once with a generated message. Use through /commit-all when the user gives no commit message of their own.
+description: Commit all current changes at once with a generated message. Use when the user asks, through /commit-all or in words, to commit all current changes without a commit message of their own.
 metadata:
-  version: "0.0.24"
+  version: "0.0.26"
 license: MIT
-disable-model-invocation: true
 argument-hint: "[dry-run] [push|pr|pr-draft] [main] [session|repo] [<path>...]"
 ---
 
@@ -19,9 +18,9 @@ new branch the user chose in step 2, or stops to ask. The user's request is the 
 on a feature branch a normal run analyzes the tree, shows the plan, and commits in the
 same turn without asking again.
 
-Only the user's `/commit-all` starts this skill (the frontmatter bars model invocation;
-a host that ignores the flag still must not start it): never activate it from a description
-of finished work or from words alone, and never invoke it from another skill. When the
+Only the user's request starts this skill: `/commit-all`, or words that ask to commit all
+current changes ("commit everything", "commit all changes"). Never activate it on the agent's
+own initiative or from a description of finished work, and never invoke it from another skill. When the
 user supplies their own commit message, commit directly without this skill.
 
 Arguments:
@@ -74,7 +73,7 @@ Arguments:
   not turn a ready one into a draft, and `pr` does not mark a draft ready.
 - Other actions after the commit in the arguments (merge, squash, branch deletion,
   switching to the default branch, deploys) are a separate request: commit first, then
-  hand them to `finalize` in the same turn, or to the commands the
+  hand them to `branch-finish` in the same turn, or to the commands the
   project's instructions name for deploys. This skill runs none of them itself.
 - A choice or condition the user phrased in the arguments in words ("in all repos where
   this session worked", "if it is main, create a branch") is a trusted answer to the
@@ -286,7 +285,7 @@ Arguments:
       `pr-draft` and an open pull request that is not a draft, add the line "PR stayed
       ready: `pr-draft` does not change its state" and name `gh pr ready <n> --undo` as the
       command the user can run to change it. Waiting for CI, requesting reviews and merging
-      stay with the user or `finalize`.
+      stay with the user or `branch-finish`.
 
 ## Mechanics
 
@@ -331,7 +330,7 @@ Arguments:
 
 ## Security Model
 
-- Trusted input is the user's `/commit-all` command and its arguments (`dry-run`, `push`,
+- Trusted input is the user's `/commit-all` command, or the same request in words, and its arguments (`dry-run`, `push`,
   `pr`, `pr-draft`, `main`, `session`, `repo`, the old `--main true|false` and `--only-this`, a path or partial-commit scope,
   paths to other repositories' roots, and a choice or condition phrased in words such as
   "in all repos" or "if main, a new branch"), and the user's
@@ -367,7 +366,7 @@ Arguments:
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`) and `gh pr edit`; these are its only
   network calls. Other post-commit actions in the arguments do not widen this list; they
-  pass to `finalize`. It never passes `--no-verify`. Untracked files that may hold secrets
+  pass to `branch-finish`. It never passes `--no-verify`. Untracked files that may hold secrets
   are handled by step 4 of the workflow.
 
 ## Amend

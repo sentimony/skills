@@ -132,7 +132,7 @@ Use these questions in order for each record:
 7. Does the proposed fix remove the cause while preserving required behavior and scope?
 
 If a question has no answer, record the missing evidence. Use `NEEDS DECISION` when the
-missing answer changes a material disposition. Use `debug` when causal investigation is
+missing answer changes a material disposition. Use root-cause investigation when causal investigation is
 the missing method.
 
 ## Special relationships
@@ -177,8 +177,8 @@ fix. A local-looking change can have a larger impact than the reviewer's severit
 
 Keep optional suggestions separate from findings. A request to rewrite a module, add a new
 feature, or improve unrelated naming is not an accepted fix unless requirements or validated
-risk require it. A material scope expansion returns to `scope-triage`, followed by
-`plan-craft` when planning depth is needed.
+risk require it. A material scope expansion returns to scoping, followed by
+planning when planning depth is needed.
 
 ## Duplicates and contradictions
 
@@ -200,13 +200,13 @@ for convenience.
 
 ## Domain routing cues
 
-- A correctness or regression concern with an automatable behavior belongs in a `tdd` RED,
+- A correctness or regression concern with an automatable behavior belongs in a test-first RED,
   GREEN, and REFACTOR cycle.
 - A test-quality concern asks whether the test reaches the promised behavior and can detect
   a meaningful regression. Coverage percentage alone cannot close it.
-- A TypeScript, module-resolution, or compiler concern uses `typescript` mechanics.
-- A Vitest environment, collection, mock, snapshot, or runner concern uses `vitest` mechanics.
-- A browser-runtime claim uses `playwright-debug` evidence.
-- A visual, accessibility, or design judgment uses `frontend-craft` review.
+- A TypeScript, module-resolution, or compiler concern uses TypeScript specialist mechanics.
+- A Vitest environment, collection, mock, snapshot, or runner concern uses test-runner specialist mechanics.
+- A browser-runtime claim uses browser-runtime evidence.
+- A visual, accessibility, or design judgment uses frontend design review.
 - A security concern keeps threat path, boundary, permissions, input control, and impact
   explicit. A missing failing test does not establish safety.
