@@ -291,7 +291,7 @@ Arguments:
       `gh api repos/<owner>/<repo> --jq '{squash_merge_commit_title,squash_merge_commit_message}'`.
       When the message is not `PR_BODY`, add one report line: the description will not reach
       the squash commit, and `gh api -X PATCH repos/<owner>/<repo> -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`
-      changes it (admin rights; `scr` can set it too). The skill never changes repository
+      changes it (admin rights). The skill never changes repository
       settings itself.
    5. Report the pushed range and the pull request URL, and say when it is a draft. When
       `pr-draft` turned a ready pull request into a draft, say so in one line. Waiting for
