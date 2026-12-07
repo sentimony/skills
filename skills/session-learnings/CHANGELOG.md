@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.23] - 2026-12-07 - [0.0.122]
+
+### Changed
+
+1. Recording and triage reports no longer end with a `Next step:` line: the report ends with `Learnings: <n> -> <file>`, and a chain over the size limit is reported as bytes over the limit with a note that a triage is due.
+
 ## [0.0.22] - 2026-12-02 - [0.0.120]
 
 ### Changed
