@@ -2,7 +2,7 @@
 name: gh-switch
 description: Keep the active github.com account matching the project before gh runs. Use before any project-scoped gh command on github.com (every one in the session), when checking or switching the project account, before the first project-scoped GitLab API or glab call in a GitLab-remote project, and after gh or GitLab access failures. Not for plain git, SSH, gh help or version, auth setup or other GitHub hosts.
 metadata:
-  version: "0.0.16"
+  version: "0.0.17"
 license: MIT
 ---
 
@@ -50,7 +50,8 @@ that it belongs to the GL_ACC row and stops the call when it does not. A project
 GitLab remote and no GL_ACC row stops the check (exit 2) instead of staying silent.
 
 Tokens stay out of this workflow. Do not run `gh auth token` except as the command
-substitution that `--no-switch` prints, inside the same `gh` command; do not pass
+substitution that `--no-switch` prints, inside the same `gh` command, and never assign its
+output to a shell variable, a list, or a loop item; do not pass
 `--show-token`, and do not print the environment or the contents of `.env/.env`. The helper reads
 GITLAB_TOKEN itself: never put it on a command line, in an environment variable, or in
 your output.
