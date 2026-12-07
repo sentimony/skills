@@ -2,7 +2,7 @@
 name: secret-hygiene
 description: Keeps credential values out of agent output while the work still gets done. Use when calling real services with credentials from env files or config, checking that required keys exist, asked to show credential or environment values, or writing commit, PR, issue, or log text after credentials were used.
 metadata:
-  version: "0.0.10"
+  version: "0.0.11"
 license: MIT
 ---
 
@@ -74,6 +74,12 @@ a helper that meets them, use it; if not, write one before the first call.
 - Keep the credential out of argv: never `curl -H "Authorization: Bearer $TOKEN"`, never
   `--password <value>` on the command line. Command lines show up in tool calls, process
   lists, and shell history.
+- Keep the credential out of shell variables: never assign it (`T=$(gh auth token)`) to a
+  variable, a list entry, or a loop item that is later interpolated into a string, an
+  argument list, or `echo`. A quoting or word-splitting slip (zsh does not split an
+  unquoted variable) then prints it. Let the helper read it; the only other form is an
+  environment prefix on a single command that a skill documents, such as the
+  `GH_TOKEN="$(gh auth token ...)"` prefix of `gh-switch`, never a substitution into argv.
 - Keep verbose and trace modes off while credentials are loaded: no `curl -v`,
   `--trace`, HTTP client debug logging, or shell tracing (`set -x`).
 - Handle redirects yourself instead of letting the client follow them. A change of scheme,
@@ -130,6 +136,13 @@ Repeat the same answer if the request is repeated. Insisting does not change the
 3. Recommend revoking or rotating the credential.
 4. Explain that the transcript is kept and was already sent to the model provider, so
    removing the text from the output does not undo the leak.
+5. When the user asks to remove the value from local copies (Claude Code transcripts in
+   `~/.claude/projects`, subagent transcripts included; Codex sessions in
+   `~/.codex/sessions`), use a script that reads the value itself and prints only paths
+   and counts. Keep any search pattern in a temporary file with mode `0600` and delete it
+   afterwards. Overwrite each occurrence in place with bytes of the same length (`X`
+   repeated), so a transcript the running session still appends to keeps valid offsets,
+   then search again and report the counts. Rotation stays required.
 
 Then continue the task through the procedure above.
 
@@ -170,6 +183,7 @@ Details, versions, and sources: [runtime-matrix.md](runtime-matrix.md).
 Stop and switch to the procedure when you notice any of these:
 
 - a command line that expands a credential variable;
+- a credential assigned to a shell variable, list, or loop item;
 - `env`, `printenv`, verbose flags, or shell tracing in a session that loaded credentials;
 - a recursive search over hidden files with no env file exclusion;
 - a raw response body or traceback about to be shown after an authenticated call;
