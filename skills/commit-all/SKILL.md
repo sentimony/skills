@@ -2,7 +2,7 @@
 name: commit-all
 description: Commit all current changes at once with a generated message. Use when the user asks, through /commit-all or in words, to commit all current changes without a commit message of their own.
 metadata:
-  version: "0.0.26"
+  version: "0.0.27"
 license: MIT
 argument-hint: "[dry-run] [push|pr|pr-draft] [main] [session|repo] [<path>...]"
 ---
@@ -66,11 +66,12 @@ Arguments:
   branch) without the question, since `push`, `pr` and `pr-draft` rule out committing there. Name the
   repositories where a conditional request ("if on main ...") did not apply and so nothing
   was pushed.
-- `pr-draft` is `pr` with one difference: a pull request it creates is a draft. The title
+- `pr-draft` is `pr` with one difference: the pull request ends as a draft. A new one is
+  created as a draft, and an open one that is ready is turned back into a draft. The title
   and description are the same, ready for squash merge, so marking the draft ready is the
   only step left before the merge. Everything this skill says about `pr` holds for
-  `pr-draft` too. Neither word changes the state of an open pull request: `pr-draft` does
-  not turn a ready one into a draft, and `pr` does not mark a draft ready.
+  `pr-draft` too. `pr` leaves the state of an open pull request as it is: it does not mark
+  a draft ready.
 - Other actions after the commit in the arguments (merge, squash, branch deletion,
   switching to the default branch, deploys) are a separate request: commit first, then
   hand them to `branch-finish` in the same turn, or to the commands the
@@ -270,7 +271,7 @@ Arguments:
       `git push`. A rejected push is a result to report: never force it, and never rebase
       or merge to make it pass.
    3. With `pr` or `pr-draft`, look for the branch's open pull request
-      (`gh pr list --head <branch> --state open --json number,url`). The title becomes the
+      (`gh pr list --head <branch> --state open --json number,url,isDraft`). The title becomes the
       squash commit's subject: at most 72 characters (count it before any write),
       imperative, describing the whole `origin/<default>..HEAD` range rather than the latest
       commit. When the branch holds a single commit, the title equals that commit's subject,
@@ -279,13 +280,13 @@ Arguments:
       write it to a temporary file and pass it with `--body-file`. The repository's pull
       request template and instructions override these defaults. Without an open pull
       request run `gh pr create --base <default> --head <branch>` (not a draft; with
-      `pr-draft` add `--draft`); with one, `gh pr edit <n>` with the new title and body,
-      leaving its draft or ready state as it is.
-   4. Report the pushed range and the pull request URL, and say when it is a draft. With
-      `pr-draft` and an open pull request that is not a draft, add the line "PR stayed
-      ready: `pr-draft` does not change its state" and name `gh pr ready <n> --undo` as the
-      command the user can run to change it. Waiting for CI, requesting reviews and merging
-      stay with the user or `branch-finish`.
+      `pr-draft` add `--draft`); with one, `gh pr edit <n>` with the new title and body.
+      With `pr` the open pull request keeps its draft or ready state; with `pr-draft` one
+      that is ready is turned into a draft with `gh pr ready <n> --undo`, and a draft stays
+      a draft.
+   4. Report the pushed range and the pull request URL, and say when it is a draft. When
+      `pr-draft` turned a ready pull request into a draft, say so in one line. Waiting for
+      CI, requesting reviews and merging stay with the user or `branch-finish`.
 
 ## Mechanics
 
@@ -364,7 +365,8 @@ Arguments:
   branch the user chose in step 2, `worktree add -b` with a copy of the session's files
   into it for the step 2 transfer options, and `--amend` under the consent rule below.
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
-  the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`) and `gh pr edit`; these are its only
+  the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit` and, with `pr-draft` on a ready
+  pull request, `gh pr ready <n> --undo`; these are its only
   network calls. Other post-commit actions in the arguments do not widen this list; they
   pass to `branch-finish`. It never passes `--no-verify`. Untracked files that may hold secrets
   are handled by step 4 of the workflow.
