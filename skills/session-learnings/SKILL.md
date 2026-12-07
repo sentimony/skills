@@ -3,7 +3,7 @@ name: session-learnings
 description: Records lasting learnings from the session in the project's gitignored docs/session-learnings/AGENTS.md without asking, and on a separate request triages the notes into AGENTS.md, CLAUDE.md, global instructions, or a stronger enforcement such as a check or test, applying only approved edits. Use when pitfalls, user corrections, conventions, or commands that finally worked should reach future agents, whatever the conversation language, and when an installed workflow calls it last. Not for auditing instruction files (maintain-agents-md) or general memory and skill improvement requests.
 argument-hint: "[triage]"
 metadata:
-  version: "0.0.22"
+  version: "0.0.23"
 license: MIT
 ---
 
@@ -226,8 +226,8 @@ overrun. Say that the notes count toward it when the host imports them (Claude C
 whether a triage is due. Besides size, name a triage as due when the notes have grown many,
 when notes conflict or have gone stale, or when a lesson repeats despite its rule; there
 are no fixed thresholds, and triage stays a separate operation that needs approval. The
-report marks the boundary for a repeat run. Its last line before `Next step` is, with the
-absolute path of the notes file:
+report marks the boundary for a repeat run. Its last line is, with the absolute path of the
+notes file:
 
 ```text
 Learnings: <n> -> <file>
@@ -236,9 +236,7 @@ Learnings: <n> -> <file>
 When nothing was written, that line is `Learnings: 0 -> none`.
 
 When the chain with the notes is over the limit, or its margin is smaller than a typical
-record, name the bytes over the limit and end with
-``Next step: `/session-learnings` - triage, chain over limit by <n> B`` (or `... margin <n> B`)
-instead of `none - chain complete`.
+record, name the bytes over the limit (or the margin) and say that a triage is due.
 
 ## Triage the notes
 
@@ -315,10 +313,9 @@ Then, for each note:
 Stage, commit, or push only when the user asks; then commit these edits alone, and in a
 file that holds others' uncommitted changes, stage only your own lines.
 
-The last line of the result in triage is `Next step: none - chain complete`; when the
-heaviest chain is still over the limit after the approved edits, it is
-``Next step: `/session-learnings` - triage, chain over limit by <n> B``. Recording ends as
-step 10 says.
+When the heaviest chain is still over the limit after the approved edits, the triage report
+names the bytes over the limit and says that another triage is due. Recording ends as step
+10 says.
 
 ## When not to use
 
