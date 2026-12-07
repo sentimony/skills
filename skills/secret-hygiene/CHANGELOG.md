@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.11] - 2026-12-07 - [0.0.122]
+
+### Changed
+
+1. Step 2 and "Red flags": a credential never goes into a shell variable, list entry, or loop item that is later interpolated into a string, an argument list, or `echo`; a word-splitting slip prints it (#150).
+2. "If a value leaked": on the user's request, the value is removed from local Claude Code and Codex transcripts by a script that prints only paths and counts and overwrites each occurrence in place with bytes of the same length; rotation stays required (#150).
+
 ## [0.0.10] - 2026-12-02 - [0.0.119]
 
 ### Changed
