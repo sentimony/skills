@@ -77,8 +77,9 @@ a helper that meets them, use it; if not, write one before the first call.
 - Keep the credential out of shell variables: never assign it (`T=$(gh auth token)`) to a
   variable, a list entry, or a loop item that is later interpolated into a string, an
   argument list, or `echo`. A quoting or word-splitting slip (zsh does not split an
-  unquoted variable) then prints it. Take it by substitution inside the one command that
-  needs it, or let the helper read it.
+  unquoted variable) then prints it. Let the helper read it; the only other form is an
+  environment prefix on a single command that a skill documents, such as the
+  `GH_TOKEN="$(gh auth token ...)"` prefix of `gh-switch`, never a substitution into argv.
 - Keep verbose and trace modes off while credentials are loaded: no `curl -v`,
   `--trace`, HTTP client debug logging, or shell tracing (`set -x`).
 - Handle redirects yourself instead of letting the client follow them. A change of scheme,
