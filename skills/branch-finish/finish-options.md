@@ -86,7 +86,13 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
    request. A failed check stops the path and routes to `debug`.
 4. **Merge with the chosen method,** pinned to the verified head:
    `gh pr merge <n> --squash --match-head-commit <full sha>`. Take the method from the user's
-   request or the repository's history convention; do not assume squash. The flag takes only
+   request or the repository's history convention; do not assume squash. For a squash, pass
+   the message explicitly: right before the merge read `gh pr view <n> --json title,body`,
+   write the body to a temporary file, and run
+   `gh pr merge <n> --squash --match-head-commit <full sha> --subject "<title>" --body-file <file>`.
+   The PR description then becomes the squash commit body whatever the repository's
+   `squash_merge_commit_message` says; keep the subject within 72 characters (GitHub adds the
+   `(#<n>)` suffix). The report says the body came from the PR. The flag takes only
    a full SHA; a short one fails. Leave out `--delete-branch`: it also deletes the local
    branch before the merged tree is checked; step 7 deletes it instead.
    A pull request that changed after verification fails the pin: stop and re-verify.
