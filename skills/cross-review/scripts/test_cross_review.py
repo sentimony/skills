@@ -23,10 +23,14 @@ import cross_review as cr  # noqa: E402
 SESSION = "11111111-1111-4111-8111-111111111111"
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cross_review.py")
 ARTIFACTS = ("brief.md", "review.md", "session.txt", "run.log")
+# The defaults live only in cr.REVIEWERS; tests read them from cr.DEFAULTS.
+CODEX_MODEL, CODEX_EFFORT = cr.DEFAULTS["codex"]
+CLAUDE_MODEL, CLAUDE_EFFORT = cr.DEFAULTS["claude-code"]
+AGY_MODEL, AGY_EFFORT = cr.DEFAULTS["antigravity"]
 
 
-def expected_claude(model="claude-opus-5-5", effort="medium"):
-    # Literal list on purpose: never derive expectations from production constants.
+def expected_claude(model=CLAUDE_MODEL, effort=CLAUDE_EFFORT):
+    # Literal argv list on purpose: only the default model and effort come from cr.DEFAULTS.
     return [
         "claude", "-p", "--output-format", "json", "--model", model, "--effort", effort,
         "--permission-mode", "default", "--tools", "Read,Grep,Glob",
@@ -38,7 +42,7 @@ def expected_claude(model="claude-opus-5-5", effort="medium"):
     ]
 
 
-def expected_agy(model="gemini-4-argon", effort="medium"):
+def expected_agy(model=AGY_MODEL, effort=AGY_EFFORT):
     return [
         "agy", "--output-format", "json", "--model", model, "--effort", effort,
         "--disable-slash-commands", "--print-timeout", "0",
@@ -50,7 +54,7 @@ def trust_token(*paths):
     return "projects={%s}" % ", ".join('"%s"={trust_level="untrusted"}' % p for p in paths)
 
 
-def expected_codex(repo, run, model="gpt-6.1-sol", effort="low", trust=None):
+def expected_codex(repo, run, model=CODEX_MODEL, effort=CODEX_EFFORT, trust=None):
     return [
         "codex", "exec", "--json", "-s", "read-only", "-m", model,
         "-c", 'model_reasoning_effort="%s"' % effort,
@@ -113,10 +117,18 @@ class GuardTests(unittest.TestCase):
 
 
 class ConstantsTests(unittest.TestCase):
-    def test_defaults(self):
-        self.assertEqual(cr.DEFAULTS, {"codex": ("gpt-6.1-sol", "low"),
-                                       "claude-code": ("claude-opus-5-5", "medium"),
-                                       "antigravity": ("gemini-4-argon", "medium")})
+    def test_defaults_mirror_the_reviewer_table(self):
+        self.assertEqual(set(cr.DEFAULTS), set(cr.REVIEWERS))
+        for name, spec in cr.REVIEWERS.items():
+            with self.subTest(agent=name):
+                self.assertEqual(cr.DEFAULTS[name], (spec["model"], spec["effort"]))
+                self.assertIn(spec["effort"], cr.EFFORTS)
+                self.assertTrue(spec["model"].strip())
+                self.assertFalse(spec["model"].startswith("-"))
+                if spec["cli"] == "codex":
+                    self.assertIn(spec["model"], cr.PRICES)
+                if spec["cli"] == "claude":
+                    self.assertIn(spec["model"], cr.CLAUDE_PRICES)
 
     def test_exit_codes(self):
         self.assertEqual(
@@ -148,7 +160,7 @@ class ArgvTests(unittest.TestCase):
                                     untrusted=[str(repo.resolve())])
 
     def test_claude_run_security_argv(self):
-        self.assertEqual(self.build("claude-code", "claude-opus-5-5", "medium"),
+        self.assertEqual(self.build("claude-code", CLAUDE_MODEL, CLAUDE_EFFORT),
                          expected_claude())
 
     def test_claude_override_changes_only_model_and_effort(self):
@@ -156,7 +168,7 @@ class ArgvTests(unittest.TestCase):
                          expected_claude("claude-sonnet-x", "high"))
 
     def test_codex_run_argv(self):
-        self.assertEqual(self.build("codex", "gpt-6.1-sol", "low"),
+        self.assertEqual(self.build("codex", CODEX_MODEL, CODEX_EFFORT),
                          expected_codex(self.repo, self.run))
 
     def test_codex_override_changes_only_model_and_effort(self):
@@ -164,7 +176,7 @@ class ArgvTests(unittest.TestCase):
                          expected_codex(self.repo, self.run, "gpt-other", "high"))
 
     def test_antigravity_run_argv(self):
-        self.assertEqual(self.build("antigravity", "gemini-4-argon", "medium"),
+        self.assertEqual(self.build("antigravity", AGY_MODEL, AGY_EFFORT),
                          expected_agy())
 
     def test_antigravity_override_changes_only_model_and_effort(self):
@@ -175,11 +187,11 @@ class ArgvTests(unittest.TestCase):
         for session in ("", None, "not-a-uuid"):
             with self.subTest(session=session):
                 self.assertEqual(cr.build_run_command("antigravity", self.repo, self.run,
-                                                      "gemini-4-argon", "medium", session),
+                                                      AGY_MODEL, AGY_EFFORT, session),
                                  expected_agy())
 
     def test_paths_with_spaces_stay_single_tokens(self):
-        argv = self.build("codex", "gpt-6.1-sol", "low")
+        argv = self.build("codex", CODEX_MODEL, CODEX_EFFORT)
         self.assertIn(str(self.repo), argv)
         self.assertIn(str(self.run / "review.md"), argv)
 
@@ -191,9 +203,9 @@ class ArgvTests(unittest.TestCase):
         self.assertTrue(all(isinstance(token, str) for token in argv))
 
     def test_returns_fresh_list(self):
-        first = self.build("claude-code", "claude-opus-5-5", "medium")
+        first = self.build("claude-code", CLAUDE_MODEL, CLAUDE_EFFORT)
         first.append("--dangerously-skip-permissions")
-        self.assertEqual(self.build("claude-code", "claude-opus-5-5", "medium"),
+        self.assertEqual(self.build("claude-code", CLAUDE_MODEL, CLAUDE_EFFORT),
                          expected_claude())
 
     def assertInvalid(self, *args, **kwargs):
@@ -210,7 +222,7 @@ class ArgvTests(unittest.TestCase):
     def test_every_documented_effort_is_accepted(self):
         for effort in ("low", "medium", "high", "xhigh", "max"):
             with self.subTest(effort=effort):
-                self.assertEqual(self.build("claude-code", "claude-opus-5-5", effort),
+                self.assertEqual(self.build("claude-code", CLAUDE_MODEL, effort),
                                  expected_claude(effort=effort))
 
     def test_invalid_reviewer(self):
@@ -296,16 +308,16 @@ class SafetyMutantTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def claude_outputs(self):
-        return (cr.build_run_command("claude-code", self.repo, self.run, "claude-opus-5-5",
-                                     "medium", SESSION),
-                cr.build_resume_command("claude-code", self.repo, self.run, "claude-opus-5-5",
-                                        "medium", SESSION))
+        return (cr.build_run_command("claude-code", self.repo, self.run, CLAUDE_MODEL,
+                                     CLAUDE_EFFORT, SESSION),
+                cr.build_resume_command("claude-code", self.repo, self.run, CLAUDE_MODEL,
+                                        CLAUDE_EFFORT, SESSION))
 
     def codex_outputs(self):
         trust = [str(self.repo.resolve())]
-        return (cr.build_run_command("codex", self.repo, self.run, "gpt-6.1-sol", "low",
+        return (cr.build_run_command("codex", self.repo, self.run, CODEX_MODEL, CODEX_EFFORT,
                                      SESSION, untrusted=trust),
-                cr.build_resume_command("codex", self.repo, self.run, "gpt-6.1-sol", "low",
+                cr.build_resume_command("codex", self.repo, self.run, CODEX_MODEL, CODEX_EFFORT,
                                         SESSION, untrusted=trust))
 
     def test_unmutated_policy_matches_literals(self):
@@ -346,9 +358,9 @@ class SafetyMutantTests(unittest.TestCase):
     def test_agy_policy_mutants_break_literal_equality(self):
         def outputs():
             return (cr.build_run_command("antigravity", self.repo, self.run,
-                                         "gemini-4-argon", "medium", None),
+                                         AGY_MODEL, AGY_EFFORT, None),
                     cr.build_resume_command("antigravity", self.repo, self.run,
-                                            "gemini-4-argon", "medium", SESSION))
+                                            AGY_MODEL, AGY_EFFORT, SESSION))
 
         self.assertEqual(outputs(), (expected_agy(), expected_agy_resume(SESSION)))
         policy = list(cr._AGY_POLICY)
@@ -510,8 +522,9 @@ CLAUDE_RESUME_REPORTED = {"input": 21256, "cached_input": 18385, "cache_write": 
 
 class UsageTests(unittest.TestCase):
     def test_prices_are_the_published_table(self):
-        self.assertEqual(cr.PRICES_AS_OF, "2026-10-10")
+        self.assertEqual(cr.PRICES_AS_OF, "2026-12-07")
         self.assertEqual(cr.PRICES, {
+            "gpt-6.2-sol": (2.00, 0.10, 10.00),
             "gpt-6.1-sol": (2.00, 0.10, 10.00),
             "gpt-6-sol": (2.00, 0.20, 10.00),
             "gpt-6-astra": (10.00, 1.00, 50.00),
@@ -535,12 +548,12 @@ class UsageTests(unittest.TestCase):
         usage = cr.build_usage("claude-code", "claude-opus-5-5", "medium", tokens, None, [])
         # 300K base * 4 + 100K write * 5 + 600K hit * 0.20 + 10K out * 20, per 1M.
         self.assertEqual((usage["cost_usd"], usage["cost_basis"], usage["prices_as_of"]),
-                         (1.2 + 0.5 + 0.12 + 0.2, "price-table", "2026-10-10"))
+                         (1.2 + 0.5 + 0.12 + 0.2, "price-table", "2026-12-07"))
         cli = cr.build_usage("claude-code", "claude-opus-5-5", "medium", tokens, 3.0, [])
         self.assertEqual((cli["cost_usd"], cli["cost_basis"]), (3.0, "cli-list"))
         unknown = cr.build_usage("claude-code", "claude-new", "medium", tokens, None, [])
         self.assertEqual((unknown["cost_usd"], unknown["cost_basis"]), (None, "unknown"))
-        self.assertIn("Cost: unknown", cr.format_usage_line(unknown))
+        self.assertNotIn("Cost", cr.format_usage_line(unknown))
 
     def test_codex_events_give_session_tokens_and_skills(self):
         events = cr.parse_codex_events(PROBE_CODEX_LOG)
@@ -675,7 +688,7 @@ class UsageTests(unittest.TestCase):
             "effort": "low", "skills": ["sample"],
             "skills_note": "detected from SKILL.md reads",
             "tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139, "cost_basis": "price-table",
-            "prices_as_of": "2026-10-10", "previous_run": None,
+            "prices_as_of": "2026-12-07", "previous_run": None,
             "session_total": {"tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139,
                               "runs": 1, "complete": True},
             "round": 1,
@@ -797,7 +810,7 @@ class UsageTests(unittest.TestCase):
         line = cr.format_usage_line(usage)
         self.assertIn("Reviewer: antigravity | gemini-3.8-flash | effort high", line)
         self.assertIn("Tokens: 11,886 in (0 cached) | 2 out (0 reasoning)", line)
-        self.assertIn("Cost: unknown", line)
+        self.assertNotIn("Cost", line)
 
     def test_antigravity_resume_subtracts_tokens_only(self):
         first = cr.build_usage("antigravity", "gemini-3.8-flash", "high",
@@ -813,9 +826,7 @@ class UsageTests(unittest.TestCase):
         self.assertIsNone(second["cost_usd"])
         self.assertEqual(second["session_total"], {"tokens": reported, "cost_usd": None,
                                                    "runs": 2, "complete": True})
-        self.assertIn("Session: cost unknown over 2 runs",
-                      cr.format_usage_line(second))
-        self.assertNotIn("incomplete", cr.format_usage_line(second).split("Session")[1])
+        self.assertNotIn("Session", cr.format_usage_line(second))
         self.assertEqual(cr.resume_usage(reported, None, first, NEW_SESSION,
                                          PROBE_AGY_SESSION, "antigravity")[2],
                          "agy resumed into a different session")
@@ -848,22 +859,23 @@ class UsageTests(unittest.TestCase):
     def test_format_usage_line(self):
         codex = cr.build_usage("codex", "gpt-6.1-sol", "low", PROBE_CODEX_TOKENS, None,
                                ["sample"])
-        # Plain ASCII separators, so a non-UTF-8 stdout prints no question marks.
+        # Plain ASCII separators, so a non-UTF-8 stdout prints no question marks. The
+        # report has no cost, session, or target lines; usage.json keeps the figures.
         expected_codex = ("Reviewer: codex | gpt-6.1-sol | effort low\n"
-                          "Tokens: 48,668 in (45,056 cached) | 213 out (41 reasoning)\n"
-                          "Cost: ~$0.01 (price table 2026-10-10)")
+                          "Tokens: 48,668 in (45,056 cached) | 213 out (41 reasoning)")
         self.assertEqual(cr.format_usage_line(codex), expected_codex)
+        self.assertEqual(codex["cost_usd"], 0.0139)
         claude = cr.build_usage("claude-code", "claude-opus-5-5", "medium", None, None, [])
         expected_claude = ("Reviewer: claude-code | claude-opus-5-5 | effort medium\n"
-                           "Tokens: unknown\n"
-                           "Cost: unknown")
+                           "Tokens: unknown")
         self.assertEqual(cr.format_usage_line(claude), expected_claude)
         resumed = cr.build_usage("claude-code", "claude-opus-5-5", "medium",
                                  PROBE_CLAUDE_TOKENS, 0.0171, [], previous_run=Path("/p"),
                                  previous=None)
-        # Claude resume reports cumulative totals; without a previous total this run is unknown.
         line = cr.format_usage_line(resumed)
-        self.assertTrue("Session: ~$0.02 over 1 runs" in line, line)
+        for word in ("Cost", "Session", "Target", "$"):
+            self.assertNotIn(word, line)
+        self.assertEqual(resumed["session_total"]["cost_usd"], 0.0171)
         self.assertEqual(line, line.encode("ascii").decode("ascii"))
         unicode_model = cr.build_usage("codex", "gpt-\u00fc", "low", None, None, [])
         line = cr.format_usage_line(unicode_model)
@@ -876,13 +888,11 @@ class UsageTests(unittest.TestCase):
                                 round_no=2, rounds_previous=first)
         self.assertEqual(second["target_total"],
                          {"cost_usd": 0.0278, "runs": 2, "rounds": 2, "complete": True})
-        self.assertIn("Target: ~$0.03 over 2 rounds", cr.format_usage_line(second))
+        self.assertNotIn("Target", cr.format_usage_line(second))
         lost = cr.build_usage("codex", "gpt-6.1-sol", "low", PROBE_CODEX_TOKENS, None, [],
                               round_no=3, rounds_previous={})
         self.assertEqual(lost["target_total"],
                          {"cost_usd": 0.0139, "runs": 1, "rounds": 3, "complete": False})
-        self.assertIn("Target: ~$0.01 over 3 rounds (incomplete)",
-                      cr.format_usage_line(lost))
 
 
 # Fake reviewer sources. Each runs as a real child process via sys.executable;
@@ -1020,12 +1030,12 @@ class MainTests(RunnerTestCase):
         for name in ARTIFACTS:
             self.assertIn(str(run_dir / name), out)
         lines = out.splitlines()
-        # Last lines are the multi-line report (Reviewer, Tokens, Cost, [Session]).
-        report_start = len(lines) - 3
+        # Last lines are the report (Reviewer, Tokens).
+        report_start = len(lines) - 2
         for i in range(report_start, len(lines)):
             self.assertIn(": ", lines[i], lines[i])
         self.assertTrue(lines[report_start].startswith(
-            "Reviewer: claude-code | claude-opus-5-5 | effort medium"),
+            "Reviewer: claude-code | %s | effort %s" % (CLAUDE_MODEL, CLAUDE_EFFORT)),
                         lines[report_start])
         self.assertIn(str(run_dir / "usage.json"), out)
         for line in lines[:report_start]:
@@ -1038,7 +1048,7 @@ class MainTests(RunnerTestCase):
             code, out, _ = self.call_main(["run", "--reviewer", "claude", "--repo",
                                            str(self.repo), "--brief", str(self.brief)])
         self.assertEqual(code, 0)
-        self.assertIn("Reviewer: claude-code | claude-opus-5-5", out)
+        self.assertIn("Reviewer: claude-code | %s" % CLAUDE_MODEL, out)
 
     def test_print_run_unreadable_usage_prints_unknown(self):
         import contextlib
@@ -1055,7 +1065,9 @@ class MainTests(RunnerTestCase):
             with contextlib.redirect_stdout(buf):
                 cr._print_run(run_dir)
             out = buf.getvalue()
-            self.assertEqual(out.splitlines()[-1], "usage: unknown")
+            # Unreadable figures print an unknown line and no cost; the run never fails.
+            self.assertIn(out.splitlines()[-1], ("usage: unknown", "Tokens: unknown"))
+            self.assertNotIn("$", out)
             if content in (None, "{not json"):
                 self.assertNotIn("usage.json", out)
 
@@ -1170,11 +1182,11 @@ class RunReviewTests(RunnerTestCase):
         run_dir = self.run_fake("codex", FAKE_CODEX)
         usage = json.loads((run_dir / "usage.json").read_text())
         self.assertEqual(usage, {
-            "schema_version": 1, "reviewer": "codex", "model": "gpt-6.1-sol",
-            "effort": "low", "skills": ["sample"],
+            "schema_version": 1, "reviewer": "codex", "model": CODEX_MODEL,
+            "effort": CODEX_EFFORT, "skills": ["sample"],
             "skills_note": "detected from SKILL.md reads",
             "tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139, "cost_basis": "price-table",
-            "prices_as_of": "2026-10-10", "previous_run": None,
+            "prices_as_of": "2026-12-07", "previous_run": None,
             "session_total": {"tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139,
                               "runs": 1, "complete": True},
             "round": 1,
@@ -1492,7 +1504,7 @@ else:
 """
 
 
-def expected_claude_resume(session, model="claude-opus-5-5", effort="medium"):
+def expected_claude_resume(session, model=CLAUDE_MODEL, effort=CLAUDE_EFFORT):
     # Literal duplicate of the Task 2 policy with --resume instead of --session-id.
     return [
         "claude", "-p", "--output-format", "json", "--model", model, "--effort", effort,
@@ -1505,11 +1517,11 @@ def expected_claude_resume(session, model="claude-opus-5-5", effort="medium"):
     ]
 
 
-def expected_agy_resume(session, model="gemini-4-argon", effort="medium"):
+def expected_agy_resume(session, model=AGY_MODEL, effort=AGY_EFFORT):
     return expected_agy(model, effort) + ["--conversation", session]
 
 
-def expected_codex_resume(run, session, model="gpt-6.1-sol", effort="low", repo=None):
+def expected_codex_resume(run, session, model=CODEX_MODEL, effort=CODEX_EFFORT, repo=None):
     return [
         "codex", "exec", "resume", "--json", "-m", model,
         "-c", 'model_reasoning_effort="%s"' % effort,
@@ -1677,21 +1689,21 @@ class ResumeArgvTests(unittest.TestCase):
 
     def test_claude_resume_argv(self):
         self.assertEqual(
-            cr.build_resume_command("claude-code", self.repo, self.run, "claude-opus-5-5",
-                                    "medium", SESSION),
+            cr.build_resume_command("claude-code", self.repo, self.run, CLAUDE_MODEL,
+                                    CLAUDE_EFFORT, SESSION),
             expected_claude_resume(SESSION))
 
     def test_codex_resume_argv(self):
-        argv = cr.build_resume_command("codex", self.repo, self.run, "gpt-6.1-sol",
-                                       "low", SESSION, untrusted=[str(self.repo.resolve())])
+        argv = cr.build_resume_command("codex", self.repo, self.run, CODEX_MODEL,
+                                       CODEX_EFFORT, SESSION, untrusted=[str(self.repo.resolve())])
         self.assertEqual(argv, expected_codex_resume(self.run, SESSION, repo=self.repo))
         for banned in ("-s", "-C", "--last", "--session-id"):
             self.assertNotIn(banned, argv)
 
     def test_antigravity_resume_argv(self):
         self.assertEqual(
-            cr.build_resume_command("antigravity", self.repo, self.run, "gemini-4-argon",
-                                    "medium", SESSION),
+            cr.build_resume_command("antigravity", self.repo, self.run, AGY_MODEL,
+                                    AGY_EFFORT, SESSION),
             expected_agy_resume(SESSION))
 
     def test_overrides_change_only_model_and_effort(self):
@@ -1806,8 +1818,7 @@ class ResumeTests(RunnerTestCase):
                        "output": 50, "reasoning": 0},
             "cost_usd": 0.04, "runs": 2, "complete": True})
         output = out.getvalue().strip()
-        self.assertIn("$0.01", output)  # Cost line
-        self.assertIn("$0.04 over 2 runs", output)  # Session line
+        self.assertNotIn("$", output)  # no cost, session, or target line
         self.assertNotIn("incomplete", output)
         self.assertNotIn("usage incomplete", (new_dir / "run.log").read_text())
 
@@ -2344,8 +2355,8 @@ class FollowupTests(RunnerTestCase):
         cr.run_review("claude-code", self.repo, self.brief, None, None, self.env,
                       followup=first, dispositions=self.dispositions)
         argv = self.last_stdin()["argv"]
-        self.assertEqual(argv[argv.index("--model") + 1], "claude-opus-5-5")
-        self.assertEqual(argv[argv.index("--effort") + 1], "medium")
+        self.assertEqual(argv[argv.index("--model") + 1], CLAUDE_MODEL)
+        self.assertEqual(argv[argv.index("--effort") + 1], CLAUDE_EFFORT)
 
     def test_followup_needs_dispositions_and_a_readable_previous_run(self):
         first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)

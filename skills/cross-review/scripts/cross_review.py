@@ -30,13 +30,13 @@ DEPTH_VAR = "CROSS_REVIEW_DEPTH"
 # False for a reviewer whose cost is never known: its usage is complete with tokens
 # alone.
 REVIEWERS = {
-    "codex": {"cli": "codex", "model": "gpt-6.1-sol", "effort": "low",
+    "codex": {"cli": "codex", "model": "gpt-6.2-sol", "effort": "medium",
               "env_prefixes": ("CODEX_", "OPENAI_"), "priced": True},
     "claude-code": {"cli": "claude", "model": "claude-opus-5-5", "effort": "medium",
                     "env_prefixes": ("ANTHROPIC_", "CLAUDE_CONFIG_DIR",
                                      "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN"),
                     "priced": True},
-    "antigravity": {"cli": "agy", "model": "gemini-4-argon", "effort": "medium",
+    "antigravity": {"cli": "agy", "model": "gemini-4-neon", "effort": "medium",
                     "env_prefixes": ("AGY_", "GEMINI_API_KEY"), "priced": False},
 }
 DEFAULTS = {name: (spec["model"], spec["effort"]) for name, spec in REVIEWERS.items()}
@@ -76,12 +76,13 @@ CLAUDE_RAW = "claude-output.json"
 AGY_RAW = "agy-output.json"
 RAW_OUTPUTS = {"claude-code": CLAUDE_RAW, "antigravity": AGY_RAW}
 
-PRICES_AS_OF = "2026-10-10"
+PRICES_AS_OF = "2026-12-07"
 # Codex: USD per 1M tokens (input, cached input, output), standard tier.
 # Source: https://developers.openai.com/api/docs/pricing
 # gpt-5.6-sol carries promotional pricing at least through 2026-11-21; gpt-5.5 is the
 # under-272K-context price.
 PRICES = {
+    "gpt-6.2-sol": (2.00, 0.10, 10.00),
     "gpt-6.1-sol": (2.00, 0.10, 10.00),
     "gpt-6-sol": (2.00, 0.20, 10.00),
     "gpt-6-astra": (10.00, 1.00, 50.00),
@@ -1032,32 +1033,6 @@ def format_usage_line(usage: Mapping) -> str:
     else:
         lines.append("Tokens: unknown")
 
-    cost = usage.get("cost_usd")
-    if cost is None:
-        lines.append("Cost: unknown")
-    elif usage.get("cost_basis") == "price-table":
-        lines.append("Cost: ~$%.2f (price table %s)" % (cost, usage.get("prices_as_of")))
-    else:
-        lines.append("Cost: ~$%.2f (Claude CLI list price)" % cost)
-
-    total = usage.get("session_total")
-    if usage.get("previous_run") and isinstance(total, dict):
-        if total.get("cost_usd") is None:
-            text = "Session: cost unknown over %d runs" % total.get("runs", 0)
-        else:
-            text = "Session: ~$%.2f over %d runs" % (total["cost_usd"], total.get("runs", 0))
-        if not total.get("complete"):
-            text += " (incomplete)"
-        lines.append(text)
-    target = usage.get("target_total")
-    if isinstance(target, dict) and type(target.get("rounds")) is int and target["rounds"] > 1:
-        if target.get("cost_usd") is None:
-            text = "Target: cost unknown over %d rounds" % target["rounds"]
-        else:
-            text = "Target: ~$%.2f over %d rounds" % (target["cost_usd"], target["rounds"])
-        if not target.get("complete"):
-            text += " (incomplete)"
-        lines.append(text)
     # model and effort may hold any non-option text; keep stdout printable in a C locale.
     return "\n".join(lines).encode("ascii", "replace").decode("ascii")
 

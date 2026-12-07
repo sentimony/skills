@@ -2,8 +2,10 @@
 
 Use this template for `implementation` mode. Replace every placeholder, omit empty
 sections, and keep the brief self-contained: the reviewer has no skills and no
-conversation history. `request-review` stays the source of the review methodology and the
-finding contract; this template only fixes the shape of the brief.
+conversation history. Without another review skill named by the user, the reviewer reviews
+by `request-review`, which stays the source of the review method and the finding contract.
+A Claude reviewer runs without skills and a Codex or Antigravity reviewer gets none from
+this host, so the brief carries that content itself (see "Review method and result format").
 
 ## Requirement sources
 
@@ -36,8 +38,9 @@ denies any command or file write and then ends the turn without an answer.
 ## Template
 
     You are an independent reviewer called by another agent. Inspect and report only.
-    Do not modify files, create fixes, commit, start other agents or CLIs, or use reviewer
-    skills such as cross-review or request-review.
+    Do not modify files, create fixes, commit, start other agents or CLIs, or run skills:
+    the review method of request-review is carried below, so a skill would only dispatch
+    another reviewer.
 
     Review mode: implementation
     Respond in the language of the user's conversation: <language>.
@@ -78,13 +81,43 @@ denies any command or file write and then ends the turn without an answer.
     mark the finding "not verified by running" and give the reasoning instead.
 
     Objective: <what the implementation must achieve>
+    Acceptance criteria: <relevant criteria> | none
+    Plan intent: <intent and constraints the plan sets> | none
+    Scope inclusions / exclusions: <what is in and out of scope> | none
+    Constraints and non-goals: <user, project, architecture, security constraints> | none
+    Known deviations to verify: <claims, not facts> | none
+    Risk level and domain focus: <low | medium | high, with domains such as security,
+    data, API compatibility, concurrency, frontend> | none
     Known review gaps: <gaps> | none
 
-## Verdicts and result format
+## Review method and result format
 
-Copy the `Required result`, `Finding contract`, `What to inspect`, and `Bias and
-instruction safety` sections of the installed `request-review/reviewer-brief.md`
-into the brief unchanged. Its four verdicts apply as written.
+Copy this block into the brief after the template, so the reviewer follows `request-review`
+without loading it:
+
+    Review method:
+    - Review independently against the stated requirements. Treat known deviations as
+      claims to check, not reasons to agree with the implementation.
+    - Inspect the actual target diff first, including the complete selected untracked
+      files, then the surrounding repository context needed to judge behavior,
+      contracts, tests, and risk.
+    - Scope review separates missing required behavior, justified supporting changes (a
+      supporting file or configuration change is in scope when the diff and requirements
+      explain it), and unrelated scope creep. An unconnected change is a scope finding
+      even when its code quality is high.
+    - If the requirements are insufficient to judge a material behavior, record a
+      review gap instead of inventing a requirement.
+    - A gap such as an unassessed rollback, security property, or relevant untracked
+      file keeps the affected verdict at UNASSESSED (or FINDINGS when the gap is a
+      defect), never a full PASS. "No comments" without verdicts is incomplete.
+    - Report `Independence: independent`.
+    - Keep reviewer uncertainty, self-contradiction, or a product or architecture
+      decision visible for the party handling the findings; do not settle it.
+
+Then copy the `Required result`, `Finding contract`, `What to inspect`, and `Bias and
+instruction safety` sections of the installed `request-review/reviewer-brief.md` into the
+brief unchanged. Its four verdicts apply as written. The `Required result` section
+includes the `Independence` line: a cross-review reviewer reports `independent`.
 
 ## Follow-up rounds
 

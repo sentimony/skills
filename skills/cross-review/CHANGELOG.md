@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.24] - 2026-12-07 - [0.0.122]
+
+### Changed
+
+- New reviewer defaults in `REVIEWERS`: Codex `gpt-6.2-sol` with effort `medium` (with a `PRICES` row), Claude Code `claude-opus-5-5` with `medium`, Antigravity `gemini-4-neon` with `medium`. The table in `scripts/cross_review.py` is the only place the defaults are written: `SKILL.md`, `cli-runtime.md` (production commands use placeholders), and the tests read or point to it (sentimony/skills#153).
+- Without another review skill named, the reviewer reviews by `request-review`: both brief templates carry its review method and copy its result format, finding contract, inspection, and instruction-safety sections, for all three CLIs; the plan template keeps its own verdicts and locations (sentimony/skills#153).
+- The round report ends with a recommendation to run `/received-review`, also when there are no findings, and drops the cost, session, and target cost lines; the runner's `usage:` summary prints only `Reviewer` and `Tokens`, and `usage.json` keeps `cost_usd` and the totals (sentimony/skills#153).
+- The default maximum is 10 rounds per target in place of 3; an explicit count still replaces it and a goal reached earlier still ends the review (sentimony/skills#153).
+
 ## [0.0.23] - 2026-12-02 - [0.0.121]
 
 ### Changed

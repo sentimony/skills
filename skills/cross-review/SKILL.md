@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement reach their cross-review step. Same-host review is request-review; deciding on findings is received-review; not for spec or per-task review.
 metadata:
-  version: "0.0.23"
+  version: "0.0.24"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -89,12 +89,11 @@ reviewer: when the opposite CLI fails, Antigravity's review stands alone with th
 named. With a Gemini model it is cross-vendor for both hosts. Its read-only behavior comes
 from `agy` itself, not from the runner (see Security Model).
 
-Defaults: Codex `gpt-6.1-sol` with effort `low`; Claude `claude-opus-5-5` with effort
-`medium`; Antigravity `gemini-4-argon` with effort `medium`; the runner always passes
-both explicitly. `--model` and `--effort` replace them only when the user gives them.
+Defaults: the `REVIEWERS` table in `scripts/cross_review.py` holds each agent's model and
+effort, the only place they are written down; the runner always passes both explicitly.
+`--model` and `--effort` replace them only when the user gives them.
 Effort outside the five levels is not passed on: ask the user before the run. Model
-examples and the reviewer table are in
-[cli-runtime.md](cli-runtime.md); the runner does not validate model names, so
+examples are in [cli-runtime.md](cli-runtime.md); the runner does not validate model names, so
 a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-crafting`,
 `inline-plan-dev`, and `subagents-implement` use the defaults. Later rounds and `resume`
 keep the agent, model, and effort of the first round unless the user gives new ones.
@@ -104,9 +103,10 @@ keep the agent, model, and effort of the first round unless the user gives new o
 ### 1. Confirm the dependency and the target
 
 Locate the installed `request-review` skill next to this one (the same skills directory
-that contains this `SKILL.md`). Both modes need its
-`reviewer-brief.md`; `implementation` also needs `review-boundaries.md` (both in that skill's
-directory). If they are missing, report `dependency unavailable: request-review` and stop; an
+that contains this `SKILL.md`). Without another review skill named by the user, the
+reviewer reviews by `request-review`, and the brief carries its review content (step 5). Both
+modes need its `reviewer-brief.md`; `implementation` also needs `review-boundaries.md` (both
+in that skill's directory). If they are missing, report `dependency unavailable: request-review` and stop; an
 automatic caller applies its fallback.
 
 Capture the target identity: repository root, branch or worktree, `HEAD`, and working-tree
@@ -189,8 +189,8 @@ safe mode without skills or project customizations, and a Codex reviewer gets no
 instructions from this host, so copy into the brief everything the review depends on:
 
 - role: independent reviewer called by another agent; inspect and report only; do not edit
-  files, commit, start other agents or CLIs, or use reviewer skills such as `cross-review`
-  and `request-review`;
+  files, commit, start other agents or CLIs, or run skills (the `request-review` method is
+  carried in the brief, so a skill would only dispatch another reviewer);
 - `Review mode: plan` or `Review mode: implementation`;
 - target identity and the fingerprint from step 4;
 - requirement sources with paths and an instruction to read them first; for a Claude or
@@ -206,7 +206,11 @@ instructions from this host, so copy into the brief everything the review depend
   the reviewer does not search for it or treat it as a blocker;
 - the excluded paths and the instruction not to read them;
 - `Respond in the language of the user's conversation: <language>.`;
-- the result format and finding contract copied from `reviewer-brief.md`.
+- the review method of `request-review` and the result format, finding contract, inspection
+  and instruction-safety rules copied from `reviewer-brief.md`, as the mode's template
+  says. This is the same for all three CLIs: a Claude reviewer has no skills at all, and
+  the others get none from this host. When the user names another review skill, carry that
+  skill's review content in place of the `request-review` method.
 
 Mode-specific parts:
 
@@ -242,8 +246,9 @@ The reviewer gets an environment allowlist, not the host environment; add a miss
 authentication variable with `--pass-env NAME`. A review can take ten minutes or more and
 the runner sets no timeout: start it with the host's background mechanism and wait for the
 actual exit. A Codex host requests escalation for this one command up front. A background
-job that has not exited has produced no review. The runner prints the run directory and a
-last `usage:` line with the reviewer's model, effort, skills, tokens, and approximate cost.
+job that has not exited has produced no review. The runner prints the run directory and
+last `usage:` lines with the reviewer's model, effort, and tokens; `usage.json` also keeps
+skills and cost.
 
 Exit `0`: read `review.md` and check it in step 7. `20`: do the review yourself; never
 delegate again. `24`: start a fresh `run` with a full brief if still needed. `2` (invalid
@@ -267,25 +272,22 @@ each, then hand all findings to `received-review` in one list. Prefix each findi
 with its reviewer (`codex F1`, `antigravity F1`) and mark findings both reviewers raised
 about the same location and defect as one, citing both.
 
-Above the verdicts, show a run report built from `usage.json` (or the `usage:` line):
+Above the verdicts, show a run report built from `usage.json` (or the `usage:` lines):
 
 ```text
 Reviewer: <reviewer> · <model> · effort <effort>
 Tokens: <input> in (<cached_input> cached) · <output> out (<reasoning> reasoning)
-Cost: ≈ $<cost_usd> (<price table DATE | Claude CLI list price>)
-Session: ≈ $<session_total.cost_usd> over <runs> runs[, incomplete]   (after resume only)
-Target: ≈ $<target_total.cost_usd> over <rounds> rounds[, incomplete]   (from round 2)
 Warning: same CLI as the host, not a cross-vendor review   (explicit same-CLI --agent only)
 ```
 
-Token counts carry thousands separators (`282,797`). Add "incomplete" when the total's
-`complete` is false. Write `unknown` for any field without data, and `cost unknown` when
-the model has no price; `agy` reports no cost, so an Antigravity run always shows
-`cost unknown`. The cost is a list-price equivalent, not a bill. A missing
+Token counts carry thousands separators (`282,797`). Write `unknown` for any field without
+data. The report has no cost line: `usage.json` keeps `cost_usd` and the totals. A missing
 `usage.json` does not make the review incomplete.
 
 Show the verdicts and findings to the user, then pass them to `received-review`, which
-validates each finding and chooses its disposition. In a follow-up round's report, name the
+validates each finding and chooses its disposition. End the round report with a
+recommendation to run `/received-review` on the findings, also when there are none (then
+it says the review has nothing to validate). In a follow-up round's report, name the
 findings the host rejected on its own authority in a separate line (`Rejected by host: R3,
 ...`), so the owner sees which decisions still wait for them. Keep the run directory, the target
 fingerprint, and the reviewer session with the review record.
@@ -297,10 +299,10 @@ Automatic rounds:
 - **Start.** After `received-review` decides that another round is needed (an accepted
   material change, security, data loss, public contract, or several interacting fixes),
   start the next `cross-review` round of the same mode yourself, without asking, up to
-  and including round 3 of the same target. Each round is a fresh `run --followup` with a
-  new fingerprint and the previous findings with their dispositions. With the pair, each
-  reviewer follows up on its own previous run, and its dispositions file lists its own
-  findings.
+  and including the default limit of 10 rounds of the same target. Each round is a fresh
+  `run --followup` with a new fingerprint and the previous findings with their
+  dispositions. With the pair, each reviewer follows up on its own previous run, and its
+  dispositions file lists its own findings.
 - **Count.** Every round of the target counts, including the first automatic one and
   rounds the user requested. The target is the plan and spec paths in `plan` mode, and
   the base and branch in `implementation` mode.
@@ -322,15 +324,15 @@ Automatic rounds:
   before the next round and propose a design decision (narrow the input format, move it to a
   separate issue, document the limit) with a recommendation. With an explicit round count or
   without a user channel, put it in the round report and pick the narrowest option yourself.
-- **After round 3.** Ask before every further round and give a recommendation with its
+- **After the limit.** Ask before every further round and give a recommendation with its
   reason: worth it when the last round found an accepted Critical or Important finding
   whose fix changed a contract; can stop when only Minor, rejected, or deferred findings
   remain or when running tests catches the remaining risk better. Without a user channel,
-  stop after round 3 and put the recommendation in the report.
+  stop at the limit and put the recommendation in the report.
 
 - **Requested count.** A round count or reviewer sequence the user states explicitly
   authorizes that many rounds without further questions, even on an unchanged target and
-  after round 3; **Skip** and step 1 do not apply to them. Once the requested rounds are
+  beyond the limit; **Skip** and step 1 do not apply to them. Once the requested rounds are
   done, the usual rules apply. The round counter is kept per target, not per reviewer, so
   a second reviewer's first round continues the target's count.
 - **Count with a goal.** A count with a condition ("up to N", "N rounds, goal ...") is an
@@ -340,9 +342,8 @@ Automatic rounds:
   with a reason) and zero findings of every severity. A count
   without a condition works as in **Requested count**.
 
-Each round report shows the round cost and the cumulative cost of the target. From round 3 it
-also shows `Recurring: <file or component> - N rounds` for every place where accepted
-findings repeat.
+From round 3 each round report also shows `Recurring: <file or component> - N rounds` for
+every place where accepted findings repeat.
 
 The round counter lives in the conversation, with no state file. It is separate from the
 fix-attempt and mechanism counters of `received-review`. Write the dispositions file
