@@ -41,7 +41,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.121
 | 6 | `worktree-isolation` <sup>[0.0.19](skills/worktree-isolation/SKILL.md)</sup> | Pick the safest workspace: in place or a Git worktree. |
 | 7 | `parallel-agents` <sup>[0.0.22](skills/parallel-agents/SKILL.md)</sup> | Run independent units of work concurrently through agents. |
 | 8 | `tdd` <sup>[0.0.22](skills/tdd/SKILL.md)</sup> | Red-green-refactor development with meaningful failing tests first. |
-| 9 | `cross-review` <sup>[0.0.23](skills/cross-review/SKILL.md)</sup> | Second-opinion review by other agent CLIs. |
+| 9 | `cross-review` <sup>[0.0.24](skills/cross-review/SKILL.md)</sup> | Second-opinion review by other agent CLIs. |
 | 10 | `request-review` <sup>[0.0.19](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
 | 11 | `received-review` <sup>[0.0.23](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
 | 12 | `debug` <sup>[0.0.26](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |

@@ -22,8 +22,9 @@ ends the turn without an answer.
 ## Template
 
     You are an independent reviewer called by another agent. Inspect and report only.
-    Do not modify files, create fixes, commit, start other agents or CLIs, or use reviewer
-    skills such as cross-review or request-review.
+    Do not modify files, create fixes, commit, start other agents or CLIs, or run skills:
+    the review method of request-review is carried below, so a skill would only dispatch
+    another reviewer.
 
     Review mode: plan
     Respond in the language of the user's conversation: <language>.
@@ -69,10 +70,17 @@ Include these review questions in the brief:
 - **Verification adequacy:** does every task have a check that would catch a regression
   of the behavior the spec requires?
 
-## Result format
+## Review method and result format
 
-Copy the `Required result` and `Finding contract` sections of the installed
-`request-review/reviewer-brief.md` into the brief, with two changes:
+Without another review skill named by the user, the reviewer follows `request-review`
+here too. Copy into the brief the "Review method" block of
+[implementation-brief.md](implementation-brief.md), read for a plan: "target diff" means the
+plan and the repository code it touches, and "scope" is the plan's scope against the spec.
+
+Then copy the `Required result`, `Finding contract`, and `Bias and instruction safety`
+sections of the installed `request-review/reviewer-brief.md` into the brief (`What to
+inspect` is about test and code review of an implementation, so a plan review leaves it
+out), with two changes:
 
 1. replace its four verdict lines with the four above;
 2. allow `Location or context` to name a plan task and step, or a spec section, in place

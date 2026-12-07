@@ -39,11 +39,8 @@ model and effort, the environment prefixes the CLI needs, and whether its cost i
 (`priced`). Adding an agent means one table entry plus its command builder, read-only
 policy, usage parser, and prices when it has any; the `--agent` choices follow the table.
 
-| Agent | CLI | Default model | Default effort |
-| --- | --- | --- | --- |
-| `codex` | `codex` | `gpt-6.1-sol` | `low` |
-| `claude-code` | `claude` | `claude-opus-5-5` | `medium` |
-| `antigravity` | `agy` | `gemini-4-argon` | `medium` |
+The default model and effort of each agent are the `model` and `effort` fields of its
+`REVIEWERS` entry in `scripts/cross_review.py`, the only place they are written down.
 
 Model and effort are always passed explicitly, so the reviewer's global configuration does
 not override them. `--model` and `--effort` replace the defaults. Effort must be one of
@@ -51,10 +48,10 @@ not override them. `--model` and `--effort` replace the defaults. Effort must be
 may support fewer (Codex `models_cache.json` lists the levels per model). The model is not
 validated against a list, because model names change faster than the runner; a value that
 starts with `-` is rejected so it can never be read as a CLI flag, and an unknown model
-fails inside the reviewer CLI with code 22. Model examples: Codex `gpt-6.1-sol`,
-`gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-5`,
+fails inside the reviewer CLI with code 22. Model examples: Codex `gpt-6.2-sol`,
+`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-5`,
 `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`; Antigravity
-`gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
+`gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
 the effort suffixes it supports). Pass the id without the
 suffix: a suffixed id such as `gemini-3.8-flash-medium` that disagrees with `--effort`
 fails with exit 1. `agy models` also lists Claude and GPT-OSS ids; pass a Gemini id to
@@ -170,8 +167,7 @@ comes with exit 1 and ends with code 22. In `usage.json`, `input` is `input_toke
 In `usage.json`, `input` counts all input tokens including cache reads and writes, and
 `output` includes reasoning. The Codex cost is
 `((input - cached_input) * input_price + cached_input * cached_price + output * output_price) / 1e6`
-from `PRICES` in `cross_review.py`; a model missing there gets `cost_usd: null` and the
-run report says `cost unknown`. The Claude cost is the CLI's `total_cost_usd` at list
+from `PRICES` in `cross_review.py`; a model missing there gets `cost_usd: null`. The Claude cost is the CLI's `total_cost_usd` at list
 price; when the CLI reports tokens without a cost, the runner falls back to
 `CLAUDE_PRICES` (input, 5-minute cache write, cache hit, output), with `cost_basis:
 price-table`. To update prices, edit `PRICES`, `CLAUDE_PRICES`, and `PRICES_AS_OF` from
@@ -187,9 +183,9 @@ runner subtracts it the same way, tokens only.
 `round` is the round number of the target, and `target_total` adds the cost of every run of
 the target, followup rounds and resumes alike, with `rounds` and `complete`. The runner
 prints the `usage.json` path only when the file is readable and always ends with the
-summary lines, `usage: unknown` when it is not. The summary is plain ASCII (`|` and `~$`),
-so a stdout without UTF-8 prints no question marks; a `Target:` line appears from round 2
-on.
+summary lines (`Reviewer:` and `Tokens:`), `usage: unknown` when it is not. The summary
+is plain ASCII (`|`), so a stdout without UTF-8 prints no question marks. It carries no
+cost, session, or target line: the figures stay in `usage.json`.
 
 ## Production commands
 
@@ -201,13 +197,13 @@ than these commands.
 
 Codex run:
 
-    codex exec --json -s read-only -m gpt-6.1-sol -c model_reasoning_effort="low" \
+    codex exec --json -s read-only -m <model> -c model_reasoning_effort="<effort>" \
       -c projects={"<path>"={trust_level="untrusted"}, ...} \
       -C <repo> -o <run-dir>/review.md -
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
-    codex exec resume --json -m gpt-6.1-sol -c model_reasoning_effort="low" \
+    codex exec resume --json -m <model> -c model_reasoning_effort="<effort>" \
       -c sandbox_mode="read-only" \
       -c projects={"<path>"={trust_level="untrusted"}, ...} \
       -o <run-dir>/review.md <session-uuid> -
@@ -230,7 +226,7 @@ code 2. The set is resolved after the CLI lookup and before the run directory ex
 
 Claude run:
 
-    claude -p --output-format json --model claude-opus-5-5 --effort medium --permission-mode default \
+    claude -p --output-format json --model <model> --effort <effort> --permission-mode default \
       --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
       --disallowedTools "Write,Edit,NotebookEdit,Bash,Agent,Skill,mcp__*" \
       --strict-mcp-config --disable-slash-commands --safe-mode \
@@ -241,7 +237,7 @@ Claude resume: the same command with `--resume <session-uuid>` in place of
 
 Antigravity run, with the brief on stdin and `cwd` set to the repository:
 
-    agy --output-format json --model gemini-4-argon --effort medium \
+    agy --output-format json --model <model> --effort <effort> \
       --disable-slash-commands --print-timeout 0
 
 Antigravity resume: the same command followed by `--conversation <session-uuid>`. An
