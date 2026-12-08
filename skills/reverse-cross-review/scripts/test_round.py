@@ -287,10 +287,14 @@ class RoundTests(unittest.TestCase):
         defect = dict(suggestion, severity="Important")
         for invalid, reason in (
             (dict(report, selection="parts"), "candidate, path and hunk"),
+            (dict(report, selection="parts", parts=[{
+                "candidate": {"label": "A"}, "path": "document.txt", "hunk": "@@ -1 +1 @@",
+            }]), "candidate, path and hunk"),
             (dict(report, coverage=""), "coverage"),
             (dict(report, rationale=""), "rationale"),
             (dict(report, findings=[suggestion, defect]), "unique IDs"),
             (dict(report, findings=[defect]), "disagree"),
+            (dict(report, findings=[dict(suggestion, candidate=["A"])]), "unique IDs"),
         ):
             self.assertIn(reason, self.review(invalid, success=False)["reason"])
         (self.state / "review" / "document.txt").write_text("modified by reviewer\n")

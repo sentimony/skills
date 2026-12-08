@@ -13,8 +13,9 @@ import tempfile
 
 
 WRITERS = {"A": "codex", "B": "claude-code"}
+CANDIDATES = tuple(WRITERS)
 REVIEWER = "antigravity"
-WORKTREES = (*WRITERS, "review")
+WORKTREES = (*CANDIDATES, "review")
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 ARTIFACT_LIMIT = 1024 * 1024
 
@@ -365,7 +366,7 @@ def completed_review(root, dispatch_path):
         raise ValueError("review findings must be a list")
     ids = set()
     for finding in findings:
-        if (not isinstance(finding, dict) or finding.get("candidate") not in WRITERS
+        if (not isinstance(finding, dict) or finding.get("candidate") not in CANDIDATES
                 or finding.get("severity") not in ("Critical", "Important", "Minor", "Suggestion")
                 or not all(isinstance(finding.get(field), str) and finding[field].strip()
                            for field in ("id", "location", "evidence"))
@@ -383,7 +384,7 @@ def completed_review(root, dispatch_path):
     if report["selection"] == "parts":
         parts = report.get("parts")
         if (not isinstance(parts, list) or not parts
-                or any(not isinstance(part, dict) or part.get("candidate") not in WRITERS
+                or any(not isinstance(part, dict) or part.get("candidate") not in CANDIDATES
                        or not all(isinstance(part.get(key), str) and part[key].strip()
                                   for key in ("path", "hunk")) for part in parts)):
             raise ValueError("parts recommendation needs candidate, path and hunk for each part")
