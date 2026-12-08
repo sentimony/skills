@@ -149,7 +149,8 @@ never implies permission to merge.
    `git status` does not show ignored files, and a plain switch overwrites an ignored file
    that the base tracks. When the base is checked out in another worktree, do not switch to
    it and do not touch that worktree: use
-   `git switch --no-overwrite-ignore --detach <remote>/<base>`. When the switch refuses,
+   `git switch --no-overwrite-ignore --detach refs/remotes/<remote>/<base>`. When the
+   switch refuses,
    stop and name the files.
 3. **Stop.** Do not run `git merge`, `gh pr merge`, or any branch deletion. Report the pull
    request's state as `gh pr view <n> --json state` gives it, if there is one.
@@ -161,7 +162,8 @@ present, and the user asked to clean up. No merge runs again.
 
 1. **Sync the base.** `git fetch --prune <remote>` with the base's remote from
    `environment-and-base.md`, then `git switch --no-overwrite-ignore --detach
-   <remote>/<base>`. The cleanup does not pull into the local base: a pull can overwrite an
+   refs/remotes/<remote>/<base>` (the full ref: a local branch named `<remote>/<base>` would
+   win over the short form). The cleanup does not pull into the local base: a pull can overwrite an
    ignored file and follow another upstream than the fetched remote. When the switch
    refuses, stop and name the files.
 2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
@@ -169,7 +171,10 @@ present, and the user asked to clean up. No merge runs again.
    `git switch --no-overwrite-ignore --detach <merge sha>`.
 3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
    or the base, and report why when deletion is refused. Before deleting the remote branch,
-   compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull
+   check that both `git remote get-url <remote>` and `git remote get-url --push <remote>`
+   name the pull request's head repository (`gh pr view <n> --json
+   headRepositoryOwner,headRepository`); otherwise, as for a fork or a separate push URL,
+   keep the remote branch and report it. Then compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull
    request's `headRefOid` (`gh pr view <n> --json headRefOid`): a different tip means commits
    pushed after the merge, so keep the branch and report it. Delete the local branch only
    when its tip equals `headRefOid`, since a later local commit can leave the tree equal to

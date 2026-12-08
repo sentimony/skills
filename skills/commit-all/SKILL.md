@@ -164,7 +164,7 @@ Arguments:
    report says in one line that there is no new commit and the existing ones were pushed.
    A clean branch that step 2 finds already merged by squash, on github.com, with the
    push URL of `origin` equal to its fetch URL and the account checked as in step 8, and
-   whose merged pull request step 8 can name (`gh pr list -R <owner>/<repo> --head <branch> --base <default>
+   whose merged pull request step 8 can name (`gh pr list -R github.com/<owner>/<repo> --head <branch> --base <default>
    --state merged --json number,headRefOid,isCrossRepository`, with `isCrossRepository`
    false and `headRefOid` equal to `HEAD`), has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
    without a new branch, push, or pull request. Without such a pull request the branch is
@@ -300,9 +300,9 @@ Arguments:
       otherwise `git push origin HEAD`, so `pushRemote` or `pushDefault` cannot send it to
       another repository than the one item 3 checks. A rejected push is a result to report: never force it, and never rebase
       or merge to make it pass.
-   3. With `pr` or `pr-draft`, pass `-R <owner>/<repo>` of `git remote get-url origin` to
-      every `gh pr` call below, so a `gh repo set-default` pointing elsewhere cannot redirect
-      them. When `git remote get-url --push origin` names another repository than the fetch
+   3. With `pr` or `pr-draft`, pass `-R github.com/<owner>/<repo>` of
+      `git remote get-url origin` to every `gh pr` call below, so neither
+      `gh repo set-default` nor `GH_HOST` can redirect them. When `git remote get-url --push origin` names another repository than the fetch
       URL, stop before any `gh pr` call and name both: the pull request would be looked up in
       a repository the branch was not pushed to. Look for the branch's open pull request
       (`gh pr list --head <branch> --base <default> --state open --json
@@ -416,7 +416,7 @@ Arguments:
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
   for the squash settings (with `pr` and `pr-draft`), with `pr` on an open draft
   `gh pr ready <n>` and with `pr-draft` on a ready pull request, `gh pr ready <n> --undo`;
-  every `gh pr` call names the pushed repository with `-R`; these are the only
+  every `gh pr` call names the pushed repository and its host with `-R github.com/<owner>/<repo>`; these are the only
   network calls of steps 1-8. Other post-commit actions in the arguments pass to
   `branch-finish`; without it, and only then, they are the one exception to this list: they
   run as the project's or the user's instructions describe them (Arguments), with exactly
