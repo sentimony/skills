@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import signal
 import stat
@@ -2353,74 +2352,11 @@ class FollowupTests(RunnerTestCase):
 
     def test_followup_with_another_agent_uses_its_defaults(self):
         first = cr.run_review("codex", self.repo, self.brief, "gpt-6-astra", "high", self.env)
-        run = cr.run_review("claude-code", self.repo, self.brief, None, None, self.env,
-                            followup=first, dispositions=self.dispositions)
+        cr.run_review("claude-code", self.repo, self.brief, None, None, self.env,
+                      followup=first, dispositions=self.dispositions)
         argv = self.last_stdin()["argv"]
         self.assertEqual(argv[argv.index("--model") + 1], CLAUDE_MODEL)
         self.assertEqual(argv[argv.index("--effort") + 1], CLAUDE_EFFORT)
-        self.assertNotIn("default_changes", cr._load_run_header(run))
-
-    def test_followup_refreshes_defaults_and_keeps_explicit_choices(self):
-        default_run = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
-        explicit_run = cr.run_review("codex", self.repo, self.brief, CODEX_MODEL, None, self.env)
-        changed = {**cr.REVIEWERS["codex"], "model": "gpt-6-fixture", "effort": "high"}
-        with mock.patch.dict(cr.REVIEWERS, {"codex": changed}):
-            refreshed = cr.run_review(None, self.repo, self.brief, None, None, self.env,
-                                      followup=default_run, dispositions=self.dispositions)
-            refreshed_argv = self.last_stdin()["argv"]
-            retained = cr.run_review(None, self.repo, self.brief, None, None, self.env,
-                                     followup=explicit_run, dispositions=self.dispositions)
-            retained_argv = self.last_stdin()["argv"]
-        self.assertEqual(refreshed_argv[refreshed_argv.index("-m") + 1], "gpt-6-fixture")
-        self.assertEqual(retained_argv[retained_argv.index("-m") + 1], CODEX_MODEL)
-        self.assertIn('model_reasoning_effort="high"', refreshed_argv)
-        self.assertIn('model_reasoning_effort="high"', retained_argv)
-        with mock.patch("builtins.print") as printed:
-            cr._print_run(refreshed)
-        self.assertTrue(any(str(call.args[0]).startswith("Reviewer default changed:")
-                            for call in printed.call_args_list))
-        with mock.patch("builtins.print") as printed:
-            cr._print_run(retained)
-        notices = [call.args[0] for call in printed.call_args_list
-                   if str(call.args[0]).startswith("Reviewer default changed:")]
-        self.assertEqual(notices, ["Reviewer default changed: %s -> high (effort)" % CODEX_EFFORT])
-
-    def test_resume_pins_settings_and_retains_source_for_later_rounds(self):
-        first = cr.run_review("codex", self.repo, self.brief, "gpt-6-astra", None, self.env)
-        updated = {**cr.REVIEWERS["codex"], "model": "gpt-6-fixture", "effort": "high"}
-        with mock.patch.dict(cr.REVIEWERS, {"codex": updated}):
-            resumed = cr.resume_review(first, "Clarify F1", self.env)
-            header = cr._load_run_header(resumed)
-            self.assertEqual((header["model"], header["effort"]), ("gpt-6-astra", CODEX_EFFORT))
-            self.assertIs(header["model_explicit"], True)
-            self.assertIs(header["effort_explicit"], False)
-            after = cr.run_review(None, self.repo, self.brief, None, None, self.env,
-                                  followup=resumed, dispositions=self.dispositions)
-        header = cr._load_run_header(after)
-        self.assertEqual((header["model"], header["effort"]), ("gpt-6-astra", "high"))
-
-    def test_followup_from_legacy_header_uses_defaults_without_misattribution(self):
-        first = cr.run_review("codex", self.repo, self.brief, "gpt-6-astra", "high", self.env)
-        log = first / "run.log"
-        header_text, body = log.read_text().split("\n", 1)
-        header = json.loads(header_text)
-        del header["model_explicit"], header["effort_explicit"]
-        log.write_text(json.dumps(header) + "\n" + body)
-        after = cr.run_review(None, self.repo, self.brief, None, None, self.env,
-                              followup=first, dispositions=self.dispositions)
-        header = cr._load_run_header(after)
-        self.assertEqual((header["model"], header["effort"]), (CODEX_MODEL, CODEX_EFFORT))
-        self.assertNotIn("default_changes", header)
-        resumed = cr.resume_review(first, "Clarify F1", self.env)
-        resumed_header = cr._load_run_header(resumed)
-        self.assertNotIn("model_explicit", resumed_header)
-        self.assertNotIn("effort_explicit", resumed_header)
-        after_resume = cr.run_review(None, self.repo, self.brief, None, None, self.env,
-                                     followup=resumed, dispositions=self.dispositions)
-        resumed_followup = cr._load_run_header(after_resume)
-        self.assertEqual((resumed_followup["model"], resumed_followup["effort"]),
-                         (CODEX_MODEL, CODEX_EFFORT))
-        self.assertNotIn("default_changes", resumed_followup)
 
     def test_followup_needs_dispositions_and_a_readable_previous_run(self):
         first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
@@ -2462,22 +2398,114 @@ class FollowupTests(RunnerTestCase):
         good.write_text(
             "F1: accepted (host) - fixed in a.py\n"
             "- R3: rejected (host) - not a defect; owner not asked\n"
-            "F2: accepted (host, received-review: ACCEPT) - validated\n"
-            "F3: accepted (host, received-review: ACCEPT (partial)) - validated\n"
-            "F5: rejected because the (hostname) lookup is fine (host)\n"
             "F4: deferred (owner 2026-11-15: \"later\") - tracked\n"
             "  continuation line of F4\n", encoding="utf-8")
         cr.run_review(None, self.repo, self.brief, None, None, self.env,
                       followup=first, dispositions=good)
 
-    def test_dispositions_distinguish_missing_and_malformed_author(self):
-        cases = (("R1: rejected - reason", "has no author"),
-                 ("R1: rejected (hostx) - reason", "author \"(hostx)\" is not in the accepted form"),
-                 ("R1: rejected (host, ) - reason", "author \"(host, )\" is not in the accepted form"),
-                 ("R1: rejected (owner) - reason", "author \"(owner)\" is not in the accepted form"))
-        for row, reason in cases:
-            with self.subTest(row=row), self.assertRaisesRegex(cr.CrossReviewError, re.escape(reason)):
-                cr.validate_dispositions(row)
+    def test_dispositions_accept_a_host_note(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        good = Path(self._tmp.name) / "noted.md"
+        good.write_text(
+            "R1: accepted and fixed (host, received-review: PARTIAL) - fixed\n"
+            "R2: rejected (host, own judgment) - not reachable\n"
+            "R3: rejected (host, received-review: PARTIAL - scope) - reason\n"
+            "R4: deferred (owner 2026-12-08: \"later (after CI)\") - tracked\n",
+            encoding="utf-8")
+        cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                      followup=first, dispositions=good)
+
+    def test_malformed_author_is_told_apart_from_a_missing_one(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        bad = Path(self._tmp.name) / "malformed.md"
+        messages = {}
+        for name, text in (("malformed", "R1: accepted (hostx) - fixed\n"),
+                           ("empty note", "R1: accepted (host, ) - fixed\n"),
+                           ("empty note before parens",
+                            "R1: rejected (host, ) - fixed (reason)\n"),
+                           ("owner without words", "R1: deferred (owner 2026-12-08) - later\n"),
+                           ("author only in the explanation",
+                            "R1: rejected (host, ) - see example (host)\n"),
+                           ("unclosed author", "R1: rejected (host - reason\n"),
+                           ("nested parenthesis", "R1: rejected (host, (see R7)\n"),
+                           ("nested author", "R1: rejected (host, (host)\n"),
+                           ("author inside other parentheses", "R1: rejected (see (host))\n"),
+                           ("extra closing parenthesis", "R1: rejected (host))\n"),
+                           ("unclosed after the author", "R1: rejected (host) ( - reason\n"),
+                           ("closing before opening after the author",
+                            "R1: rejected (host) )( - reason\n"),
+                           ("owner words before the date",
+                            "R1: deferred (owner says 2026-12-08: later) - x\n"),
+                           ("missing", "R1: accepted - fixed\n")):
+            bad.write_text(text, encoding="utf-8")
+            with self.assertRaises(cr.CrossReviewError) as caught:
+                cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                              followup=first, dispositions=bad)
+            self.assertEqual(caught.exception.code, 2)
+            messages[name] = str(caught.exception)
+        self.assertIn('author "(hostx)" is not in the accepted form', messages["malformed"])
+        self.assertIn("(host, <note>)", messages["malformed"])
+        self.assertIn("not in the accepted form", messages["empty note"])
+        self.assertIn("not in the accepted form", messages["empty note before parens"])
+        self.assertIn("not in the accepted form", messages["owner without words"])
+        self.assertIn("not in the accepted form", messages["author only in the explanation"])
+        self.assertIn("not in the accepted form", messages["owner words before the date"])
+        self.assertIn("not in the accepted form", messages["unclosed author"])
+        self.assertIn("not in the accepted form", messages["nested parenthesis"])
+        self.assertIn("not in the accepted form", messages["nested author"])
+        self.assertIn("R1 has no author", messages["author inside other parentheses"])
+        self.assertIn("not in the accepted form", messages["extra closing parenthesis"])
+        self.assertIn("R1 has no author", messages["missing"])
+
+    def test_followup_takes_the_current_default_and_keeps_a_given_model(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, "high", self.env)
+        header = json.loads((first / "run.log").read_text().splitlines()[0])
+        self.assertEqual(header["value_source"], {"model": "default", "effort": "given"})
+        new_defaults = dict(cr.DEFAULTS, codex=("gpt-new-default", CODEX_EFFORT))
+        stderr = io.StringIO()
+        with mock.patch.dict(cr.DEFAULTS, new_defaults), \
+                redirect_stderr(stderr):
+            second = cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                                   followup=first, dispositions=self.dispositions)
+        argv = self.last_stdin()["argv"]
+        self.assertIn("gpt-new-default", argv)
+        self.assertIn('model_reasoning_effort="high"', argv)
+        self.assertIn("reviewer default changed: model %s -> gpt-new-default" % CODEX_MODEL,
+                      stderr.getvalue())
+        header = json.loads((second / "run.log").read_text().splitlines()[0])
+        self.assertEqual(header["value_source"], {"model": "default", "effort": "given"})
+
+    def test_followup_after_resume_still_takes_the_current_default(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        (first / "session.txt").write_text(SESSION + "\n")
+        resumed = cr.resume_review(first, "clarify", self.env)
+        header = json.loads((resumed / "run.log").read_text().splitlines()[0])
+        self.assertEqual(header["value_source"], {"model": "default", "effort": "default"})
+        with mock.patch.dict(cr.DEFAULTS, dict(cr.DEFAULTS, codex=("gpt-new", CODEX_EFFORT))):
+            cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                          followup=resumed, dispositions=self.dispositions)
+        self.assertIn("gpt-new", self.last_stdin()["argv"])
+
+    def test_followup_keeps_a_model_the_user_gave(self):
+        first = cr.run_review("codex", self.repo, self.brief, "gpt-6-astra", None, self.env)
+        with mock.patch.dict(cr.DEFAULTS, dict(cr.DEFAULTS, codex=("gpt-new", "low"))):
+            cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                          followup=first, dispositions=self.dispositions)
+        argv = self.last_stdin()["argv"]
+        self.assertIn("gpt-6-astra", argv)
+        self.assertIn('model_reasoning_effort="low"', argv)
+
+    def test_followup_of_a_header_without_value_source_keeps_its_values(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        log = first / "run.log"
+        lines = log.read_text().splitlines()
+        header = json.loads(lines[0])
+        header.pop("value_source", None)
+        header["model"] = "gpt-old"
+        log.write_text("\n".join([json.dumps(header)] + lines[1:]) + "\n")
+        cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                      followup=first, dispositions=self.dispositions)
+        self.assertIn("gpt-old", self.last_stdin()["argv"])
 
     def test_dispositions_without_any_row_are_invalid(self):
         first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)

@@ -327,6 +327,7 @@ all tasks complete
   -> footprint check
   -> scope and diff review
   -> review intake (every completed cross-review round)
+     or received-review for findings from the same-host fallback
   -> final verification
   -> completion workflow
 ```
@@ -343,9 +344,9 @@ paths excluded or named:
 - `cross-review` is installed and at least one of its reviewer CLIs is available - run it in
   `implementation` mode. Complete its intake for every finished round, including a clean
   round, then continue to final verification. Do not run a second generic final review
-  after it. When intake decides another round is needed, follow the Automatic rounds
-  rule in `cross-review` through round 3 for the same base and branch. Ask for consent
-  before further rounds.
+  after it. When intake decides another round is needed, use the Automatic rounds
+  rule in `cross-review`. This caller uses a stricter automatic limit of three rounds
+  for the same base and branch. Ask for consent before further rounds.
 - otherwise, or when `cross-review` reports unavailable, fails, or returns an incomplete
   result - say so in one line with the reason and run the final review through
   `request-review` with the same base, then pass its findings to `received-review`.

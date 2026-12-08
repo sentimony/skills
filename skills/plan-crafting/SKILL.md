@@ -2,7 +2,7 @@
 name: plan-crafting
 description: Multi-step implementation plan from an approved design or settled requirements. Use when a plan is needed before code changes.
 metadata:
-  version: "0.0.35"
+  version: "0.0.36"
 license: MIT
 ---
 
@@ -132,7 +132,7 @@ def test_slug_removes_outer_space():
 2. [ ] **Step 2: Establish the red baseline**
 
 Run: `python -m pytest tests/catalog/test_slug.py::test_slug_removes_outer_space tests/catalog -v`
-Expected: failure because `make_slug` is missing.
+Expected: assertion failure. While `make_slug` does not exist yet, first add a stub in `src/catalog/slug.py` that returns `None`; a missing-import error is not red.
 
 3. [ ] **Step 3: Supply the smallest change satisfying the test**
 
@@ -285,10 +285,9 @@ review by other agent CLIs:
   dependency is missing, or the runner fails or returns an empty or incomplete result** - say so in
   one line with the reason, then continue with the normal handoff below.
 
-When intake decides another round is needed, the next `plan` round follows
-the Automatic rounds rule of `cross-review`: it starts without asking, up to and including
-round 3 of the plan, and asks before any further round. Offer the execution choice only
-after the rounds stop.
+When intake decides another round is needed, use the Automatic rounds rule of
+`cross-review`. This caller uses a stricter automatic limit of three rounds per plan.
+Ask for consent before further rounds. Offer the execution choice after the rounds stop.
 
 The plan review never blocks the handoff. `cross-review` owns the brief, the runner, the
 result check and the round limit. Review intake owns finding validity and corrections.

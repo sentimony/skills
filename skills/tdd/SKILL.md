@@ -2,7 +2,7 @@
 name: tdd
 description: Red-green-refactor development with meaningful failing tests first. Use when implementing testable behavior changes - new features, bug fixes or refactors with observable contracts. Not for purely mechanical edits without behavior changes.
 metadata:
-  version: "0.0.22"
+  version: "0.0.23"
 license: MIT
 ---
 
@@ -43,6 +43,9 @@ use the project's direct verification convention.
 ```text
 NO NEW PRODUCTION BEHAVIOR WITHOUT A VALID BEHAVIORAL RED FIRST
 ```
+
+The minimal no-behavior stub of a new API ("New API bootstrap" below) is not production
+behavior: keep it, and delete only behavior written before a valid RED.
 
 For new behavior, writing production code before the valid RED invalidates the cycle. Delete
 or discard the untested implementation and restart from the test. Do not keep it as a reference,
@@ -167,6 +170,12 @@ These results are invalid RED:
 - the wrong assertion failing;
 - a mock or setup failure that prevented the real behavior from running;
 - a nondeterministic failure that has no stable behavioral explanation.
+
+New API bootstrap: when the test cannot reach its assertion because the module, function, or
+type does not exist yet, record that collection, import, or compile failure separately and do
+not count it as RED. Add only a minimal stub with no target behavior (compiled: a signature
+that returns a zero value; interpreted: a function that returns `None`; a stub that raises fails
+before the assertion), rerun, and require a behavioral assertion failure as the RED before step 6.
 
 Fix the test or setup and rerun when RED is invalid. Route an unexpected failure to
 `debug` rather than guessing at a production fix. If the test is immediately

@@ -51,7 +51,7 @@ starts with `-` is rejected so it can never be read as a CLI flag, and an unknow
 fails inside the reviewer CLI with code 22. Model examples: Codex `gpt-6.2-sol`,
 `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-5`,
 `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`; Antigravity
-`gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
+`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
 the effort suffixes it supports). Pass the id without the
 suffix: a suffixed id such as `gemini-3.8-flash-medium` that disagrees with `--effort`
 fails with exit 1. `agy models` also lists Claude and GPT-OSS ids; pass a Gemini id to
@@ -108,17 +108,18 @@ run's header and `review.md` (both must be private files of a private run direct
 appends the previous review and the host's dispositions to the brief, and asks for a
 status of every previous finding: resolved, partially resolved, or not resolved. The round
 number is the previous one plus one. The same reviewer keeps explicit model and effort
-choices. The runner reads current defaults for unset choices and reports each changed
-default as `Reviewer default changed: <old> -> <new> (<setting>)`. Older runs without
-selection metadata use current defaults on a fresh round. `resume` always retains the
-model and effort of its provider session.
+choices recorded as `given` in `value_source`. The runner refreshes recorded defaults
+and logs `cross-review: reviewer default changed: <setting> <old> -> <new>` on stderr
+when they change. For a run that predates `value_source`, it preserves the recorded
+settings. `resume` retains the model and effort of its provider session.
 
 When the target and documents match the previous
 round's header, the runner prints `cross-review: target and documents unchanged since
 round N` on stderr and still runs. Both flags go together, and an unreadable previous
 run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
-author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`. Missing and malformed
-authors have distinct errors. A file without disposition rows is invalid input.
+author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`, before the first
+` - ` outside parentheses. Missing and malformed authors have distinct errors. A file
+without disposition rows is invalid input.
 
 ## Artifacts
 
@@ -138,7 +139,7 @@ existing one that fails any of these checks, without repairing it.
 
 The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (always
 `unspecified`), absolute `repo`, `model`, `effort`, `round`, `pass_env` (names only),
-`cli_version`, and, when present, `model_explicit`, `effort_explicit`, `default_changes`,
+`cli_version`, and, when present, `value_source`,
 `target`, `documents`, `followup_of`, and `resumed_from`. It never
 holds environment values or credentials. Resume trusts only a header and session that pass
 validation; a header written before 0.0.75 with `reviewer: claude` reads as

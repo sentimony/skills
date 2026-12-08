@@ -36,7 +36,7 @@ REVIEWERS = {
                     "env_prefixes": ("ANTHROPIC_", "CLAUDE_CONFIG_DIR",
                                      "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN"),
                     "priced": True},
-    "antigravity": {"cli": "agy", "model": "gemini-4-neon", "effort": "medium",
+    "antigravity": {"cli": "agy", "model": "gemini-4-carbon", "effort": "medium",
                     "env_prefixes": ("AGY_", "GEMINI_API_KEY"), "priced": False},
 }
 DEFAULTS = {name: (spec["model"], spec["effort"]) for name, spec in REVIEWERS.items()}
@@ -557,35 +557,90 @@ not cover the current target.
 
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
+# The whole author block, parentheses balanced; a note or the owner's words may hold
+# balanced parentheses of their own.
 DISPOSITION_AUTHOR = re.compile(
-    r"\((?:host(?:,\s*(?=[^\s)])(?:[^()]|\([^()]*\))+)?"
-    r"|owner\b[^)]*\d{4}-\d{2}-\d{2}[^)]*)\)"
-)
-AUTHOR_MARKER = re.compile(r"\((?:host|owner)[^)]*\)")
-AUTHOR_EXAMPLES = "`(host)`, `(host, <note>)`, or `(owner YYYY-MM-DD: <their words>)`"
+    r"\((?:host(?:,\s*\S.*)?|owner\s+\d{4}-\d{2}-\d{2}\s*:\s*\S.*)\)", re.DOTALL)
+DISPOSITION_AUTHOR_START = re.compile(r"\((?:host|owner)")
+AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
+                "`(owner YYYY-MM-DD: <their words>)`")
+
+
+def _decision_part(rest: str) -> str:
+    """Return the text before the first " - " outside parentheses."""
+    depth = 0
+    for i, ch in enumerate(rest):
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+        elif depth == 0 and rest.startswith(" - ", i):
+            return rest[:i]
+    return rest
+
+
+def _author_block(decision: str):
+    """Return ("ok" | "malformed", block) for the first top-level block that starts like
+    an author, or (None, None) when there is none."""
+    depth = 0
+    start = None
+    for i, ch in enumerate(decision):
+        if ch == "(":
+            if depth == 0 and start is None and DISPOSITION_AUTHOR_START.match(decision, i):
+                start = i
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                # A stray closing parenthesis after the block breaks its bounds.
+                if start is not None:
+                    return "malformed", decision[start:i + 1]
+                continue
+            depth -= 1
+            if depth == 0 and start is not None and i > start:
+                end = i + 1
+                rest = decision[end:]
+                block = decision[start:end]
+                # The rest must stay balanced in order: a stray `)` breaks the block's
+                # bounds and an unclosed `(` can hide the ` - ` separator.
+                tail = 0
+                for c in rest:
+                    tail += {"(": 1, ")": -1}.get(c, 0)
+                    if tail < 0:
+                        break
+                if tail:
+                    return "malformed", decision[start:].rstrip()
+                return ("ok" if DISPOSITION_AUTHOR.fullmatch(block) else "malformed"), block
+    if start is not None:
+        return "malformed", decision[start:].rstrip()
+    return None, None
 
 
 def validate_dispositions(text: str) -> None:
-    """Require a host or dated owner author on every disposition row."""
+    """Require an author on every `ID: disposition` row: `(host)`, `(host, <note>)`,
+    or `(owner <date>: ...)`."""
     rows = 0
     for line in text.splitlines():
         match = DISPOSITION_ROW.match(line)
         if not match:
             continue
         rows += 1
-        decision = match.group(2)
-        if DISPOSITION_AUTHOR.search(decision):
+        # The author follows the decision; the explanation after the first " - " outside
+        # parentheses cannot supply it.
+        decision = _decision_part(match.group(2))
+        # The first top-level block that starts like an author is the author, so an
+        # inner `(host)` cannot stand in for an outer block left open.
+        state, block = _author_block(decision)
+        if state == "ok":
             continue
-        author = AUTHOR_MARKER.search(decision)
-        if author is None:
+        if state == "malformed":
             raise CrossReviewError(
                 EXIT_INVALID_INPUT,
-                "dispositions row %s has no author: add %s after the decision"
-                % (match.group(1), AUTHOR_EXAMPLES))
+                "dispositions row %s: author \"%s\" is not in the accepted form; use %s"
+                % (match.group(1), block, AUTHOR_FORMS))
         raise CrossReviewError(
             EXIT_INVALID_INPUT,
-            'dispositions row %s: author "%s" is not in the accepted form; use %s'
-            % (match.group(1), author.group(), AUTHOR_EXAMPLES))
+            "dispositions row %s has no author: add %s after the decision"
+            % (match.group(1), AUTHOR_FORMS))
     if not rows:
         raise CrossReviewError(EXIT_INVALID_INPUT,
                                "the dispositions file has no `ID: decision (author)` rows")
@@ -1466,14 +1521,17 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
 
     target holds --target tokens; followup is the run directory of the previous round,
     whose review.md and the host's dispositions file are appended to the brief. A
-    followup round reuses the agent and carries explicitly selected model and effort
-    for that agent. It refreshes defaults and rehashes the inherited spec and plan.
-    Raises CrossReviewError with an exit code;
+    followup round reuses that run's agent, and its model and effort when the agent is
+    unchanged and the user gave them (`value_source` "given" in its header), unless new
+    values are given; a value that was only the default then comes from REVIEWERS again,
+    and a changed default is named on stderr. It rehashes its spec and plan paths unless
+    documents names new ones. Raises CrossReviewError with an exit code;
     run_dir is attached once it exists.
     """
     ensure_not_nested(env)
     pass_env = validate_pass_env(pass_env)
     previous_meta, round_no = None, 1
+    given = {"model": model is not None, "effort": effort is not None}
     if (followup is None) != (dispositions is None):
         raise CrossReviewError(EXIT_INVALID_INPUT,
                                "--followup and --dispositions go together")
@@ -1486,22 +1544,26 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     if reviewer is None:
         raise CrossReviewError(EXIT_INVALID_INPUT, "--agent is required")
     _require_agent(reviewer)
-    chosen = {"model": model, "effort": effort}
-    same_reviewer = previous_meta is not None and previous_meta["reviewer"] == reviewer
-    default_changes = {}
-    for key, explicit in chosen.items():
-        if explicit is None and same_reviewer and previous_meta.get(key + "_explicit") is True:
-            chosen[key] = previous_meta[key]
-    extra = {key + "_explicit": explicit is not None for key, explicit in chosen.items()}
-    for key, explicit in chosen.items():
-        if explicit is None:
-            chosen[key] = REVIEWERS[reviewer][key]
-            if (same_reviewer and previous_meta.get(key + "_explicit") is False
-                    and previous_meta[key] != chosen[key]):
-                default_changes[key] = [previous_meta[key], chosen[key]]
-    if default_changes:
-        extra["default_changes"] = default_changes
-    model, effort = chosen["model"], chosen["effort"]
+    default_model, default_effort = DEFAULTS[reviewer]
+    if previous_meta is not None and reviewer == previous_meta["reviewer"]:
+        # Headers before value_source count every value as given.
+        sources = previous_meta.get("value_source")
+        sources = sources if isinstance(sources, dict) else {}
+        for key, default in (("model", default_model), ("effort", default_effort)):
+            if given[key]:
+                continue
+            if sources.get(key) == "default":
+                if previous_meta[key] != default:
+                    print("cross-review: reviewer default changed: %s %s -> %s"
+                          % (key, previous_meta[key], default), file=sys.stderr)
+                continue
+            given[key] = True
+            if key == "model":
+                model = previous_meta["model"]
+            else:
+                effort = previous_meta["effort"]
+    model = default_model if model is None else model
+    effort = default_effort if effort is None else effort
     repo = Path(repo).resolve()
     session_id = str(uuid.uuid4()) if reviewer == "claude-code" else None
     # Validate everything (including argv) before touching the filesystem: inputs,
@@ -1510,6 +1572,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                       untrusted=[str(repo)])
     kind_ref = parse_target(target) if target else None
     brief_data = _read_brief(brief)
+    extra = {"value_source": {key: "given" if given[key] else "default"
+                              for key in ("model", "effort")}}
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref)
         brief_data += format_target(repo, info).encode("utf-8")
@@ -1581,13 +1645,14 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_resume_command(reviewer, repo, Path("/"), model, effort, session,
                          untrusted=untrusted)
-    selection = {key: meta[key] for key in ("model_explicit", "effort_explicit")
-                 if type(meta.get(key)) is bool}
     return _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
                                              untrusted=untrusted),
-        session, {"resumed_from": str(previous), **selection}, previous_run=previous,
+        session, dict({"resumed_from": str(previous)},
+                      **({"value_source": meta["value_source"]}
+                         if isinstance(meta.get("value_source"), dict) else {})),
+        previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous)
 
 
@@ -1595,12 +1660,6 @@ def _print_run(run_dir: Path) -> None:
     print("run_dir: %s" % run_dir)
     for name in ARTIFACTS:
         print("%s: %s" % (name, run_dir / name))
-    try:
-        changes = _load_run_header(run_dir).get("default_changes", {})
-        for field, (old, new) in changes.items():
-            print("Reviewer default changed: %s -> %s (%s)" % (old, new, field))
-    except (CrossReviewError, AttributeError, TypeError, ValueError):
-        pass
     usage = _read_usage(run_dir)
     line = "usage: unknown"
     if usage is not None:

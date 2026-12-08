@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.25"
+  version: "0.0.26"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -72,8 +72,8 @@ from environment variables: Claude Code -> `codex` and `antigravity`; Codex ->
 which reviewer they are for, unless the model belongs to one reviewer: a model name or
 family that belongs to one reviewer selects it, so pass `--agent` for that reviewer
 yourself and the pair does not run
-(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `argon` -
-Antigravity). Ask before the run only when the word belongs to no family or only
+(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `carbon`,
+`neon`, `argon` - Antigravity). Ask before the run only when the word belongs to no family or only
 `--effort` is given. When one reviewer of the pair is not
 installed or fails, the other's review stands and the report names the missing one as a
 coverage gap; when both fail, the review is unavailable. Never fall back to the same CLI
@@ -98,8 +98,9 @@ a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-cra
 `inline-plan-dev`, and `subagents-implement` use the defaults. A fresh `run --followup`
 keeps the reviewer and any model or effort explicitly chosen by the user for that
 reviewer. Leave default choices off the command so the runner reads the current table.
-When a default changes, report the runner's `Reviewer default changed:` line. A
-`resume` keeps both settings of the existing provider session.
+When the runner reports a changed default on stderr, include
+`Reviewer default changed: <old> -> <new>` in the round report. A `resume` keeps both
+settings of the existing provider session.
 
 ## Workflow
 
@@ -294,10 +295,12 @@ Run this step on clean rounds too and record that there was nothing to validate.
 explicit owner request can skip intake.
 
 When the intake skill is unavailable, validate each claim and its proposed fix separately
-against the current tree. Keep the evidence and disposition for every finding. Add a
-coverage line, `Review intake: no installed skill, host decided` when missing, or name the
-invocation failure if the skill is installed. Every completed intake reports
-`Review intake: <skill or host> - <number of decisions>`. When the owner skips intake,
+against the current tree. Keep evidence and a disposition for every finding. Write a
+coverage line in addition to the decision count: `Review intake: no installed skill, host decided`
+when missing, or `Review intake: <skill> unavailable, host decided` when invocation fails.
+Every completed intake writes the count line `Review intake: <skill or host> - <number of decisions>`.
+For example, host intake that made one decision ends with `Review intake: host - 1`.
+When the owner skips intake,
 report the explicit skip instead. Derive fixes, dispositions and round decisions from the
 intake record. In a follow-up report, `Rejected by host: <IDs>` includes only rejections
 made on the host's own judgment, without an intake-skill attribution. Keep the run
@@ -364,6 +367,7 @@ accepts the short form `(host)`. Attribute an owner decision with the date and t
 owner's words, for example `R4: deferred (owner 2026-11-15: "later") - <reason>`.
 The runner reports missing and malformed authors separately. Add an accepted **Recurring
 findings** design decision as its own row with the same authorship convention.
+Place the author before the first ` - ` outside parentheses, which starts the explanation.
 
 ### 9. Follow up in the same session
 

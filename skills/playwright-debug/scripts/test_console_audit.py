@@ -166,6 +166,7 @@ class LoadCheckpointTests(unittest.TestCase):
         EXAMPLE_NAMESPACE["OUTPUT"] = self.output
         EXAMPLE_NAMESPACE["BASE"] = "http://127.0.0.1:5173"
         EXAMPLE_NAMESPACE["ROUTES"] = ["/", "/about"]
+        EXAMPLE_NAMESPACE["TREE"] = {"head": "a" * 40, "status": "clean"}
 
     def write(self, checkpoint):
         self.output.write_text(json.dumps(checkpoint), encoding="utf-8")
@@ -176,11 +177,54 @@ class LoadCheckpointTests(unittest.TestCase):
             {
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
+                "tree": {"head": "a" * 40, "status": "clean"},
                 "results": {"/": writer_shaped()},
             }
         )
 
         self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
+
+    def test_a_checkpoint_from_another_tree_is_not_resumed(self):
+        """Mutation target: resuming finished routes after the code under test changed."""
+        header = {"base": "http://127.0.0.1:5173", "routes": ["/", "/about"]}
+        for tree in (
+            {"head": "b" * 40, "status": "clean"},
+            {"head": "a" * 40, "status": "dirty"},
+            None,
+        ):
+            with self.subTest(tree=tree):
+                self.write({**header, "tree": tree, "results": {"/": writer_shaped()}})
+                self.assertEqual(load_checkpoint(), {})
+        self.write({**header, "results": {"/": writer_shaped()}})
+        self.assertEqual(load_checkpoint(), {})
+
+    def test_the_written_checkpoint_carries_the_tree_identity(self):
+        """Mutation target: a writer that drops the identity the loader compares."""
+        EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: EXAMPLE_NAMESPACE["TREE"]
+        EXAMPLE_NAMESPACE["write_checkpoint"]()
+        self.assertEqual(json.loads(self.output.read_text())["tree"], EXAMPLE_NAMESPACE["TREE"])
+        self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
+
+    def test_a_tree_change_during_the_crawl_stops_before_the_write(self):
+        """Mutation target: a writer that saves new-tree observations under the old tree."""
+        EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
+        real = EXAMPLE_NAMESPACE["tree_identity"]
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: {"head": "b" * 40, "status": "clean"}
+        try:
+            with self.assertRaises(SystemExit):
+                EXAMPLE_NAMESPACE["write_checkpoint"]()
+        finally:
+            EXAMPLE_NAMESPACE["tree_identity"] = real
+        self.assertFalse(self.output.exists())
+        # The tree came back: the stop still holds for the rest of the run.
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: EXAMPLE_NAMESPACE["TREE"]
+        try:
+            EXAMPLE_NAMESPACE["write_checkpoint"]()
+        finally:
+            EXAMPLE_NAMESPACE["tree_identity"] = real
+            EXAMPLE_NAMESPACE["STOPPED"] = False
+        self.assertFalse(self.output.exists())
 
     def test_a_missing_or_unreadable_file_starts_clean(self):
         """Mutation target: treating a parse failure as an empty crawl rather than no crawl."""
@@ -198,7 +242,8 @@ class LoadCheckpointTests(unittest.TestCase):
             {"base": "http://127.0.0.1:5173"},
         ):
             with self.subTest(header=header):
-                self.write({**header, "results": {"/": writer_shaped()}})
+                self.write({**header, "tree": EXAMPLE_NAMESPACE["TREE"],
+                            "results": {"/": writer_shaped()}})
                 self.assertEqual(load_checkpoint(), {})
 
     def test_entries_for_routes_outside_this_crawl_are_dropped(self):
@@ -207,6 +252,7 @@ class LoadCheckpointTests(unittest.TestCase):
             {
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
+                "tree": {"head": "a" * 40, "status": "clean"},
                 "results": {"/": writer_shaped(), "/admin": writer_shaped()},
             }
         )
@@ -220,6 +266,7 @@ class LoadCheckpointTests(unittest.TestCase):
             {
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
+                "tree": {"head": "a" * 40, "status": "clean"},
                 "results": {"/": writer_shaped(), "/about": forged},
             }
         )

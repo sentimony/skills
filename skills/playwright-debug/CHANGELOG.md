@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.22] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+1. The intro and the Security Model's capabilities state that a deployed app is in scope only when the user names its URL (ihororlovskyi/skills-aiassist#121).
+2. `examples/console_audit.py` writes a checkout identity (`git rev-parse HEAD` plus a hash of `git status --porcelain`, null outside git) into the checkpoint header, taken once at the start of the crawl, starts a fresh crawl when it differs, and stops the crawl before the next write when the checkout changes during it, with no later write in that run, even when the checkout looks restored; tests cover both (ihororlovskyi/skills-aiassist#100).
+
 ## [0.0.21] - 2026-12-01 - [0.0.117]
 
 ### Changed

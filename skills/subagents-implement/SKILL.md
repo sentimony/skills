@@ -356,8 +356,9 @@ working tree, with `initial_dirty_paths` excluded or named:
 - `cross-review` is installed and at least one of its reviewer CLIs is available - run it in
   `implementation` mode. Complete its intake for every finished round, including a clean
   round. Do not run a second generic whole-branch review after it. When intake decides
-  another round is needed, follow the Automatic rounds rule in `cross-review` through
-  round 3 for the same base and branch. Ask for consent before further rounds.
+  another round is needed, use the Automatic rounds rule in `cross-review`. This
+  caller uses a stricter automatic limit of three rounds for the same base and branch.
+  Ask for consent before further rounds.
 - otherwise, or when `cross-review` reports unavailable, fails, or returns an incomplete
   result - say so in one line with the reason and run the whole-branch review through
   `request-review` with the same base, then pass its findings to `received-review`.

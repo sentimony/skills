@@ -2,7 +2,7 @@
 name: commit-all
 description: Commit all current changes at once with a generated message. Use when the user asks, through /commit-all or in words, to commit all current changes without a commit message of their own.
 metadata:
-  version: "0.0.28"
+  version: "0.0.29"
 license: MIT
 argument-hint: "[dry-run] [push|pr|pr-draft] [main] [session|repo] [<path>...]"
 ---
@@ -48,7 +48,7 @@ Arguments:
     hunks of its own edits and commands. Every other change stays uncommitted and is named
     in the progress update. When the session has nothing left to commit, end with "no
     session changes to commit" and the list of the other changed files, without a commit
-    or a question.
+    or a question, unless the step 1 exception for branch commits applies.
   - The repo limit (`repo`) scopes the run to the current checkout: step 0 neither looks
     for other repositories nor asks. Name the other repositories that hold uncommitted
     changes of this session in the progress update ("left uncommitted: <repo> (<n>
@@ -56,12 +56,15 @@ Arguments:
     Together with the path to another repository's root the scope conflicts: stop and
     ask, never pick one silently. When the current repository is clean and the changes
     are only elsewhere, end with "no changes to commit in the current repository" and the
-    list of those repositories, without moving to another one. In a linked worktree,
+    list of those repositories, without moving to another one, unless the step 1 exception
+    for branch commits applies to the current repository. In a linked worktree,
     "current" is that worktree's own checkout, without the repository's other worktrees.
 - `push`, `pr` and `pr-draft` run step 8 after the commit, in the same turn, for every repository
-  where a commit was made. `push` pushes the committed branch; `pr` pushes it and leaves
+  where a commit was made, or, on a clean tree, where `origin/<default>..HEAD` holds commits
+  (step 1). `push` pushes the committed branch; `pr` pushes it and leaves
   a pull request ready for squash merge: created when the branch has none, its title and
-  description refreshed when it has an open one, never merged. Neither pushes to the
+  description refreshed when it has an open one, and an open draft turned ready, never
+  merged. Neither pushes to the
   default branch, forces, or merges: on the default branch step 2 option 2 applies (a new
   branch) without the question, since `push`, `pr` and `pr-draft` rule out committing there. Name the
   repositories where a conditional request ("if on main ...") did not apply and so nothing
@@ -70,12 +73,15 @@ Arguments:
   created as a draft, and an open one that is ready is turned back into a draft. The title
   and description are the same, ready for squash merge, so marking the draft ready is the
   only step left before the merge. Everything this skill says about `pr` holds for
-  `pr-draft` too. `pr` leaves the state of an open pull request as it is: it does not mark
-  a draft ready.
+  `pr-draft` too. `pr` turns an open draft into ready (`gh pr ready <n>`), so the two
+  mirror each other.
 - Other actions after the commit in the arguments (merge, squash, branch deletion,
   switching to the default branch, deploys) are a separate request: commit first, then
   hand them to `branch-finish` in the same turn, or to the commands the
-  project's instructions name for deploys. This skill runs none of them itself.
+  project's instructions name for deploys. While `branch-finish` is available, this skill runs
+  none of them itself. When `branch-finish` is not among the available skills, say so in one line and run them by the
+  project's or the user's instructions that describe them (merge gate, release procedure);
+  without such instructions stop after step 8 and name what is left.
 - A choice or condition the user phrased in the arguments in words ("in all repos where
   this session worked", "if it is main, create a branch") is a trusted answer to the
   step 0 and step 2 questions for the cases it covers; ask only for the rest.
@@ -91,7 +97,7 @@ Arguments:
    One or more arguments that are paths to the root of a git repository, or symlinks to
    one, replace the current repository (the repo limit fixes the current one instead):
    no step 0 question, steps 1-8 run for each of them separately, a clean one is named in
-   the report and skipped, and naming a repository covers its foreign changes too
+   the report and skipped (unless the step 1 exception for branch commits applies), and naming a repository covers its foreign changes too
    (without the session limit they are committed), except that the step 3 stops apply
    when its foreign hunks lie in the same files as the session's changes. Paths inside
    the current repository stay a partial-commit scope. Otherwise the current repository
@@ -148,7 +154,23 @@ Arguments:
    `git diff --staged --stat`, and `git log --oneline -10` for the branch's message
    conventions, and note `git rev-parse HEAD` for the step 7 check. A clean tree ends the run with "no changes to commit" and nothing else
    only when no repository in scope has changes; a clean current repository never ends
-   the commit in another one (step 0).
+   the commit in another one (step 0). Exception: with `push`, `pr` or `pr-draft` a clean
+   repository on a non-default branch whose `origin/<default>..HEAD` holds commits (the
+   session's, or a merge of the default branch) skips steps 3-7 and goes on to step 8,
+   after the step 2 branch check; this holds for a repository named by path too, and the
+   `repo` and `session` limits do not end the run before it: `repo` keeps it to the current
+   checkout, and `session` limits only what is committed, not the delivery of commits
+   already on the branch. The
+   report says in one line that there is no new commit and the existing ones were pushed.
+   A clean branch that step 2 finds already merged by squash, on github.com, with the
+   push URL of `origin` equal to its fetch URL and the account checked as in step 8, and
+   whose merged pull request step 8 can name (`gh pr list -R github.com/<owner>/<repo> --head <branch> --base <default>
+   --state merged --json number,headRefOid,isCrossRepository`, with `isCrossRepository`
+   false and `headRefOid` equal to `HEAD`), has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
+   without a new branch, push, or pull request. Without such a pull request the branch is
+   delivered as it is.
+   With `dry-run` the exception only reports what step 8 would push and open, and stops:
+   `dry-run` never pushes or changes a pull request.
    Read the full diff of code, configuration, and documentation. For large generated or
    data files, the stat and structural signs (counts of added and removed lines, file
    types) are enough; do not load their content.
@@ -170,7 +192,9 @@ Arguments:
    are: the upstream is gone (`[gone]`) or not set, `origin/<default>..HEAD` holds at least
    one commit, and the tree of `git merge-tree --write-tree origin/<default> HEAD` equals
    `origin/<default>^{tree}`. A `merge-tree` conflict or error means not merged.
-   Ask with 1) a new branch from `origin/<default>` named by the project's rule that receives
+   On a clean tree the step 1 rule decides instead (nothing to deliver, or the branch as it
+   is) and nothing below runs, since there are no session changes to move.
+   Otherwise ask with 1) a new branch from `origin/<default>` named by the project's rule that receives
    the session's changes (recommended); 2) commit on the current branch. With `push`, `pr` or `pr-draft`
    take option 1 without the question. Option 1 runs as option 2 of `branch-transfer.md` says
    (its `cat-file -e` check included), and the
@@ -247,7 +271,9 @@ Arguments:
    progress update, then continue to the commit in the same turn. Only `dry-run` stops
    here. When the session changed nothing in a repository, add a separate line before the
    commit ("all changes were made outside this session: <n> files"), so the user sees that
-   the commit holds no work of this conversation; it adds no stop. The remaining stop conditions are step 0 (several repositories with changes),
+   the commit holds no work of this conversation; it adds no stop. When the arguments name
+   other post-commit actions, add one line saying who runs them: `branch-finish`, the
+   project's or the user's instructions, or nobody (the run stops after step 8). The remaining stop conditions are step 0 (several repositories with changes),
    step 1 (an interrupted git operation), step 2 (default branch without `main`),
    step 3 (a foreign `## Execution record` hunk in a plan file, a suspicious foreign
    hunk, a foreign revert of a recent commit, or a foreign untracked file in an explicitly
@@ -260,18 +286,29 @@ Arguments:
    than step 2's own branch or worktree move, redo steps 1-6 from the new state and say
    "HEAD changed during the run: <old> -> <new>". Then run the snapshot check from
    Mechanics. Afterwards show `git log -1 --stat` (or a short excerpt) for each. Without
-   `push`, `pr` or `pr-draft` the run ends here.
+   `push`, `pr` or `pr-draft` the run ends here, apart from other post-commit actions in the
+   arguments, which go on as Arguments says.
 8. **Push and pull request** (only with `push`, `pr` or `pr-draft`). Join the commands with `&&`, so a
-   failed step stops the rest.
+   failed step stops the rest. On a host that is not github.com (GitLab included), push as
+   in item 2 and name the repository, never calling `gh`: the pull request or merge request
+   step is left to the user.
    1. Before the first `gh` call on github.com, check that the active account is the one
       the project expects: follow `gh-switch` when it is installed, otherwise compare
       `gh auth status` with the project's instructions and stop on a mismatch.
-   2. Push the branch: `git push -u origin HEAD` when it has no upstream or tracks the
-      default branch (a worktree made from `origin/<default>` does), otherwise
-      `git push`. A rejected push is a result to report: never force it, and never rebase
+   2. Push the branch to `origin` by name: `git push -u origin HEAD` when it has no
+      upstream or tracks the default branch (a worktree made from `origin/<default>` does),
+      otherwise `git push origin HEAD`, so `pushRemote` or `pushDefault` cannot send it to
+      another repository than the one item 3 checks. A rejected push is a result to report: never force it, and never rebase
       or merge to make it pass.
-   3. With `pr` or `pr-draft`, look for the branch's open pull request
-      (`gh pr list --head <branch> --state open --json number,url,isDraft`). The title becomes the
+   3. With `pr` or `pr-draft`, pass `-R github.com/<owner>/<repo>` of
+      `git remote get-url origin` to every `gh pr` call below, so neither
+      `gh repo set-default` nor `GH_HOST` can redirect them. When `git remote get-url --push origin` names another repository than the fetch
+      URL, stop before any `gh pr` call and name both: the pull request would be looked up in
+      a repository the branch was not pushed to. Look for the branch's open pull request
+      (`gh pr list --head <branch> --base <default> --state open --json
+      number,url,isDraft,isCrossRepository`); write only to one with `isCrossRepository`
+      false, since the branch was pushed to `origin`, and stop and name them when several
+      match. The title becomes the
       squash commit's subject: at most 72 characters (count it before any write),
       imperative, describing the whole `origin/<default>..HEAD` range rather than the latest
       commit. When the branch holds a single commit, the title equals that commit's subject,
@@ -284,9 +321,9 @@ Arguments:
       request template and instructions override these defaults. Without an open pull
       request run `gh pr create --base <default> --head <branch>` (not a draft; with
       `pr-draft` add `--draft`); with one, `gh pr edit <n>` with the new title and body.
-      With `pr` the open pull request keeps its draft or ready state; with `pr-draft` one
-      that is ready is turned into a draft with `gh pr ready <n> --undo`, and a draft stays
-      a draft.
+      With `pr` an open draft is turned ready with `gh pr ready <n>`, and a ready one stays
+      ready; with `pr-draft` one that is ready is turned into a draft with
+      `gh pr ready <n> --undo`, and a draft stays a draft.
    4. With `pr` or `pr-draft`, read the squash settings once, read-only:
       `gh api repos/<owner>/<repo> --jq '{squash_merge_commit_title,squash_merge_commit_message}'`.
       When the message is not `PR_BODY`, add one report line: the description will not reach
@@ -294,8 +331,9 @@ Arguments:
       changes it (admin rights). The skill never changes repository
       settings itself.
    5. Report the pushed range and the pull request URL, and say when it is a draft. When
-      `pr-draft` turned a ready pull request into a draft, say so in one line. Waiting for
-      CI, requesting reviews and merging stay with the user or `branch-finish`.
+      `pr-draft` turned a ready pull request into a draft, or `pr` marked a draft ready,
+      say so in one line. Waiting for CI, requesting reviews and merging stay with the user
+      or `branch-finish`.
 
 ## Mechanics
 
@@ -368,17 +406,21 @@ Arguments:
   step 1 resolves: reads (`status`, `diff`, `log`, `show`, `branch -a`, `cat-file -e`,
   `patch-id --stable`, `rev-parse --git-path` for the step 1 check, `rev-parse HEAD` for the step 7 check and
   `rev-parse --git-common-dir` for step 0, and the `symbolic-ref` and `config --get` lookups that
-  resolve the default branch in step 2), `merge-tree --write-tree` for the step 2
+  resolve the default branch in step 2, and `remote get-url origin` with and without
+  `--push` for step 8), `merge-tree --write-tree` for the step 2
   merged-branch check (it only writes unreferenced tree objects), and writes limited to `add`, `hash-object -w` and
   `update-index --cacheinfo` for a session-limited commit, `commit`, `switch -c` for a
   branch the user chose in step 2, `worktree add -b` with a copy of the session's files
   into it for the step 2 transfer options, and `--amend` under the consent rule below.
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
-  for the squash settings (with `pr` and `pr-draft`) and, with `pr-draft` on a ready
-  pull request, `gh pr ready <n> --undo`; these are its only
-  network calls. Other post-commit actions in the arguments do not widen this list; they
-  pass to `branch-finish`. It never passes `--no-verify`. Untracked files that may hold secrets
+  for the squash settings (with `pr` and `pr-draft`), with `pr` on an open draft
+  `gh pr ready <n>` and with `pr-draft` on a ready pull request, `gh pr ready <n> --undo`;
+  every `gh pr` call names the pushed repository and its host with `-R github.com/<owner>/<repo>`; these are the only
+  network calls of steps 1-8. Other post-commit actions in the arguments pass to
+  `branch-finish`; without it, and only then, they are the one exception to this list: they
+  run as the project's or the user's instructions describe them (Arguments), with exactly
+  the commands those instructions name, and nothing else. It never passes `--no-verify`. Untracked files that may hold secrets
   are handled by step 4 of the workflow.
 
 ## Amend
