@@ -2,7 +2,7 @@
 name: branch-finish
 description: Integration or handoff decision for verified work, based on actual Git state and evidence. Use when verified work is ready for merging, pushing, opening a pull request, preserving or discarding a branch, or cleaning up its workspace.
 metadata:
-  version: "0.0.25"
+  version: "0.0.26"
 license: MIT
 ---
 

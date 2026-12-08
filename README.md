@@ -46,7 +46,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.121
 | 11 | `received-review` <sup>[0.0.23](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
 | 12 | `debug` <sup>[0.0.26](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |
 | 13 | `verify-gate` <sup>[0.0.18](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
-| 14 | `branch-finish` <sup>[0.0.25](skills/branch-finish/SKILL.md)</sup> | Merge, push, open a PR or clean up verified work. |
+| 14 | `branch-finish` <sup>[0.0.26](skills/branch-finish/SKILL.md)</sup> | Merge, push, open a PR or clean up verified work. |
 | 15 | `prose-craft` <sup>[0.0.13](skills/prose-craft/SKILL.md)</sup> | Edit prose to fit its reader. |
 | 16 | `dashfix` <sup>[0.0.21](skills/dashfix/SKILL.md)</sup> | Replace typographic dashes with the plain hyphen. |
 | 17 | `negafix` <sup>[0.0.18](skills/negafix/SKILL.md)</sup> | Ban "it's not just X, it's Y" constructions. |
@@ -54,7 +54,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.121
 | 19 | `echarts` <sup>[0.0.22](skills/echarts/SKILL.md)</sup> | Build and debug Apache ECharts charts. |
 | 20 | `playwright-debug` <sup>[0.0.21](skills/playwright-debug/SKILL.md)</sup> | Test and debug local web apps with Playwright. |
 | 21 | `agent-browser-debug` <sup>[0.0.12](skills/agent-browser-debug/SKILL.md)</sup> | Slash-only: debug local web apps with agent-browser. |
-| 22 | `commit-all` <sup>[0.0.27](skills/commit-all/SKILL.md)</sup> | Commit all current changes without a message, on the user's request. |
+| 22 | `commit-all` <sup>[0.0.28](skills/commit-all/SKILL.md)</sup> | Commit all current changes without a message, on the user's request. |
 | 23 | `gh-switch` <sup>[0.0.17](skills/gh-switch/SKILL.md)</sup> | Keep the active GitHub account matching the project. |
 | 24 | `frontend-craft` <sup>[0.0.18](skills/frontend-craft/SKILL.md)</sup> | Design and build user-facing interfaces. |
 | 25 | `vitest` <sup>[0.0.20](skills/vitest/SKILL.md)</sup> | Configure, write and debug Vitest tests. |
