@@ -163,8 +163,9 @@ Arguments:
    already on the branch. The
    report says in one line that there is no new commit and the existing ones were pushed.
    A clean branch that step 2 finds already merged by squash, and whose merged pull
-   request step 8 can name (`gh pr list -R <owner>/<repo> --head <branch> --state merged`),
-   has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
+   request step 8 can name (`gh pr list -R <owner>/<repo> --head <branch> --base <default>
+   --state merged --json number,headRefOid,isCrossRepository`, with `isCrossRepository`
+   false and `headRefOid` equal to `HEAD`), has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
    without a new branch, push, or pull request. Without such a pull request the branch is
    delivered as it is.
    With `dry-run` the exception only reports what step 8 would push and open, and stops:
@@ -285,9 +286,9 @@ Arguments:
    `push`, `pr` or `pr-draft` the run ends here, apart from other post-commit actions in the
    arguments, which go on as Arguments says.
 8. **Push and pull request** (only with `push`, `pr` or `pr-draft`). Join the commands with `&&`, so a
-   failed step stops the rest. On a GitLab remote run item 6 instead of the `gh` calls of
-   items 1, 3 and 4. On any other host that is not github.com, push and name the repository:
-   the pull request step is left to the user.
+   failed step stops the rest. On a host that is not github.com (GitLab included), push as
+   in item 2 and name the repository, never calling `gh`: the pull request or merge request
+   step is left to the user.
    1. Before the first `gh` call on github.com, check that the active account is the one
       the project expects: follow `gh-switch` when it is installed, otherwise compare
       `gh auth status` with the project's instructions and stop on a mismatch.
@@ -298,7 +299,9 @@ Arguments:
       or merge to make it pass.
    3. With `pr` or `pr-draft`, pass `-R <owner>/<repo>` of `git remote get-url origin` to
       every `gh pr` call below, so a `gh repo set-default` pointing elsewhere cannot redirect
-      them. Look for the branch's open pull request
+      them. When `git remote get-url --push origin` names another repository than the fetch
+      URL, stop before any `gh pr` call and name both: the pull request would be looked up in
+      a repository the branch was not pushed to. Look for the branch's open pull request
       (`gh pr list --head <branch> --base <default> --state open --json
       number,url,isDraft,isCrossRepository`); write only to one with `isCrossRepository`
       false, since the branch was pushed to `origin`, and stop and name them when several
@@ -328,19 +331,6 @@ Arguments:
       `pr-draft` turned a ready pull request into a draft, or `pr` marked a draft ready,
       say so in one line. Waiting for CI, requesting reviews and merging stay with the user
       or `branch-finish`.
-   6. **GitLab remote** (gitlab.com or a host the project's instructions name as GitLab):
-      never call `gh`. Push as in item 2; `push` stops there. With `pr` or `pr-draft`, after
-      the account check the project names (for example `gh-switch --gitlab` when installed),
-      use `glab`, or the project's MR procedure from its instructions; with neither, skip the
-      MR and name the repository in the report. Title and description follow item 3:
-      `glab mr list --source-branch <branch> --target-branch <default>` (write only to an MR whose `source_project_id` from `glab mr view <n> --output json`
-      is the project pushed to; more than one match: stop and name them, never pick one), then `glab mr create --target-branch
-      <default> --source-branch <branch>` (with `--draft` for `pr-draft`; without it the MR
-      is created ready) or `glab mr update <n>` (with `--draft` for `pr-draft` and `--ready`
-      for `pr`). `pr-draft` also keeps the `Draft:` title prefix. Read the MR's squash
-      fields once (`glab mr view <n> --output json`, `squash`, `squash_on_merge`); when
-      squash is off, report in one line that the description will not reach the squash
-      commit. The skill never changes squash settings.
 
 ## Mechanics
 
@@ -413,7 +403,8 @@ Arguments:
   step 1 resolves: reads (`status`, `diff`, `log`, `show`, `branch -a`, `cat-file -e`,
   `patch-id --stable`, `rev-parse --git-path` for the step 1 check, `rev-parse HEAD` for the step 7 check and
   `rev-parse --git-common-dir` for step 0, and the `symbolic-ref` and `config --get` lookups that
-  resolve the default branch in step 2), `merge-tree --write-tree` for the step 2
+  resolve the default branch in step 2, and `remote get-url origin` with and without
+  `--push` for step 8), `merge-tree --write-tree` for the step 2
   merged-branch check (it only writes unreferenced tree objects), and writes limited to `add`, `hash-object -w` and
   `update-index --cacheinfo` for a session-limited commit, `commit`, `switch -c` for a
   branch the user chose in step 2, `worktree add -b` with a copy of the session's files
@@ -421,11 +412,8 @@ Arguments:
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
   for the squash settings (with `pr` and `pr-draft`), with `pr` on an open draft
-  `gh pr ready <n>` and with `pr-draft` on a ready pull request, `gh pr ready <n> --undo`.
-  On a GitLab remote, with `pr` or `pr-draft`, it uses instead `glab mr list`,
-  `glab mr create` (with `--draft` for `pr-draft`), `glab mr update` (with `--draft` or
-  `--ready`) and the read-only
-  `glab mr view <n> --output json`, or the project's MR procedure; these are the only
+  `gh pr ready <n>` and with `pr-draft` on a ready pull request, `gh pr ready <n> --undo`;
+  every `gh pr` call names the pushed repository with `-R`; these are the only
   network calls of steps 1-8. Other post-commit actions in the arguments pass to
   `branch-finish`; without it, and only then, they are the one exception to this list: they
   run as the project's or the user's instructions describe them (Arguments), with exactly

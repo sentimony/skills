@@ -590,9 +590,11 @@ def validate_dispositions(text: str) -> None:
         # The author follows the decision; the explanation after the first " - " outside
         # parentheses cannot supply it.
         decision = _decision_part(match.group(2))
-        if DISPOSITION_AUTHOR.search(decision):
-            continue
         like = DISPOSITION_AUTHOR_LIKE.search(decision)
+        # The first block that starts like an author is the author, so an inner
+        # `(host)` cannot stand in for an outer block left open.
+        if like and DISPOSITION_AUTHOR.match(decision, like.start()):
+            continue
         if like:
             raise CrossReviewError(
                 EXIT_INVALID_INPUT,

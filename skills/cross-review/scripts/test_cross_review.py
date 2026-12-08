@@ -2427,6 +2427,7 @@ class FollowupTests(RunnerTestCase):
                             "R1: rejected (host, ) - see example (host)\n"),
                            ("unclosed author", "R1: rejected (host - reason\n"),
                            ("nested parenthesis", "R1: rejected (host, (see R7)\n"),
+                           ("nested author", "R1: rejected (host, (host)\n"),
                            ("owner words before the date",
                             "R1: deferred (owner says 2026-12-08: later) - x\n"),
                            ("missing", "R1: accepted - fixed\n")):
@@ -2445,6 +2446,7 @@ class FollowupTests(RunnerTestCase):
         self.assertIn("not in the accepted form", messages["owner words before the date"])
         self.assertIn("not in the accepted form", messages["unclosed author"])
         self.assertIn("not in the accepted form", messages["nested parenthesis"])
+        self.assertIn("not in the accepted form", messages["nested author"])
         self.assertIn("R1 has no author", messages["missing"])
 
     def test_followup_takes_the_current_default_and_keeps_a_given_model(self):

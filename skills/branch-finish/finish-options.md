@@ -144,10 +144,13 @@ never implies permission to merge.
 
 1. **Check the state.** `git status --porcelain` shows a clean working tree; otherwise stop and
    name the changes, and preserve them.
-2. **Sync the base.** `git fetch --prune`, then switch to the base. When the base is checked out
-   in another worktree, do not switch to it and do not touch that worktree: use
-   `git switch --detach <remote>/<base>` with the base's remote from
-   `environment-and-base.md` (`origin` only when that is the base's remote).
+2. **Sync the base.** `git fetch --prune <remote>` with the base's remote from
+   `environment-and-base.md`, then `git switch --no-overwrite-ignore <base>`: a clean
+   `git status` does not show ignored files, and a plain switch overwrites an ignored file
+   that the base tracks. When the base is checked out in another worktree, do not switch to
+   it and do not touch that worktree: use
+   `git switch --no-overwrite-ignore --detach <remote>/<base>`. When the switch refuses,
+   stop and name the files.
 3. **Stop.** Do not run `git merge`, `gh pr merge`, or any branch deletion. Report the pull
    request's state as `gh pr view <n> --json state` gives it, if there is one.
 
@@ -156,8 +159,9 @@ never implies permission to merge.
 Applies when `gh pr view <n> --json state,mergeCommit` shows state `MERGED` with a merge commit
 present, and the user asked to clean up. No merge runs again.
 
-1. **Sync the base.** As `MERGE_ON_FORGE` step 5, with the base's remote from
-   `environment-and-base.md` in place of `origin`.
+1. **Sync the base.** As "Switch only" step 2: fetch the base's remote by name and
+   switch with `--no-overwrite-ignore`; then `git pull --ff-only` when the base is checked
+   out here, as `MERGE_ON_FORGE` step 5.
 2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
    tree; different trees route to `verify-gate` on the merged base.
 3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
