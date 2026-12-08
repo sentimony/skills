@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.28] - 2026-12-07 - [0.0.122]
+
+### Changed
+
+- Step 8 writes the pull request body as the future squash commit body (final state, why, risks; no intermediate steps; merge-time sections short and last) and reads the repository's squash settings once, read-only; when `squash_merge_commit_message` is not `PR_BODY`, one report line says the description will not reach the squash commit and names the command that changes it. The skill never changes repository settings. The Security Model lists the one added `gh api` read (sentimony/skills#156).
+
 ## [0.0.27] - 2026-12-07 - [0.0.122]
 
 ### Changed

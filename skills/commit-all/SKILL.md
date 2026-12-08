@@ -2,7 +2,7 @@
 name: commit-all
 description: Commit all current changes at once with a generated message. Use when the user asks, through /commit-all or in words, to commit all current changes without a commit message of their own.
 metadata:
-  version: "0.0.27"
+  version: "0.0.28"
 license: MIT
 argument-hint: "[dry-run] [push|pr|pr-draft] [main] [session|repo] [<path>...]"
 ---
@@ -277,14 +277,23 @@ Arguments:
       commit. When the branch holds a single commit, the title equals that commit's subject,
       because squash then takes the subject instead. The body summarizes the whole branch in
       2-6 short list items in the same form as step 5 (what changed and why, linked issues);
-      write it to a temporary file and pass it with `--body-file`. The repository's pull
+      write it to a temporary file and pass it with `--body-file`. Write the body as the
+      future squash commit body: the final state of the branch, why, and its risks, with no
+      intermediate steps or reverted attempts; sections that matter only at merge time (test
+      counts, deploy notes) stay short and last. The repository's pull
       request template and instructions override these defaults. Without an open pull
       request run `gh pr create --base <default> --head <branch>` (not a draft; with
       `pr-draft` add `--draft`); with one, `gh pr edit <n>` with the new title and body.
       With `pr` the open pull request keeps its draft or ready state; with `pr-draft` one
       that is ready is turned into a draft with `gh pr ready <n> --undo`, and a draft stays
       a draft.
-   4. Report the pushed range and the pull request URL, and say when it is a draft. When
+   4. With `pr` or `pr-draft`, read the squash settings once, read-only:
+      `gh api repos/<owner>/<repo> --jq '{squash_merge_commit_title,squash_merge_commit_message}'`.
+      When the message is not `PR_BODY`, add one report line: the description will not reach
+      the squash commit, and `gh api -X PATCH repos/<owner>/<repo> -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`
+      changes it (admin rights). The skill never changes repository
+      settings itself.
+   5. Report the pushed range and the pull request URL, and say when it is a draft. When
       `pr-draft` turned a ready pull request into a draft, say so in one line. Waiting for
       CI, requesting reviews and merging stay with the user or `branch-finish`.
 
@@ -365,7 +374,8 @@ Arguments:
   branch the user chose in step 2, `worktree add -b` with a copy of the session's files
   into it for the step 2 transfer options, and `--amend` under the consent rule below.
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
-  the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit` and, with `pr-draft` on a ready
+  the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
+  for the squash settings (with `pr` and `pr-draft`) and, with `pr-draft` on a ready
   pull request, `gh pr ready <n> --undo`; these are its only
   network calls. Other post-commit actions in the arguments do not widen this list; they
   pass to `branch-finish`. It never passes `--no-verify`. Untracked files that may hold secrets
