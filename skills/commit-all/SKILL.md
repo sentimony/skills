@@ -162,9 +162,11 @@ Arguments:
    checkout, and `session` limits only what is committed, not the delivery of commits
    already on the branch. The
    report says in one line that there is no new commit and the existing ones were pushed.
-   A clean branch that step 2 finds already merged by squash has nothing to deliver: end
-   with "branch already merged by squash; nothing to deliver", without a new branch, push,
-   or pull request.
+   A clean branch that step 2 finds already merged by squash, and whose merged pull
+   request step 8 can name (`gh pr list -R <owner>/<repo> --head <branch> --state merged`),
+   has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
+   without a new branch, push, or pull request. Without such a pull request the branch is
+   delivered as it is.
    With `dry-run` the exception only reports what step 8 would push and open, and stops:
    `dry-run` never pushes or changes a pull request.
    Read the full diff of code, configuration, and documentation. For large generated or
@@ -294,7 +296,9 @@ Arguments:
       otherwise `git push origin HEAD`, so `pushRemote` or `pushDefault` cannot send it to
       another repository than the one item 3 checks. A rejected push is a result to report: never force it, and never rebase
       or merge to make it pass.
-   3. With `pr` or `pr-draft`, look for the branch's open pull request
+   3. With `pr` or `pr-draft`, pass `-R <owner>/<repo>` of `git remote get-url origin` to
+      every `gh pr` call below, so a `gh repo set-default` pointing elsewhere cannot redirect
+      them. Look for the branch's open pull request
       (`gh pr list --head <branch> --base <default> --state open --json
       number,url,isDraft,isCrossRepository`); write only to one with `isCrossRepository`
       false, since the branch was pushed to `origin`, and stop and name them when several

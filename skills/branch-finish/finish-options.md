@@ -146,7 +146,8 @@ never implies permission to merge.
    name the changes, and preserve them.
 2. **Sync the base.** `git fetch --prune`, then switch to the base. When the base is checked out
    in another worktree, do not switch to it and do not touch that worktree: use
-   `git switch --detach origin/<base>` as in `MERGE_ON_FORGE` step 5.
+   `git switch --detach <remote>/<base>` with the base's remote from
+   `environment-and-base.md` (`origin` only when that is the base's remote).
 3. **Stop.** Do not run `git merge`, `gh pr merge`, or any branch deletion. Report the pull
    request's state as `gh pr view <n> --json state` gives it, if there is one.
 
@@ -155,7 +156,8 @@ never implies permission to merge.
 Applies when `gh pr view <n> --json state,mergeCommit` shows state `MERGED` with a merge commit
 present, and the user asked to clean up. No merge runs again.
 
-1. **Sync the base.** As `MERGE_ON_FORGE` step 5.
+1. **Sync the base.** As `MERGE_ON_FORGE` step 5, with the base's remote from
+   `environment-and-base.md` in place of `origin`.
 2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
    tree; different trees route to `verify-gate` on the merged base.
 3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote

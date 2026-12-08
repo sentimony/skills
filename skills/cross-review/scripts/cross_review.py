@@ -558,7 +558,7 @@ not cover the current target.
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
 DISPOSITION_AUTHOR = re.compile(
-    r"\((?:host(?:,[^)]*[^)\s][^)]*)?|owner\s+\d{4}-\d{2}-\d{2}\s*:[^)]*[^)\s][^)]*)\)")
+    r"\((?:host(?:,[^()]*[^()\s][^()]*)?|owner\s+\d{4}-\d{2}-\d{2}\s*:[^()]*[^()\s][^()]*)\)")
 # Parentheses that start like an author but fail the accepted form.
 DISPOSITION_AUTHOR_LIKE = re.compile(r"\((?:host|owner)[^)]*(?:\)|$)")
 AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
