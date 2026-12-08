@@ -171,8 +171,8 @@ present, and the user asked to clean up. No merge runs again.
    `git switch --no-overwrite-ignore --detach <merge sha>`.
 3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
    or the base, and report why when deletion is refused. Before deleting the remote branch,
-   check that both `git remote get-url <remote>` and `git remote get-url --push <remote>`
-   name the pull request's head repository (`gh pr view <n> --json
+   check that `git remote get-url <remote>` and every URL of
+   `git remote get-url --push --all <remote>` name the pull request's head repository (`gh pr view <n> --json
    headRepositoryOwner,headRepository`); otherwise, as for a fork or a separate push URL,
    keep the remote branch and report it. Then compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull
    request's `headRefOid` (`gh pr view <n> --json headRefOid`): a different tip means commits
