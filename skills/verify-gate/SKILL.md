@@ -2,7 +2,7 @@
 name: verify-gate
 description: Evidence-backed pass or fail verdict on a completion claim. Use when work is about to be called done, fixed, ready, or mergeable, before a merge or pull request, a branch finish, or a handoff report.
 metadata:
-  version: "0.0.18"
+  version: "0.0.19"
 license: MIT
 ---
 

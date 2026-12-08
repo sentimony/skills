@@ -65,6 +65,7 @@ EXAMPLE_NAMESPACE = load_example()
 
 usable_result = EXAMPLE_NAMESPACE["usable_result"]
 load_checkpoint = EXAMPLE_NAMESPACE["load_checkpoint"]
+tree_identity = lambda: EXAMPLE_NAMESPACE["tree_identity"]()
 printable = EXAMPLE_NAMESPACE["printable"]
 add_message = EXAMPLE_NAMESPACE["add_message"]
 counted = EXAMPLE_NAMESPACE["counted"]
@@ -166,6 +167,7 @@ class LoadCheckpointTests(unittest.TestCase):
         EXAMPLE_NAMESPACE["OUTPUT"] = self.output
         EXAMPLE_NAMESPACE["BASE"] = "http://127.0.0.1:5173"
         EXAMPLE_NAMESPACE["ROUTES"] = ["/", "/about"]
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: {"head": "a" * 40, "status": "clean"}
 
     def write(self, checkpoint):
         self.output.write_text(json.dumps(checkpoint), encoding="utf-8")
@@ -176,10 +178,32 @@ class LoadCheckpointTests(unittest.TestCase):
             {
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
+                "tree": {"head": "a" * 40, "status": "clean"},
                 "results": {"/": writer_shaped()},
             }
         )
 
+        self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
+
+    def test_a_checkpoint_from_another_tree_is_not_resumed(self):
+        """Mutation target: resuming finished routes after the code under test changed."""
+        header = {"base": "http://127.0.0.1:5173", "routes": ["/", "/about"]}
+        for tree in (
+            {"head": "b" * 40, "status": "clean"},
+            {"head": "a" * 40, "status": "dirty"},
+            None,
+        ):
+            with self.subTest(tree=tree):
+                self.write({**header, "tree": tree, "results": {"/": writer_shaped()}})
+                self.assertEqual(load_checkpoint(), {})
+        self.write({**header, "results": {"/": writer_shaped()}})
+        self.assertEqual(load_checkpoint(), {})
+
+    def test_the_written_checkpoint_carries_the_tree_identity(self):
+        """Mutation target: a writer that drops the identity the loader compares."""
+        EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
+        EXAMPLE_NAMESPACE["write_checkpoint"]()
+        self.assertEqual(json.loads(self.output.read_text())["tree"], tree_identity())
         self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
 
     def test_a_missing_or_unreadable_file_starts_clean(self):
@@ -207,6 +231,7 @@ class LoadCheckpointTests(unittest.TestCase):
             {
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
+                "tree": {"head": "a" * 40, "status": "clean"},
                 "results": {"/": writer_shaped(), "/admin": writer_shaped()},
             }
         )
@@ -220,6 +245,7 @@ class LoadCheckpointTests(unittest.TestCase):
             {
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
+                "tree": {"head": "a" * 40, "status": "clean"},
                 "results": {"/": writer_shaped(), "/about": forged},
             }
         )

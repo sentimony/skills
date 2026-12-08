@@ -83,6 +83,8 @@ unchanged commit alone. A running service must load the identified tree or built
 
 ## Summary shape
 
+At intake, show the claim delta: new, changed, and kept claims, each with its reuse decision.
+
 This is a project-agnostic shape. Replace placeholders with observed facts and commands
 discovered in the project; the placeholders are not commands to execute.
 
@@ -90,7 +92,7 @@ discovered in the project; the placeholders are not commands to execute.
 Verdict: <PASS | FAIL | INCOMPLETE VERIFICATION | BLOCKED>
 Claims: <proposed completion claims and acceptance boundary>
 Tree: <worktree, branch, base if applicable, HEAD, patch and selected-file fingerprints>
-Captured: <time and relevant environment>
+Captured: <time and relevant environment; only when the claim depends on time or environment state>
 
 Unit tests
 Command:

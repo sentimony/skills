@@ -1,5 +1,7 @@
 import json
+import hashlib
 import re
+import subprocess
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
@@ -17,6 +19,8 @@ LOGIN = None  # Or e.g. {'path': '/login', 'user': '...', 'password': '...'} for
 # in this run, and the 'hydration-error' status below can never be reported.
 CLIENT_ONLY_SELECTOR = None
 OUTPUT = Path('/tmp/console-audit.json')  # Delete this file to force a fresh crawl
+# Keep OUTPUT outside the checkout or gitignored: an untracked file there changes the
+# tree_identity() status hash, so the checkpoint would never resume.
 
 NOISE_TYPES = ('log', 'debug', 'info')  # Dev-server noise; signal is warning/error/pageerror
 MAX_LEN = 500  # Truncate verbose framework warnings
@@ -116,10 +120,33 @@ def usable_result(value):
     return total <= MAX_MESSAGES
 
 
+def tree_identity():
+    """Identify the checkout the crawl runs against: HEAD plus a hash of the dirty state.
+
+    A checkpoint written under another HEAD or another set of uncommitted changes
+    describes a different build, so its finished routes must be crawled again. Outside
+    a git checkout both fields are None. The status hash covers which files are
+    changed, not their content: a further edit to an already modified file keeps it.
+    """
+    def git(*args):
+        try:
+            done = subprocess.run(['git', *args], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    head = git('rev-parse', 'HEAD')
+    status = git('status', '--porcelain')
+    return {
+        'head': head.strip() if head else None,
+        'status': hashlib.sha256(status.encode()).hexdigest() if status is not None else None,
+    }
+
+
 def load_checkpoint():
     """Resume a previous crawl's results, but only when they describe this same crawl.
 
-    A checkpoint from a different BASE or ROUTES list, or one that fails to parse,
+    A checkpoint from a different BASE, ROUTES list or tree_identity(), or one that fails to parse,
     is not a partial version of this run - loading it anyway could silently skip
     routes that were never actually crawled under this configuration. Any mismatch
     or read error starts clean instead, and individual route entries that don't have
@@ -140,6 +167,8 @@ def load_checkpoint():
         return {}
     if checkpoint.get('base') != BASE or checkpoint.get('routes') != ROUTES:
         return {}
+    if checkpoint.get('tree') != tree_identity():
+        return {}  # Another checkout or tree state: the old observations may not hold
     previous_results = checkpoint.get('results')
     if not isinstance(previous_results, dict):
         return {}
@@ -158,7 +187,7 @@ if results:
 
 def write_checkpoint():
     """Persist bounded route observations before any browser cleanup."""
-    checkpoint = {'base': BASE, 'routes': ROUTES, 'results': results}
+    checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': tree_identity(), 'results': results}
     temporary = OUTPUT.with_suffix(OUTPUT.suffix + '.tmp')
     temporary.write_text(json.dumps(checkpoint, indent=2, sort_keys=True), encoding='utf-8')
     temporary.replace(OUTPUT)  # Atomic: a kill mid-write cannot truncate OUTPUT

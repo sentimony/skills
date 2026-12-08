@@ -74,8 +74,19 @@ class InstructionRefsTest(unittest.TestCase):
             "`io/exports` `https://x.dev/a.md` `~/.codex/AGENTS.md` "
             "`data/*.json` `docs/<name>.md` `git@host:o/r.git`\n")
         self.assertEqual(code, 0, out)
-        for kind in ("external repo", "url", "home", "pattern"):
+        for kind in ("repo slug", "url", "home", "pattern"):
             self.assertIn("skipped (%s)" % kind, out)
+
+    def test_repo_slug_and_action_are_skipped_but_real_paths_are_checked(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents(
+            "`ihororlovskyi/claude-statusline` `codecov/codecov-action@v5` "
+            "`docs/x.md` `docs/gone.md`\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("skipped (repo slug) 1", out)
+        self.assertIn("skipped (action) 1", out)
+        self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
+        self.assertNotIn("`docs/x.md`  -", out)
 
     def test_gitignored_and_generated_dirs_are_skipped(self):
         write(self.root / ".gitignore", ".auth/\n")

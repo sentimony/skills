@@ -255,3 +255,8 @@ before and after numbers in the approval item. Name the heaviest leaf next to th
 in every report. When it is gitignored (`git check-ignore -q <leaf>`) or lies under an
 `evals` or `workspace` folder, say so and do not present the number as a budget overrun:
 such a file is not part of the repository's instruction chain.
+
+The recipe is a fallback: name the host (Codex or Claude Code), the file set summed and
+the source of the limit next to every number it produces. When it disagrees with a project
+checker, report both numbers with their basis, never add incompatible figures, and propose
+no cut before the cause of the difference is found.

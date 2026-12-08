@@ -2,7 +2,7 @@
 name: request-review
 description: Independent code review of an implementation against its requirements and the Git diff. Use when a completed or partially committed implementation, committed or in the working tree, needs that review.
 metadata:
-  version: "0.0.19"
+  version: "0.0.20"
 license: MIT
 ---
 
@@ -193,7 +193,8 @@ Reuse an existing review only when its target identity matches and no material c
 occurred; staleness and fingerprints are in `review-boundaries.md`, `## Fingerprints and
 stale detection`. Do not use an old PASS as evidence for a new target. Hand the result to
 whoever handles the findings (verifies them, chooses dispositions, fixes accepted ones,
-and decides on re-review); this skill does none of that. Stay stateless by default: keep the
+and decides on re-review), passing `independence` and `coverage` as separate results; this skill
+does none of that. Stay stateless by default: keep the
 identity and result in the workflow's review record, not a persistent `.review/` directory.
 
 ## Composition boundaries

@@ -23,6 +23,11 @@ A directory below the root that holds `.git` (a nested checkout or linked worktr
 its own Codex project root and chain, so it is not entered; it is printed as
 `skipped: nested checkout <path>`.
 
+A directory git ignores (and everything below it) is skipped with one `git check-ignore`
+call and printed as `skipped: ignored <n> dir(s)`; it does nothing outside a git work tree,
+and `--include-ignored` measures those directories again. A tracked directory is never
+ignored, so tracked fixtures stay in the list (drop them with `--exclude`).
+
 Exit codes: 0 every chain fits, 1 a chain exceeds the budget, 2 invalid input.
 """
 
@@ -97,14 +102,40 @@ def excluded(rel: str, patterns) -> bool:
                or fnmatch.fnmatch(rel, p) for p in patterns)
 
 
-def chains(root: Path, fallbacks=(), excludes=(), skipped=None):
+def ignored_dirs(root: Path, dirs):
+    """Return the set of relative dirs git ignores; empty outside a git work tree."""
+    if not dirs:
+        return set()
+    try:
+        probe = subprocess.run(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
+                               capture_output=True, timeout=30)
+        if probe.returncode != 0:
+            return set()
+        # A trailing slash lets directory patterns such as `workspace*/` match.
+        done = subprocess.run(["git", "-C", str(root), "check-ignore", "--stdin", "-z"],
+                              input="".join(d + "/\0" for d in dirs).encode(),
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    if done.returncode not in (0, 1):
+        return set()
+    return {p.decode().rstrip("/") for p in done.stdout.split(b"\0") if p}
+
+
+def chains(root: Path, fallbacks=(), excludes=(), skipped=None, ignored=None,
+           include_ignored=False):
     """Yield (relative dir, total bytes, files) for each directory with a file.
+
+    Unless include_ignored is set, a directory git ignores (and everything below it) is
+    left out, and its relative path is appended to `ignored` when a list is given; this
+    is one `git check-ignore` call and does nothing outside a git work tree.
 
     A directory below the root that holds `.git` (file or directory) is a separate
     checkout or worktree with its own chain: it is not entered, and its relative path
     is appended to `skipped` when a list is given.
     """
     picked = {}
+    seen = []
     for current, dirs, _files in os.walk(root, followlinks=False):
         current_path = Path(current)
         rel = current_path.relative_to(root).as_posix()
@@ -119,10 +150,18 @@ def chains(root: Path, fallbacks=(), excludes=(), skipped=None):
                     skipped.append(child_rel)
                 continue
             kept.append(d)
+            seen.append(child_rel)
         dirs[:] = kept
         found = instruction_file(current_path, fallbacks)
         if found is not None:
             picked[rel] = found
+    if not include_ignored:
+        gone = ignored_dirs(root, seen)
+        top = sorted(g for g in gone if not any(g.startswith(o + "/") for o in gone))
+        if ignored is not None:
+            ignored.extend(top)
+        picked = {rel: f for rel, f in picked.items()
+                  if not any(rel == t or rel.startswith(t + "/") for t in top)}
     for rel in sorted(picked):
         parts = [] if rel == "." else rel.split("/")
         files = []
@@ -230,6 +269,8 @@ def main(argv=None) -> int:
                              "(default: from the Codex config)")
     parser.add_argument("--exclude", action="append", default=[],
                         help="path or glob relative to the root to skip; repeatable")
+    parser.add_argument("--include-ignored", action="store_true",
+                        help="also measure directories git ignores (skipped by default)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if not root.is_dir():
@@ -260,7 +301,9 @@ def main(argv=None) -> int:
     excludes = list(args.exclude) + [rel for rel in imports
                                      if not excluded(rel, args.exclude)]
     nested = []
-    for rel, total, files in chains(root, fallbacks, excludes, nested):
+    ignored = []
+    for rel, total, files in chains(root, fallbacks, excludes, nested, ignored,
+                                    args.include_ignored):
         count += 1
         status = "OVER" if total > args.budget else "ok"
         over += total > args.budget
@@ -268,6 +311,8 @@ def main(argv=None) -> int:
         print("%-4s %7d B  %s  (%s)" % (status, total, rel, names))
     for rel in nested:
         print("skipped: nested checkout %s" % rel)
+    if ignored:
+        print("skipped: ignored %d dir(s)" % len(ignored))
     for rel in sorted(imports):
         if excluded(rel, args.exclude):
             continue

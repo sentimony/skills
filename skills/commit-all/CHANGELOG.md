@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.29] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+- `pr` turns an open draft pull request into ready with `gh pr ready <n>` (`glab mr update --ready` on GitLab); `pr-draft` keeps its behavior. The step 8 report names the change and the Security Model lists the call (ihororlovskyi/skills-aiassist#299).
+- Post-commit actions in the arguments when `branch-finish` is not installed run by the project's or the user's instructions, or stop after step 8 naming what is left; the plan shown before the commit says who runs them (ihororlovskyi/skills-aiassist#292).
+- Step 8 item 6 covers a remote not on github.com: `glab` after the project's account check or the project's MR procedure, explicit `--draft` or `--ready`, `Draft:` prefix for `pr-draft`, a read-only MR squash check, and push only with the repository named when neither is available. The Security Model lists the `glab` calls (ihororlovskyi/skills-aiassist#289).
+- A clean tree with `push`, `pr` or `pr-draft` and commits in `origin/<default>..HEAD` goes on to step 8 instead of ending with "no changes to commit" (ihororlovskyi/skills-aiassist#217).
+
 ## [0.0.28] - 2026-12-07 - [0.0.122]
 
 ### Changed

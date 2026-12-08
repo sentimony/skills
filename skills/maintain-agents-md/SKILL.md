@@ -3,7 +3,7 @@ name: maintain-agents-md
 description: Create, audit and maintain repository agent instructions and context architecture. Use when working on AGENTS.md, CLAUDE.md, .claude/rules/, or instruction-related SKILL.md content - always-loaded context cost, stale, duplicated or conflicting instructions, agent memory drift. Not for human-facing docs or skill authoring (skill-crafting).
 argument-hint: "[audit]"
 metadata:
-  version: "0.0.29"
+  version: "0.0.30"
 license: MIT
 ---
 
@@ -95,10 +95,27 @@ Phase 6 touches any file; a verbatim move with a named target may be confirmed o
 report (Phase 5 states the limits).
 
 When the request is to record what the current session learned ("note what matters from
-this session", "capture session learnings"), follow
+this session", "capture session learnings"), use `session-learnings` when it is
+installed; otherwise follow
 [Capture session learnings](#capture-session-learnings) instead of Phases 1-4. Run the
 full audit only when the user asks for it or when the capture finds a contradiction
 between files.
+
+**Scoped update.** For one known fact or path with a known source of truth (a released
+version number, one corrected path), skip Phases 1-4 and the full map:
+
+1. Read the target fragment and its copies in other instruction files.
+2. Show a narrow diff and apply it under the usual approval rule; this grants no new
+   permission.
+3. Check the affected claims, paths and the budget of the affected chain
+   (`scripts/agents_chain_size.py`).
+4. Report "only this fragment checked": no verdict on the rest of the instructions. A
+   wider contradiction found on the way is a finding, and the full audit runs on request.
+
+An approved diff from another skill (such as `session-learnings` triage) enters the same
+route with the target, the exact diff, the permission bound and the earlier measurement:
+reread the current file, check for drift, apply, and repeat the checks above. A change to
+the approved content goes back to the skill that owns the decision.
 
 ### Phase 1: Discovery
 
@@ -179,7 +196,9 @@ part of path and command checking is
 resolves paths in backticks against the instruction file's folder, the root and a suffix
 match, checks `pnpm|npm|yarn run <x>` against the nearest `package.json` and `make <x>`
 against the nearest Makefile, and prints `broken`, `ambiguous` and `skipped (<class>)`
-(route, external repo, gitignored, generated, pattern, url, home) with file and line. A path
+(route, external repo, repo slug, action, gitignored, generated, pattern, url, home) with file and line;
+a bare `owner/repo` is a `repo slug` and `owner/name@ref` an `action`, while a real
+relative path such as `docs/x.md` is still checked. A path
 that a sibling clone holds (`repositories/<owner>/<repo>` named in the same list item or
 paragraph) is looked up there, so it is not reported as `broken` from the root. If the
 installed skill has no `scripts/instruction_refs.py` (older registry copies), check the
@@ -263,7 +282,11 @@ every directory holding an instruction file, picks one file per directory as Cod
 does (`AGENTS.override.md`, then `AGENTS.md`, then each fallback name), and exits 1
 when a chain exceeds the limit. Pass `--budget` with the governing limit described
 next when it differs from the effective one, and `--exclude <path>` for trees no
-agent session starts in, such as test fixtures. A subdirectory holding `.git` (a nested
+agent session starts in, such as test fixtures. Directories git ignores (eval workspaces,
+scratch trees) are skipped with one `git check-ignore` call and printed as
+`skipped: ignored <n> dir(s)`; outside a git work tree nothing is skipped, and
+`--include-ignored` measures them again. Tracked fixtures stay in the list until
+`--exclude` drops them. A subdirectory holding `.git` (a nested
 checkout or linked worktree) has its own Codex project root, so the script does not enter
 it and prints `skipped: nested checkout <path>`.
 

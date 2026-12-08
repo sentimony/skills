@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.24] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+1. The fallback chain-size recipe names the host, the file set and the source of the limit; when it disagrees with a project checker, incompatible figures are not added and no cut is proposed before the cause is found (ihororlovskyi/skills-aiassist#117).
+2. The orchestrated-call list in `SKILL.md` is replaced by a short paragraph: `--auto` applies to recording only, results go back to the caller, `triage --auto` runs as `triage`; the full chain contract stays with the calling workflow (ihororlovskyi/skills-aiassist#112).
+
 ## [0.0.23] - 2026-12-07 - [0.0.122]
 
 ### Changed

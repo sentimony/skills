@@ -17,8 +17,9 @@ For every backtick span (and every command line in a fenced block) it checks:
   against the targets of the nearest Makefile.
 
 Things that look like paths but are not repo files are reported as `skipped (<class>)`
-instead of `broken`: route, external repo, gitignored, generated, pattern, url, home,
-absolute, workspace filter. Exit codes: 0 no broken reference, 1 at least one broken,
+instead of `broken`: route, external repo, repo slug, action, gitignored, generated, pattern,
+url, home, absolute, workspace filter. A bare `owner/repo` that is no path in the repo is a
+`repo slug`; `owner/name@ref` is an `action`. Exit codes: 0 no broken reference, 1 at least one broken,
 2 invalid input.
 """
 
@@ -48,6 +49,7 @@ PATTERN_CHARS = re.compile(r"[*?{}\[\]<>$%=|;&()\"']")
 CLONE = re.compile(r"repositories/[\w.-]+/[\w.-]+")
 ITEM_START = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 OWNER_REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
+ACTION_REF = re.compile(r"^[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[\w.-]+$")
 TARGET = re.compile(r"^([A-Za-z0-9_.%/-]+(?:\s+[A-Za-z0-9_.%/-]+)*)\s*:(?![:=])", re.MULTILINE)
 
 
@@ -184,6 +186,8 @@ def classify_path(text, folder_rel, index, clones=()):
         text = text[1:]
     if text.startswith("~"):
         return "skipped", "home"
+    if ACTION_REF.match(text):
+        return "skipped", "action"
     if PATTERN_CHARS.search(text):
         return "skipped", "pattern"
     path = text.rstrip("/")
@@ -210,7 +214,7 @@ def classify_path(text, folder_rel, index, clones=()):
     if git_ignored(root, path):
         return "skipped", "gitignored"
     if OWNER_REPO.match(path) and first not in index.dirs and "." not in path.rsplit("/", 1)[-1]:
-        return "skipped", "external repo"
+        return "skipped", "repo slug"
     inner = path[2:] if path.startswith("./") else path
     if clones:
         if any((root / clone / inner).exists() for clone in clones):

@@ -137,6 +137,31 @@ pull request. Resolving them with `git merge -s ours <base>` is safe only when t
 squash commit equals the tree of the merged branch's head; otherwise the conflicts are real
 and follow the conflict rules above.
 
+## Switch only
+
+A request to switch back to the base, with no request to merge, runs only this procedure and
+never implies permission to merge.
+
+1. **Check the state.** `git status --porcelain` shows a clean working tree; otherwise stop and
+   name the changes, and preserve them.
+2. **Sync the base.** `git fetch --prune`, then switch to the base. When the base is checked out
+   in another worktree, do not switch to it and do not touch that worktree: use
+   `git switch --detach origin/<base>` as in `MERGE_ON_FORGE` step 5.
+3. **Stop.** Do not run `git merge`, `gh pr merge`, or any branch deletion. Report that the pull
+   request, if any, is still open and unmerged.
+
+## Cleanup of an already merged pull request
+
+Applies when `gh pr view <n> --json state,mergeCommit` shows state `MERGED` with a merge commit
+present, and the user asked to clean up. No merge runs again.
+
+1. **Sync the base.** As `MERGE_ON_FORGE` step 5.
+2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
+   tree; different trees route to `verify-gate` on the merged base.
+3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
+   or the base, and report why when deletion is refused.
+4. **Remove an owned worktree if safe,** by the ownership gate in `ownership-and-cleanup.md`.
+
 ## `KEEP`
 
 No integration operation runs. Confirm nothing is left half-done: an in-progress merge is
