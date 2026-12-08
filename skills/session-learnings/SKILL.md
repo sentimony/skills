@@ -191,7 +191,9 @@ edited before its report. A learning about another repository goes into the root
 as step 8 says; content its instructions keep inside it is described generically.
 When the project limits instruction size, measure the chain with this run's draft before
 appending ([notes](notes.md)); when it does not fit, shorten the quotes and
-checks of this run's notes, never older ones.
+checks of this run's notes, never older ones. When only the fallback recipe measured, the
+report says the Claude Code budget was not measured and gives the notes size, and it
+neither shortens notes nor recommends triage on that basis.
 
 ## 10. Report
 

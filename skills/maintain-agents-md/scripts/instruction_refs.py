@@ -213,6 +213,8 @@ def classify_path(text, folder_rel, index, clones=()):
         return "skipped", "generated"
     if git_ignored(root, path):
         return "skipped", "gitignored"
+    # A dot in the last part reads as a file (`notes/todo.md`), so `vercel/next.js` without a
+    # local path stays `broken`: an accepted trade-off that keeps missing files visible.
     if OWNER_REPO.match(path) and first not in index.dirs and "." not in path.rsplit("/", 1)[-1]:
         return "skipped", "repo slug"
     inner = path[2:] if path.startswith("./") else path

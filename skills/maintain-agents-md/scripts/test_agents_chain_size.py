@@ -103,6 +103,17 @@ class ChainSizeTest(unittest.TestCase):
         self.assertEqual(ignored, ["docs/workspace-1"])
         self.assertNotIn("docs/workspace-1", sizes)
 
+    def test_a_symlinked_dir_does_not_disable_the_filter(self):
+        self.init_git()
+        (self.root / ".gitignore").write_text("workspace*/\n")
+        write(self.root / "AGENTS.md", 100)
+        write(self.root / "docs" / "workspace-1" / "AGENTS.md", 900)
+        (self.root / "other").mkdir()
+        (self.root / "link").symlink_to(self.root / "other", target_is_directory=True)
+        ignored = []
+        list(acs.chains(self.root, ignored=ignored))
+        self.assertEqual(ignored, ["docs/workspace-1"])
+
     def test_ignored_check_needs_no_git(self):
         write(self.root / "AGENTS.md", 100)
         write(self.root / "a" / "AGENTS.md", 30)

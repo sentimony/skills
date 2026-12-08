@@ -151,7 +151,8 @@ def chains(root: Path, fallbacks=(), excludes=(), skipped=None, ignored=None,
                     skipped.append(child_rel)
                 continue
             kept.append(d)
-            seen.append(child_rel)
+            if not child.is_symlink():  # check-ignore fails on a path through a symlink
+                seen.append(child_rel)
         dirs[:] = kept
         found = instruction_file(current_path, fallbacks)
         if found is not None:

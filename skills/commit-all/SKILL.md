@@ -292,8 +292,9 @@ Arguments:
       or merge to make it pass.
    3. With `pr` or `pr-draft`, look for the branch's open pull request
       (`gh pr list --head <branch> --base <default> --state open --json
-      number,url,isDraft,headRepositoryOwner`); write only to one whose head repository
-      is the one pushed to, and stop and name them when several match. The title becomes the
+      number,url,isDraft,isCrossRepository`); write only to one with `isCrossRepository`
+      false, since the branch was pushed to `origin`, and stop and name them when several
+      match. The title becomes the
       squash commit's subject: at most 72 characters (count it before any write),
       imperative, describing the whole `origin/<default>..HEAD` range rather than the latest
       commit. When the branch holds a single commit, the title equals that commit's subject,
@@ -416,11 +417,11 @@ Arguments:
   On a GitLab remote, with `pr` or `pr-draft`, it uses instead `glab mr list`,
   `glab mr create` (with `--draft` for `pr-draft`), `glab mr update` (with `--draft` or
   `--ready`) and the read-only
-  `glab mr view <n> --output json`, or the project's MR procedure; these are its only
-  network calls. Other post-commit actions in the arguments do not widen this list; they
-  pass to `branch-finish`, or, without it, run only as the project's or the user's
-  instructions describe them (Arguments), with exactly the commands those instructions
-  name. It never passes `--no-verify`. Untracked files that may hold secrets
+  `glab mr view <n> --output json`, or the project's MR procedure; these are the only
+  network calls of steps 1-8. Other post-commit actions in the arguments pass to
+  `branch-finish`; without it, and only then, they are the one exception to this list: they
+  run as the project's or the user's instructions describe them (Arguments), with exactly
+  the commands those instructions name, and nothing else. It never passes `--no-verify`. Untracked files that may hold secrets
   are handled by step 4 of the workflow.
 
 ## Amend
