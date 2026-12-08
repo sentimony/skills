@@ -2418,6 +2418,9 @@ class FollowupTests(RunnerTestCase):
         messages = {}
         for name, text in (("malformed", "R1: accepted (hostx) - fixed\n"),
                            ("empty note", "R1: accepted (host, ) - fixed\n"),
+                           ("empty note before parens",
+                            "R1: rejected (host, ) - fixed (reason)\n"),
+                           ("owner without words", "R1: deferred (owner 2026-12-08) - later\n"),
                            ("missing", "R1: accepted - fixed\n")):
             bad.write_text(text, encoding="utf-8")
             with self.assertRaises(cr.CrossReviewError) as caught:
@@ -2428,6 +2431,8 @@ class FollowupTests(RunnerTestCase):
         self.assertIn('author "(hostx)" is not in the accepted form', messages["malformed"])
         self.assertIn("(host, <note>)", messages["malformed"])
         self.assertIn("not in the accepted form", messages["empty note"])
+        self.assertIn("not in the accepted form", messages["empty note before parens"])
+        self.assertIn("not in the accepted form", messages["owner without words"])
         self.assertIn("R1 has no author", messages["missing"])
 
     def test_followup_takes_the_current_default_and_keeps_a_given_model(self):
@@ -2447,6 +2452,17 @@ class FollowupTests(RunnerTestCase):
                       stderr.getvalue())
         header = json.loads((second / "run.log").read_text().splitlines()[0])
         self.assertEqual(header["value_source"], {"model": "default", "effort": "given"})
+
+    def test_followup_after_resume_still_takes_the_current_default(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        (first / "session.txt").write_text(SESSION + "\n")
+        resumed = cr.resume_review(first, "clarify", self.env)
+        header = json.loads((resumed / "run.log").read_text().splitlines()[0])
+        self.assertEqual(header["value_source"], {"model": "default", "effort": "default"})
+        with mock.patch.dict(cr.DEFAULTS, dict(cr.DEFAULTS, codex=("gpt-new", CODEX_EFFORT))):
+            cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                          followup=resumed, dispositions=self.dispositions)
+        self.assertIn("gpt-new", self.last_stdin()["argv"])
 
     def test_followup_keeps_a_model_the_user_gave(self):
         first = cr.run_review("codex", self.repo, self.brief, "gpt-6-astra", None, self.env)

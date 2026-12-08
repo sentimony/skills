@@ -159,7 +159,10 @@ present, and the user asked to clean up. No merge runs again.
 2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
    tree; different trees route to `verify-gate` on the merged base.
 3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
-   or the base, and report why when deletion is refused.
+   or the base, and report why when deletion is refused. Before deleting the remote branch,
+   compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull
+   request's `headRefOid` (`gh pr view <n> --json headRefOid`): a different tip means commits
+   pushed after the merge, so keep the branch and report it.
 4. **Remove an owned worktree if safe,** by the ownership gate in `ownership-and-cleanup.md`.
 
 ## `KEEP`

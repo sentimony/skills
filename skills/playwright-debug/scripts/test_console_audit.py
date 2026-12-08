@@ -65,7 +65,6 @@ EXAMPLE_NAMESPACE = load_example()
 
 usable_result = EXAMPLE_NAMESPACE["usable_result"]
 load_checkpoint = EXAMPLE_NAMESPACE["load_checkpoint"]
-tree_identity = lambda: EXAMPLE_NAMESPACE["tree_identity"]()
 printable = EXAMPLE_NAMESPACE["printable"]
 add_message = EXAMPLE_NAMESPACE["add_message"]
 counted = EXAMPLE_NAMESPACE["counted"]
@@ -167,7 +166,7 @@ class LoadCheckpointTests(unittest.TestCase):
         EXAMPLE_NAMESPACE["OUTPUT"] = self.output
         EXAMPLE_NAMESPACE["BASE"] = "http://127.0.0.1:5173"
         EXAMPLE_NAMESPACE["ROUTES"] = ["/", "/about"]
-        EXAMPLE_NAMESPACE["tree_identity"] = lambda: {"head": "a" * 40, "status": "clean"}
+        EXAMPLE_NAMESPACE["TREE"] = {"head": "a" * 40, "status": "clean"}
 
     def write(self, checkpoint):
         self.output.write_text(json.dumps(checkpoint), encoding="utf-8")
@@ -203,8 +202,20 @@ class LoadCheckpointTests(unittest.TestCase):
         """Mutation target: a writer that drops the identity the loader compares."""
         EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
         EXAMPLE_NAMESPACE["write_checkpoint"]()
-        self.assertEqual(json.loads(self.output.read_text())["tree"], tree_identity())
+        self.assertEqual(json.loads(self.output.read_text())["tree"], EXAMPLE_NAMESPACE["TREE"])
         self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
+
+    def test_a_tree_change_during_the_crawl_keeps_the_starting_identity(self):
+        """Mutation target: a writer that labels old observations with the new tree."""
+        EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
+        real = EXAMPLE_NAMESPACE["tree_identity"]
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: {"head": "b" * 40, "status": "clean"}
+        try:
+            EXAMPLE_NAMESPACE["write_checkpoint"]()
+        finally:
+            EXAMPLE_NAMESPACE["tree_identity"] = real
+        self.assertEqual(json.loads(self.output.read_text())["tree"],
+                         {"head": "a" * 40, "status": "clean"})
 
     def test_a_missing_or_unreadable_file_starts_clean(self):
         """Mutation target: treating a parse failure as an empty crawl rather than no crawl."""

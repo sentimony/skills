@@ -212,13 +212,13 @@ after the edit. Prefer the project's own check script; otherwise, for `AGENTS.md
 run this from the repository root with `bash` (zsh does not split an unquoted file list,
 and `cat $files | wc -c` then prints 0). It walks nested instruction files that are
 tracked or new and not ignored (`--exclude-standard`): a gitignored `AGENTS.md`, such as a
-fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The
-ignored notes still count through the explicit notes check below. A nested repository
+fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The ignored notes are reported apart, as `notes=<bytes>`. A nested repository
 shows as one directory entry and is not entered. When recording with the root `AGENTS.md`
 as the target, pass `root-only` as the second argument: it measures only that file plus
 the notes and walks no nested leaf. When the root `CLAUDE.md` or `AGENTS.md` imports the notes (a
-line ending in the bare path), it adds them to every chain, since Claude Code imports them
-through the root; a `mention only` line adds nothing:
+line ending in the bare path), it prints their size as `notes=<bytes>`, else `notes=0`; a
+`mention only` line adds nothing. The first number is the Codex chain; for Claude Code,
+which imports the notes through the root, add `notes` to it:
 
 ```bash
 bash -s -- <target> [root-only] <<'EOF'
@@ -237,20 +237,19 @@ for leaf in $leaves; do
     path=${path:+$path/}$part
     [ -f "$path/AGENTS.md" ] && files="$files $path/AGENTS.md"
   done
-  notes=docs/session-learnings/AGENTS.md
-  case " $files " in
-    *" $notes "*) ;;
-    *) [ -f "$notes" ] && grep -Eqs '@docs/session-learnings/(AGENTS|CLAUDE)\.md$' AGENTS.md CLAUDE.md &&
-         files="$files $notes" ;;
-  esac
-  size=$(( $(cat $files | wc -c) ))
+    size=$(( $(cat $files | wc -c) ))
   [ "$size" -gt "$max" ] && max=$size heaviest=$leaf
 done
-echo "$max $heaviest"
+notes=docs/session-learnings/AGENTS.md
+extra=0
+[ -f "$notes" ] && grep -Eqs '@docs/session-learnings/(AGENTS|CLAUDE)\.md$' AGENTS.md CLAUDE.md &&
+  extra=$(( $(wc -c < "$notes") ))
+echo "$max $heaviest notes=$extra"
 EOF
 ```
 
-It prints the size in bytes and the deepest file of the heaviest chain. Show both the
+It prints the Codex size in bytes, the deepest file of the heaviest chain, and the notes
+import. Show both the
 before and after numbers in the approval item. Name the heaviest leaf next to the number
 in every report. When it is gitignored (`git check-ignore -q <leaf>`) or lies under an
 `evals` or `workspace` folder, say so and do not present the number as a budget overrun:

@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-1. The RED example expects an assertion failure against a stub instead of a missing function. (ihororlovskyi/skills-aiassist#92).
+1. The RED example expects an assertion failure and first adds a stub while the function does not exist, instead of a missing-import failure (ihororlovskyi/skills-aiassist#92).
 
 ## [0.0.34] - 2026-12-02 - [0.0.120]
 

@@ -96,7 +96,7 @@ Arguments:
    One or more arguments that are paths to the root of a git repository, or symlinks to
    one, replace the current repository (the repo limit fixes the current one instead):
    no step 0 question, steps 1-8 run for each of them separately, a clean one is named in
-   the report and skipped, and naming a repository covers its foreign changes too
+   the report and skipped (unless the step 1 exception for branch commits applies), and naming a repository covers its foreign changes too
    (without the session limit they are committed), except that the step 3 stops apply
    when its foreign hunks lie in the same files as the session's changes. Paths inside
    the current repository stay a partial-commit scope. Otherwise the current repository
@@ -156,8 +156,10 @@ Arguments:
    the commit in another one (step 0). Exception: with `push`, `pr` or `pr-draft` a clean
    repository on a non-default branch whose `origin/<default>..HEAD` holds commits (the
    session's, or a merge of the default branch) skips steps 3-7 and goes on to step 8,
-   after the step 2 branch check. The report says in one line that there is no new commit
-   and the existing ones were pushed.
+   after the step 2 branch check; this holds for a repository named by path too. The
+   report says in one line that there is no new commit and the existing ones were pushed.
+   With `dry-run` the exception only reports what step 8 would push and open, and stops:
+   `dry-run` never pushes or changes a pull request.
    Read the full diff of code, configuration, and documentation. For large generated or
    data files, the stat and structural signs (counts of added and removed lines, file
    types) are enough; do not load their content.
@@ -271,10 +273,12 @@ Arguments:
    than step 2's own branch or worktree move, redo steps 1-6 from the new state and say
    "HEAD changed during the run: <old> -> <new>". Then run the snapshot check from
    Mechanics. Afterwards show `git log -1 --stat` (or a short excerpt) for each. Without
-   `push`, `pr` or `pr-draft` the run ends here.
+   `push`, `pr` or `pr-draft` the run ends here, apart from other post-commit actions in the
+   arguments, which go on as Arguments says.
 8. **Push and pull request** (only with `push`, `pr` or `pr-draft`). Join the commands with `&&`, so a
-   failed step stops the rest. On a remote not on github.com run item 6 instead of the
-   `gh` calls of items 1, 3 and 4.
+   failed step stops the rest. On a GitLab remote run item 6 instead of the `gh` calls of
+   items 1, 3 and 4. On any other host that is not github.com, push and name the repository:
+   the pull request step is left to the user.
    1. Before the first `gh` call on github.com, check that the active account is the one
       the project expects: follow `gh-switch` when it is installed, otherwise compare
       `gh auth status` with the project's instructions and stop on a mismatch.
@@ -309,14 +313,15 @@ Arguments:
       `pr-draft` turned a ready pull request into a draft, or `pr` marked a draft ready,
       say so in one line. Waiting for CI, requesting reviews and merging stay with the user
       or `branch-finish`.
-   6. **Remote not on github.com** (GitLab): never call `gh`. Push as in item 2, then, after
+   6. **GitLab remote** (gitlab.com or a host the project's instructions name as GitLab):
+      never call `gh`. Push as in item 2; `push` stops there. With `pr` or `pr-draft`, after
       the account check the project names (for example `gh-switch --gitlab` when installed),
-      use `glab`, or the project's MR procedure from its instructions; with neither, push,
-      skip the MR and name the repository in the report. Title and description follow item
-      3: `glab mr list --source-branch <branch>`, then `glab mr create --target-branch
-      <default> --source-branch <branch>` or `glab mr update <n>`. Set the draft state with
-      an explicit flag on every create and update, never by the title alone: `pr-draft` uses
-      `--draft` and the `Draft:` title prefix, `pr` uses `--ready`. Read the MR's squash
+      use `glab`, or the project's MR procedure from its instructions; with neither, skip the
+      MR and name the repository in the report. Title and description follow item 3:
+      `glab mr list --source-branch <branch>`, then `glab mr create --target-branch
+      <default> --source-branch <branch>` (with `--draft` for `pr-draft`; without it the MR
+      is created ready) or `glab mr update <n>` (with `--draft` for `pr-draft` and `--ready`
+      for `pr`). `pr-draft` also keeps the `Draft:` title prefix. Read the MR's squash
       fields once (`glab mr view <n> --output json`, `squash`, `squash_on_merge`); when
       squash is off, report in one line that the description will not reach the squash
       commit. The skill never changes squash settings.
@@ -401,8 +406,9 @@ Arguments:
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
   for the squash settings (with `pr` and `pr-draft`), with `pr` on an open draft
   `gh pr ready <n>` and with `pr-draft` on a ready pull request, `gh pr ready <n> --undo`.
-  On a remote not on github.com it uses instead `glab mr list`, `glab mr create`,
-  `glab mr update` (with the explicit `--draft` or `--ready`) and the read-only
+  On a GitLab remote, with `pr` or `pr-draft`, it uses instead `glab mr list`,
+  `glab mr create` (with `--draft` for `pr-draft`), `glab mr update` (with `--draft` or
+  `--ready`) and the read-only
   `glab mr view <n> --output json`, or the project's MR procedure; these are its only
   network calls. Other post-commit actions in the arguments do not widen this list; they
   pass to `branch-finish`, or, without it, run only as the project's or the user's

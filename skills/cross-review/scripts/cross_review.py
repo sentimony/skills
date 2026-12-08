@@ -558,7 +558,7 @@ not cover the current target.
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
 DISPOSITION_AUTHOR = re.compile(
-    r"\((?:host(?:,[^)]*\S[^)]*)?|owner\b[^)]*\d{4}-\d{2}-\d{2}[^)]*)\)")
+    r"\((?:host(?:,[^)]*[^)\s][^)]*)?|owner\b[^)]*\d{4}-\d{2}-\d{2}\s*:[^)]*[^)\s][^)]*)\)")
 # Parentheses that start like an author but fail the accepted form.
 DISPOSITION_AUTHOR_LIKE = re.compile(r"\((?:host|owner)[^)]*\)")
 AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
@@ -1594,7 +1594,10 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
                                              untrusted=untrusted),
-        session, {"resumed_from": str(previous)}, previous_run=previous,
+        session, dict({"resumed_from": str(previous)},
+                      **({"value_source": meta["value_source"]}
+                         if isinstance(meta.get("value_source"), dict) else {})),
+        previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous)
 
 

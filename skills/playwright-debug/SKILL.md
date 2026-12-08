@@ -243,7 +243,8 @@ reliable; `requestfailed` and dev-server noise are hints that need confirmation.
   bounded, sanitized log tail on failure. The processes it starts keep whatever
   network access their commands have: a dev server may call its configured backend
   or external APIs. Playwright scripts launch headless Chromium against the local app
-  the user pointed at, or a `file://` URL for static HTML; the page may still request
+  the user pointed at, a deployed app whose URL the user named, or a `file://` URL for
+  static HTML; the page may still request
   other origins, and those responses are untrusted input. The agent itself reaches the
   network through `curl` against the app URL and any endpoint it checks within the task,
   including a third-party API the page calls, and, for the optional silent-HLS mock, local `afconvert`

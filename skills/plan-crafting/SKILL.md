@@ -132,7 +132,7 @@ def test_slug_removes_outer_space():
 2. [ ] **Step 2: Establish the red baseline**
 
 Run: `python -m pytest tests/catalog/test_slug.py::test_slug_removes_outer_space tests/catalog -v`
-Expected: assertion failure against a stub `make_slug` that returns `None`; a missing-import error is not red.
+Expected: assertion failure. While `make_slug` does not exist yet, first add a stub in `src/catalog/slug.py` that returns `None`; a missing-import error is not red.
 
 3. [ ] **Step 3: Supply the smallest change satisfying the test**
 

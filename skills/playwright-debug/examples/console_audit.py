@@ -143,6 +143,10 @@ def tree_identity():
     }
 
 
+# Taken once at the start, so a checkout that moves mid-crawl never relabels earlier results.
+TREE = tree_identity()
+
+
 def load_checkpoint():
     """Resume a previous crawl's results, but only when they describe this same crawl.
 
@@ -167,7 +171,7 @@ def load_checkpoint():
         return {}
     if checkpoint.get('base') != BASE or checkpoint.get('routes') != ROUTES:
         return {}
-    if checkpoint.get('tree') != tree_identity():
+    if checkpoint.get('tree') != TREE:
         return {}  # Another checkout or tree state: the old observations may not hold
     previous_results = checkpoint.get('results')
     if not isinstance(previous_results, dict):
@@ -187,7 +191,7 @@ if results:
 
 def write_checkpoint():
     """Persist bounded route observations before any browser cleanup."""
-    checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': tree_identity(), 'results': results}
+    checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': TREE, 'results': results}
     temporary = OUTPUT.with_suffix(OUTPUT.suffix + '.tmp')
     temporary.write_text(json.dumps(checkpoint, indent=2, sort_keys=True), encoding='utf-8')
     temporary.replace(OUTPUT)  # Atomic: a kill mid-write cannot truncate OUTPUT
