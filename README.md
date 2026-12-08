@@ -27,7 +27,7 @@ For Antigravity, this command pins the latest published tag. The skill table bel
 shows the versions in this checkout, which may include changes awaiting release.
 
 ```bash
-agy plugin install https://github.com/sentimony/skills/tree/v0.0.121
+agy plugin install https://github.com/sentimony/skills/tree/v0.0.123
 ```
 
 ## Skills

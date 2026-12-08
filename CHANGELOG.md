@@ -14,6 +14,10 @@ no tag and is part of `0.0.51`), and each skill's versions count its own
    with an Antigravity read-only review and an evidence-based host decision
    (sentimony/skills#159).
 
+### Fixed
+
+1. README: the Antigravity install command names `v0.0.123`.
+
 ## [0.0.122] - 2026-12-08
 
 ### Changed
