@@ -162,7 +162,10 @@ present, and the user asked to clean up. No merge runs again.
    or the base, and report why when deletion is refused. Before deleting the remote branch,
    compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull
    request's `headRefOid` (`gh pr view <n> --json headRefOid`): a different tip means commits
-   pushed after the merge, so keep the branch and report it.
+   pushed after the merge, so keep the branch and report it. Delete with that tip as the
+   lease, `git push --force-with-lease=refs/heads/<branch>:<headRefOid> <remote> --delete
+   <branch>`, so a push between the check and the delete makes it fail instead of deleting
+   the new tip.
 4. **Remove an owned worktree if safe,** by the ownership gate in `ownership-and-cleanup.md`.
 
 ## `KEEP`

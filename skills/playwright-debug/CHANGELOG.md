@@ -11,7 +11,7 @@ Each heading ends with the repository release that shipped the version.
 ### Changed
 
 1. The intro and the Security Model's capabilities state that a deployed app is in scope only when the user names its URL (ihororlovskyi/skills-aiassist#121).
-2. `examples/console_audit.py` writes a checkout identity (`git rev-parse HEAD` plus a hash of `git status --porcelain`, null outside git) into the checkpoint header, taken once at the start of the crawl, and starts a fresh crawl when it differs; tests cover the mismatch and a tree change during the crawl (ihororlovskyi/skills-aiassist#100).
+2. `examples/console_audit.py` writes a checkout identity (`git rev-parse HEAD` plus a hash of `git status --porcelain`, null outside git) into the checkpoint header, taken once at the start of the crawl, starts a fresh crawl when it differs, and stops the crawl before the next write when the checkout changes during it; tests cover both (ihororlovskyi/skills-aiassist#100).
 
 ## [0.0.21] - 2026-12-01 - [0.0.117]
 

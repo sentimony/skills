@@ -558,7 +558,7 @@ not cover the current target.
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
 DISPOSITION_AUTHOR = re.compile(
-    r"\((?:host(?:,[^)]*[^)\s][^)]*)?|owner\b[^)]*\d{4}-\d{2}-\d{2}\s*:[^)]*[^)\s][^)]*)\)")
+    r"\((?:host(?:,[^)]*[^)\s][^)]*)?|owner\s+\d{4}-\d{2}-\d{2}\s*:[^)]*[^)\s][^)]*)\)")
 # Parentheses that start like an author but fail the accepted form.
 DISPOSITION_AUTHOR_LIKE = re.compile(r"\((?:host|owner)[^)]*\)")
 AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
@@ -574,9 +574,11 @@ def validate_dispositions(text: str) -> None:
         if not match:
             continue
         rows += 1
-        if DISPOSITION_AUTHOR.search(match.group(2)):
+        # The author follows the decision; the explanation after " - " cannot supply it.
+        decision = match.group(2).split(" - ", 1)[0]
+        if DISPOSITION_AUTHOR.search(decision):
             continue
-        like = DISPOSITION_AUTHOR_LIKE.search(match.group(2))
+        like = DISPOSITION_AUTHOR_LIKE.search(decision)
         if like:
             raise CrossReviewError(
                 EXIT_INVALID_INPUT,

@@ -215,10 +215,9 @@ tracked or new and not ignored (`--exclude-standard`): a gitignored `AGENTS.md`,
 fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The ignored notes are reported apart, as `notes=<bytes>`. A nested repository
 shows as one directory entry and is not entered. When recording with the root `AGENTS.md`
 as the target, pass `root-only` as the second argument: it measures only that file plus
-the notes and walks no nested leaf. When the root `CLAUDE.md` or `AGENTS.md` imports the notes (a
-line ending in the bare path), it prints their size as `notes=<bytes>`, else `notes=0`; a
-`mention only` line adds nothing. The first number is the Codex chain; for Claude Code,
-which imports the notes through the root, add `notes` to it:
+the notes and walks no nested leaf. It also prints the size of the notes file as `notes=<bytes>` (`notes=0` without
+it). The first number is the Codex chain; report `notes` as its own figure and never add it
+to either host's number, since what Claude Code loads depends on the actual import chain:
 
 ```bash
 bash -s -- <target> [root-only] <<'EOF'
@@ -242,14 +241,13 @@ for leaf in $leaves; do
 done
 notes=docs/session-learnings/AGENTS.md
 extra=0
-[ -f "$notes" ] && grep -Eqs '@docs/session-learnings/(AGENTS|CLAUDE)\.md$' AGENTS.md CLAUDE.md &&
-  extra=$(( $(wc -c < "$notes") ))
+[ -f "$notes" ] && extra=$(( $(wc -c < "$notes") ))
 echo "$max $heaviest notes=$extra"
 EOF
 ```
 
 It prints the Codex size in bytes, the deepest file of the heaviest chain, and the notes
-import. Show both the
+file size. Show both the
 before and after numbers in the approval item. Name the heaviest leaf next to the number
 in every report. When it is gitignored (`git check-ignore -q <leaf>`) or lies under an
 `evals` or `workspace` folder, say so and do not present the number as a budget overrun:

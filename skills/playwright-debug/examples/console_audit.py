@@ -191,6 +191,10 @@ if results:
 
 def write_checkpoint():
     """Persist bounded route observations before any browser cleanup."""
+    if tree_identity() != TREE:
+        # A route may have run on the new tree: saving it under TREE would mix the two.
+        raise SystemExit('The checkout changed during the crawl; nothing more is saved. '
+                         'Rerun on a stable checkout.')
     checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': TREE, 'results': results}
     temporary = OUTPUT.with_suffix(OUTPUT.suffix + '.tmp')
     temporary.write_text(json.dumps(checkpoint, indent=2, sort_keys=True), encoding='utf-8')

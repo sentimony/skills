@@ -12,7 +12,7 @@ Each heading ends with the repository release that shipped the version.
 
 - Antigravity defaults to `gemini-4-carbon` with effort `medium` in `REVIEWERS`, checked with `agy` 1.5.26; `carbon` and `neon` join `argon` as model words that select the Antigravity reviewer (ihororlovskyi/skills-aiassist#238).
 - A `--followup` round keeps only the model and effort the user gave: the `run.log` header records `value_source`, a value that was only the default comes from `REVIEWERS` again, and a changed default prints `reviewer default changed` on stderr for the round report; `resume` keeps its session's values and carries `value_source` on (ihororlovskyi/skills-aiassist#296).
-- A dispositions author may be `(host, <note>)`, such as `(host, received-review: PARTIAL)`, and `Rejected by host` leaves out rows whose note names the review skill's decision; an author in another form (an empty note, an owner date without words) gets its own error with the accepted forms in place of "has no author" (ihororlovskyi/skills-aiassist#297).
+- A dispositions author may be `(host, <note>)`, such as `(host, received-review: PARTIAL)`, and `Rejected by host` leaves out rows whose note names the review skill's decision; the author must stand in the decision, before the ` - ` of the explanation; an author in another form (an empty note, an owner date without words) gets its own error with the accepted forms in place of "has no author" (ihororlovskyi/skills-aiassist#297).
 
 ## [0.0.24] - 2026-12-07 - [0.0.122]
 

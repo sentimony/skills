@@ -37,7 +37,8 @@ claim -> required evidence -> verification method
 ```
 
 In the report, write a separate numbered `Claims` block before the matrix or any
-check selection. Each item must be one observable promise, including completion and
+check selection. When earlier evidence exists for this work, mark each claim new, changed,
+or kept with its reuse decision there, before choosing checks. Each item must be one observable promise, including completion and
 merge-readiness when both are being claimed. Matrix row labels do not replace this
 claim list.
 

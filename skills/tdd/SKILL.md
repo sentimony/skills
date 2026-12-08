@@ -44,6 +44,9 @@ use the project's direct verification convention.
 NO NEW PRODUCTION BEHAVIOR WITHOUT A VALID BEHAVIORAL RED FIRST
 ```
 
+The minimal no-behavior stub of a new API ("New API bootstrap" below) is not production
+behavior: keep it, and delete only behavior written before a valid RED.
+
 For new behavior, writing production code before the valid RED invalidates the cycle. Delete
 or discard the untested implementation and restart from the test. Do not keep it as a reference,
 adapt it while writing the test, or treat a manual check as a substitute.

@@ -49,7 +49,7 @@ PATTERN_CHARS = re.compile(r"[*?{}\[\]<>$%=|;&()\"']")
 CLONE = re.compile(r"repositories/[\w.-]+/[\w.-]+")
 ITEM_START = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 OWNER_REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
-ACTION_REF = re.compile(r"^[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[\w.-]+$")
+ACTION_REF = re.compile(r"^[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[\w./-]+$")
 TARGET = re.compile(r"^([A-Za-z0-9_.%/-]+(?:\s+[A-Za-z0-9_.%/-]+)*)\s*:(?![:=])", re.MULTILINE)
 
 

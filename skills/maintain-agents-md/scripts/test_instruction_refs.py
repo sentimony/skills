@@ -81,10 +81,11 @@ class InstructionRefsTest(unittest.TestCase):
         write(self.root / "docs" / "x.md")
         code, out = self.agents(
             "`ihororlovskyi/claude-statusline` `codecov/codecov-action@v5` "
+            "`owner/action@feature/test` "
             "`docs/x.md` `docs/gone.md`\n")
         self.assertEqual(code, 1, out)
         self.assertIn("skipped (repo slug) 1", out)
-        self.assertIn("skipped (action) 1", out)
+        self.assertIn("skipped (action) 2", out)
         self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
         self.assertNotIn("`docs/x.md`  -", out)
 

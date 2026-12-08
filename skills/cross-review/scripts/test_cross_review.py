@@ -2421,6 +2421,10 @@ class FollowupTests(RunnerTestCase):
                            ("empty note before parens",
                             "R1: rejected (host, ) - fixed (reason)\n"),
                            ("owner without words", "R1: deferred (owner 2026-12-08) - later\n"),
+                           ("author only in the explanation",
+                            "R1: rejected (host, ) - see example (host)\n"),
+                           ("owner words before the date",
+                            "R1: deferred (owner says 2026-12-08: later) - x\n"),
                            ("missing", "R1: accepted - fixed\n")):
             bad.write_text(text, encoding="utf-8")
             with self.assertRaises(cr.CrossReviewError) as caught:
@@ -2433,6 +2437,8 @@ class FollowupTests(RunnerTestCase):
         self.assertIn("not in the accepted form", messages["empty note"])
         self.assertIn("not in the accepted form", messages["empty note before parens"])
         self.assertIn("not in the accepted form", messages["owner without words"])
+        self.assertIn("not in the accepted form", messages["author only in the explanation"])
+        self.assertIn("not in the accepted form", messages["owner words before the date"])
         self.assertIn("R1 has no author", messages["missing"])
 
     def test_followup_takes_the_current_default_and_keeps_a_given_model(self):

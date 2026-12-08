@@ -128,7 +128,8 @@ Write throwaway scripts to your scratchpad/temp directory, not into the user's r
   matching checkpoint and skips finished routes; delete its output file to force a fresh crawl.
   The checkpoint header carries the base URL, routes, and the checkout identity (`git rev-parse HEAD`
   plus a hash of `git status --porcelain`, null outside git); a checkpoint from another checkout or
-  tree state is not resumed.
+  tree state is not resumed, and a checkout change during the crawl stops it before the
+  next write.
 
 ## Network mocking
 

@@ -201,21 +201,22 @@ class LoadCheckpointTests(unittest.TestCase):
     def test_the_written_checkpoint_carries_the_tree_identity(self):
         """Mutation target: a writer that drops the identity the loader compares."""
         EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: EXAMPLE_NAMESPACE["TREE"]
         EXAMPLE_NAMESPACE["write_checkpoint"]()
         self.assertEqual(json.loads(self.output.read_text())["tree"], EXAMPLE_NAMESPACE["TREE"])
         self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
 
-    def test_a_tree_change_during_the_crawl_keeps_the_starting_identity(self):
-        """Mutation target: a writer that labels old observations with the new tree."""
+    def test_a_tree_change_during_the_crawl_stops_before_the_write(self):
+        """Mutation target: a writer that saves new-tree observations under the old tree."""
         EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
         real = EXAMPLE_NAMESPACE["tree_identity"]
         EXAMPLE_NAMESPACE["tree_identity"] = lambda: {"head": "b" * 40, "status": "clean"}
         try:
-            EXAMPLE_NAMESPACE["write_checkpoint"]()
+            with self.assertRaises(SystemExit):
+                EXAMPLE_NAMESPACE["write_checkpoint"]()
         finally:
             EXAMPLE_NAMESPACE["tree_identity"] = real
-        self.assertEqual(json.loads(self.output.read_text())["tree"],
-                         {"head": "a" * 40, "status": "clean"})
+        self.assertFalse(self.output.exists())
 
     def test_a_missing_or_unreadable_file_starts_clean(self):
         """Mutation target: treating a parse failure as an empty crawl rather than no crawl."""

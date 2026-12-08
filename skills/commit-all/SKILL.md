@@ -156,7 +156,10 @@ Arguments:
    the commit in another one (step 0). Exception: with `push`, `pr` or `pr-draft` a clean
    repository on a non-default branch whose `origin/<default>..HEAD` holds commits (the
    session's, or a merge of the default branch) skips steps 3-7 and goes on to step 8,
-   after the step 2 branch check; this holds for a repository named by path too. The
+   after the step 2 branch check; this holds for a repository named by path too, and the
+   `repo` and `session` limits do not end the run before it: `repo` keeps it to the current
+   checkout, and `session` limits only what is committed, not the delivery of commits
+   already on the branch. The
    report says in one line that there is no new commit and the existing ones were pushed.
    With `dry-run` the exception only reports what step 8 would push and open, and stops:
    `dry-run` never pushes or changes a pull request.
@@ -318,7 +321,8 @@ Arguments:
       the account check the project names (for example `gh-switch --gitlab` when installed),
       use `glab`, or the project's MR procedure from its instructions; with neither, skip the
       MR and name the repository in the report. Title and description follow item 3:
-      `glab mr list --source-branch <branch>`, then `glab mr create --target-branch
+      `glab mr list --source-branch <branch> --target-branch <default>` (more than one
+      match: stop and name them, never pick one), then `glab mr create --target-branch
       <default> --source-branch <branch>` (with `--draft` for `pr-draft`; without it the MR
       is created ready) or `glab mr update <n>` (with `--draft` for `pr-draft` and `--ready`
       for `pr`). `pr-draft` also keeps the `Draft:` title prefix. Read the MR's squash
