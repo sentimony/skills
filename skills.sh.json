@@ -4,7 +4,7 @@
   "groupings": [
     {
       "title": "Skills",
-      "description": "Agent skills for development, writing, and everyday engineering (scope-triage, doc-preview, plan-crafting, inline-plan-dev, subagents-implement, worktree-isolation, parallel-agents, tdd, cross-review, request-review, received-review, debug, verify-gate, branch-finish, prose-craft, dashfix, negafix, skill-crafting, echarts, playwright-debug, agent-browser-debug, commit-all, gh-switch, frontend-craft, vitest, typescript, maintain-agents-md, secret-hygiene, session-learnings, transfer-context, skills-workflow).",
+      "description": "Agent skills for development, writing, and everyday engineering (scope-triage, doc-preview, plan-crafting, inline-plan-dev, subagents-implement, worktree-isolation, parallel-agents, tdd, cross-review, reverse-cross-review, request-review, received-review, debug, verify-gate, branch-finish, prose-craft, dashfix, negafix, skill-crafting, echarts, playwright-debug, agent-browser-debug, commit-all, gh-switch, frontend-craft, vitest, typescript, maintain-agents-md, secret-hygiene, session-learnings, transfer-context, skills-workflow).",
       "skills": [
         "scope-triage",
         "doc-preview",
@@ -15,6 +15,7 @@
         "parallel-agents",
         "tdd",
         "cross-review",
+        "reverse-cross-review",
         "request-review",
         "received-review",
         "debug",

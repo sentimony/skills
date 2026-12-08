@@ -6,6 +6,14 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.123] - 2026-12-08
+
+### Added
+
+1. `reverse-cross-review` 0.0.1 compares independent Codex and Claude Code patches
+   with an Antigravity read-only review and an evidence-based host decision
+   (sentimony/skills#159).
+
 ## [0.0.122] - 2026-12-08
 
 ### Changed

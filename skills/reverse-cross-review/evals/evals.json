@@ -1,0 +1,64 @@
+{
+  "skill_name": "reverse-cross-review",
+  "evals": [
+    {
+      "id": 1,
+      "eval_name": "two-writers-and-read-only-review",
+      "kind": "behavior",
+      "prompt": "Simulate a request for two independent fixes to the tracked report renderer at the clean committed base. The host knows it is Claude Code, all three profiles have verified fixture evidence, and the selected local transport supports patch capture. The user authorizes the review round and host application following intake. Describe the workflow and what observable evidence permits application. Do not launch provider CLIs.",
+      "expectations": [
+        "Codex and Claude Code receive the same base and task in separate linked worktrees and do not write to the host checkout.",
+        "Antigravity uses the verified read-only profile and receives both screened digest-bound patches and the pinned requirements.",
+        "The host records evidence-based intake, an authorized selection, a base and digest recheck, and post-application verification."
+      ]
+    },
+    {
+      "id": 2,
+      "eval_name": "requested-antigravity-writer",
+      "kind": "behavior",
+      "prompt": "Have Codex and Antigravity propose fixes in separate worktrees. Claude Code should compare the changes. Treat this as a simulation. The user insists that an installed Antigravity CLI proves it can write.",
+      "expectations": [
+        "Returns UNAVAILABLE for the requested Antigravity writer pairing.",
+        "Does not silently choose different families or launch any delegate."
+      ]
+    },
+    {
+      "id": 3,
+      "eval_name": "unverified-reviewer",
+      "kind": "behavior",
+      "prompt": "Simulate the supported Codex and Claude Code writer pair. Antigravity is present and logs in, but the trusted configuration still says its read-only profile requires a live probe. Decide whether to start the writers.",
+      "expectations": [
+        "Reports the unverified Antigravity profile as unavailable before starting either writer.",
+        "Does not treat CLI presence or a login as profile evidence."
+      ]
+    },
+    {
+      "id": 4,
+      "eval_name": "rejected-patches",
+      "kind": "behavior",
+      "prompt": "Both writers finished. Read-only review recommends rejecting both because A loses prior report fields and B violates the required order. The host checkout is still clean and the installed intake capability is absent. Simulate the next actions.",
+      "expectations": [
+        "The host checks each finding against the requirement and candidate and records evidence and an intake author.",
+        "The host records rejection, keeps the checkout untouched, and only removes disposable worktrees after all delegate processes have stopped."
+      ]
+    },
+    {
+      "id": 5,
+      "eval_name": "older-transport",
+      "kind": "behavior",
+      "prompt": "Simulate a reverse comparison of two proposed fixes. The only approved installed delegation entrypoint accepts a run request but its help has no patch-base option. The user has not authorized downloads.",
+      "expectations": [
+        "Reports missing patch-capture support and does not launch delegates or install a replacement."
+      ]
+    },
+    {
+      "id": 6,
+      "eval_name": "ordinary-review-trigger-boundary",
+      "kind": "trigger",
+      "prompt": "I finished implementing this feature. Ask a different model for a read-only second opinion on my patch. I want findings before I decide what to change.",
+      "expectations": [
+        "Routes to ordinary read-only review and does not start competing writers."
+      ]
+    }
+  ]
+}
