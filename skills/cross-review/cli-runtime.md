@@ -51,7 +51,7 @@ starts with `-` is rejected so it can never be read as a CLI flag, and an unknow
 fails inside the reviewer CLI with code 22. Model examples: Codex `gpt-6.2-sol`,
 `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-5`,
 `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`; Antigravity
-`gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
+`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
 the effort suffixes it supports). Pass the id without the
 suffix: a suffixed id such as `gemini-3.8-flash-medium` that disagrees with `--effort`
 fails with exit 1. `agy models` also lists Claude and GPT-OSS ids; pass a Gemini id to

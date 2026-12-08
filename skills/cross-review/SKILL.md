@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement reach their cross-review step. Same-host review is request-review; deciding on findings is received-review; not for spec or per-task review.
 metadata:
-  version: "0.0.24"
+  version: "0.0.25"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -72,8 +72,8 @@ from environment variables: Claude Code -> `codex` and `antigravity`; Codex ->
 which reviewer they are for, unless the model belongs to one reviewer: a model name or
 family that belongs to one reviewer selects it, so pass `--agent` for that reviewer
 yourself and the pair does not run
-(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `argon` -
-Antigravity). Ask before the run only when the word belongs to no family or only
+(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `carbon`,
+`neon`, `argon` - Antigravity). Ask before the run only when the word belongs to no family or only
 `--effort` is given. When one reviewer of the pair is not
 installed or fails, the other's review stands and the report names the missing one as a
 coverage gap; when both fail, the review is unavailable. Never fall back to the same CLI

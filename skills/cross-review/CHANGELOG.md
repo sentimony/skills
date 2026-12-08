@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.25] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+- Antigravity defaults to `gemini-4-carbon` with effort `medium` in `REVIEWERS`, checked with `agy` 1.5.26; `carbon` and `neon` join `argon` as model words that select the Antigravity reviewer.
+
 ## [0.0.24] - 2026-12-07 - [0.0.122]
 
 ### Changed

@@ -36,7 +36,7 @@ REVIEWERS = {
                     "env_prefixes": ("ANTHROPIC_", "CLAUDE_CONFIG_DIR",
                                      "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN"),
                     "priced": True},
-    "antigravity": {"cli": "agy", "model": "gemini-4-neon", "effort": "medium",
+    "antigravity": {"cli": "agy", "model": "gemini-4-carbon", "effort": "medium",
                     "env_prefixes": ("AGY_", "GEMINI_API_KEY"), "priced": False},
 }
 DEFAULTS = {name: (spec["model"], spec["effort"]) for name, spec in REVIEWERS.items()}
