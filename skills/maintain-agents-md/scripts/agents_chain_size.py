@@ -113,13 +113,14 @@ def ignored_dirs(root: Path, dirs):
             return set()
         # A trailing slash lets directory patterns such as `workspace*/` match.
         done = subprocess.run(["git", "-C", str(root), "check-ignore", "--stdin", "-z"],
-                              input="".join(d + "/\0" for d in dirs).encode(),
+                              input="".join("./" + d + "/\0" for d in dirs).encode(),
                               capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return set()
     if done.returncode not in (0, 1):
         return set()
-    return {p.decode().rstrip("/") for p in done.stdout.split(b"\0") if p}
+    # "./" keeps a name such as ":(literal)x" from reading as pathspec magic.
+    return {p.decode().removeprefix("./").rstrip("/") for p in done.stdout.split(b"\0") if p}
 
 
 def chains(root: Path, fallbacks=(), excludes=(), skipped=None, ignored=None,

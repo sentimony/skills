@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-1. Added switch-only and already-merged cleanup procedures; a switch request never implies merge permission, and the cleanup keeps a remote branch whose tip moved after the merge and deletes it with that tip as the lease (ihororlovskyi/skills-aiassist#98).
+1. Added switch-only and already-merged cleanup procedures; a switch request never implies merge permission and reports the pull request's actual state, and the cleanup keeps a remote branch whose tip moved after the merge and deletes it with that tip as the lease (ihororlovskyi/skills-aiassist#98).
 
 ## [0.0.26] - 2026-12-07 - [0.0.122]
 

@@ -11,7 +11,7 @@ Each heading ends with the repository release that shipped the version.
 ### Changed
 
 1. Workflow: a request to record what the session learned goes to `session-learnings` when it is installed, with the Capture session learnings section as the fallback (ihororlovskyi/skills-aiassist#166).
-2. Workflow: a scoped update route for one known fact or path (narrow diff, affected references and chain budget, "only this fragment checked"), with an entry for an approved diff from another skill (ihororlovskyi/skills-aiassist#83).
+2. Workflow: a scoped update route for one known fact or path (narrow diff, affected references and chain budget, "only this fragment checked"), with an entry for an approved diff from another skill; that exact approval on an unchanged target counts as the Phase 5 confirmation (ihororlovskyi/skills-aiassist#83).
 3. `agents_chain_size.py` skips gitignored directories with one `git check-ignore` call, prints `skipped: ignored <n> dir(s)` and takes `--include-ignored` to measure them (ihororlovskyi/skills-aiassist#114).
 4. `instruction_refs.py` reports a bare `owner/repo` as `skipped (repo slug)` and `owner/name@ref` as `skipped (action)` (a ref may hold slashes); the other classes of the issue stay open (ihororlovskyi/skills-aiassist#107).
 

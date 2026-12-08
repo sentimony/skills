@@ -48,7 +48,7 @@ Arguments:
     hunks of its own edits and commands. Every other change stays uncommitted and is named
     in the progress update. When the session has nothing left to commit, end with "no
     session changes to commit" and the list of the other changed files, without a commit
-    or a question.
+    or a question, unless the step 1 exception for branch commits applies.
   - The repo limit (`repo`) scopes the run to the current checkout: step 0 neither looks
     for other repositories nor asks. Name the other repositories that hold uncommitted
     changes of this session in the progress update ("left uncommitted: <repo> (<n>
@@ -56,7 +56,8 @@ Arguments:
     Together with the path to another repository's root the scope conflicts: stop and
     ask, never pick one silently. When the current repository is clean and the changes
     are only elsewhere, end with "no changes to commit in the current repository" and the
-    list of those repositories, without moving to another one. In a linked worktree,
+    list of those repositories, without moving to another one, unless the step 1 exception
+    for branch commits applies to the current repository. In a linked worktree,
     "current" is that worktree's own checkout, without the repository's other worktrees.
 - `push`, `pr` and `pr-draft` run step 8 after the commit, in the same turn, for every repository
   where a commit was made, or, on a clean tree, where `origin/<default>..HEAD` holds commits
@@ -290,7 +291,9 @@ Arguments:
       `git push`. A rejected push is a result to report: never force it, and never rebase
       or merge to make it pass.
    3. With `pr` or `pr-draft`, look for the branch's open pull request
-      (`gh pr list --head <branch> --state open --json number,url,isDraft`). The title becomes the
+      (`gh pr list --head <branch> --base <default> --state open --json
+      number,url,isDraft,headRepositoryOwner`); write only to one whose head repository
+      is the one pushed to, and stop and name them when several match. The title becomes the
       squash commit's subject: at most 72 characters (count it before any write),
       imperative, describing the whole `origin/<default>..HEAD` range rather than the latest
       commit. When the branch holds a single commit, the title equals that commit's subject,
@@ -321,8 +324,8 @@ Arguments:
       the account check the project names (for example `gh-switch --gitlab` when installed),
       use `glab`, or the project's MR procedure from its instructions; with neither, skip the
       MR and name the repository in the report. Title and description follow item 3:
-      `glab mr list --source-branch <branch> --target-branch <default>` (more than one
-      match: stop and name them, never pick one), then `glab mr create --target-branch
+      `glab mr list --source-branch <branch> --target-branch <default>` (write only to an MR whose `source_project_id` from `glab mr view <n> --output json`
+      is the project pushed to; more than one match: stop and name them, never pick one), then `glab mr create --target-branch
       <default> --source-branch <branch>` (with `--draft` for `pr-draft`; without it the MR
       is created ready) or `glab mr update <n>` (with `--draft` for `pr-draft` and `--ready`
       for `pr`). `pr-draft` also keeps the `Draft:` title prefix. Read the MR's squash
@@ -416,7 +419,8 @@ Arguments:
   `glab mr view <n> --output json`, or the project's MR procedure; these are its only
   network calls. Other post-commit actions in the arguments do not widen this list; they
   pass to `branch-finish`, or, without it, run only as the project's or the user's
-  instructions describe them (Arguments). It never passes `--no-verify`. Untracked files that may hold secrets
+  instructions describe them (Arguments), with exactly the commands those instructions
+  name. It never passes `--no-verify`. Untracked files that may hold secrets
   are handled by step 4 of the workflow.
 
 ## Amend

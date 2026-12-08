@@ -2408,7 +2408,9 @@ class FollowupTests(RunnerTestCase):
         good = Path(self._tmp.name) / "noted.md"
         good.write_text(
             "R1: accepted and fixed (host, received-review: PARTIAL) - fixed\n"
-            "R2: rejected (host, own judgment) - not reachable\n", encoding="utf-8")
+            "R2: rejected (host, own judgment) - not reachable\n"
+            "R3: rejected (host, received-review: PARTIAL - scope) - reason\n",
+            encoding="utf-8")
         cr.run_review(None, self.repo, self.brief, None, None, self.env,
                       followup=first, dispositions=good)
 

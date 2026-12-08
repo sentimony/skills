@@ -115,7 +115,8 @@ number is the previous one plus one. When the target and documents match the pre
 round's header, the runner prints `cross-review: target and documents unchanged since
 round N` on stderr and still runs. Both flags go together, and an unreadable previous
 run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
-author after the decision and before the ` - ` that starts the explanation, `(host)`,
+author after the decision and before the first ` - ` outside parentheses, which starts
+the explanation: `(host)`,
 `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`; a row without one, a
 row whose `(host...)` or `(owner...)` author is outside these forms (its own message), or a
 file without any row, is invalid input and the error names the row.

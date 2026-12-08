@@ -565,6 +565,19 @@ AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
                 "`(owner YYYY-MM-DD: <their words>)`")
 
 
+def _decision_part(rest: str) -> str:
+    """Return the text before the first " - " outside parentheses."""
+    depth = 0
+    for i, ch in enumerate(rest):
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+        elif depth == 0 and rest.startswith(" - ", i):
+            return rest[:i]
+    return rest
+
+
 def validate_dispositions(text: str) -> None:
     """Require an author on every `ID: disposition` row: `(host)`, `(host, <note>)`,
     or `(owner <date>: ...)`."""
@@ -574,8 +587,9 @@ def validate_dispositions(text: str) -> None:
         if not match:
             continue
         rows += 1
-        # The author follows the decision; the explanation after " - " cannot supply it.
-        decision = match.group(2).split(" - ", 1)[0]
+        # The author follows the decision; the explanation after the first " - " outside
+        # parentheses cannot supply it.
+        decision = _decision_part(match.group(2))
         if DISPOSITION_AUTHOR.search(decision):
             continue
         like = DISPOSITION_AUTHOR_LIKE.search(decision)

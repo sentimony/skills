@@ -203,8 +203,9 @@ measure the heaviest Codex chain of the current repository without it, showing t
 next to the home file size in the approval item. The Claude Code import of the notes is a
 separate context cost, not part of the Codex budget. Before recording, measure with the
 draft of this run's notes added, so that a write that crosses the limit is seen before it
-happens: the chain size on disk plus the bytes of the draft (`len(draft.encode())`), taken
-before the draft is written.
+happens: add the bytes of the draft (`len(draft.encode())`), taken before the draft is
+written, to the figure that counts the notes: the project check's number when it counts
+them, else the recipe's `notes`, never the recipe's Codex chain.
 
 In triage, an edit to a file changes every chain that passes through it: the file plus
 each nested instruction file below it. Measure the heaviest of those chains before and

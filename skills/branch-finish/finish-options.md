@@ -147,8 +147,8 @@ never implies permission to merge.
 2. **Sync the base.** `git fetch --prune`, then switch to the base. When the base is checked out
    in another worktree, do not switch to it and do not touch that worktree: use
    `git switch --detach origin/<base>` as in `MERGE_ON_FORGE` step 5.
-3. **Stop.** Do not run `git merge`, `gh pr merge`, or any branch deletion. Report that the pull
-   request, if any, is still open and unmerged.
+3. **Stop.** Do not run `git merge`, `gh pr merge`, or any branch deletion. Report the pull
+   request's state as `gh pr view <n> --json state` gives it, if there is one.
 
 ## Cleanup of an already merged pull request
 

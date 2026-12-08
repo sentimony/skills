@@ -234,7 +234,8 @@ class LoadCheckpointTests(unittest.TestCase):
             {"base": "http://127.0.0.1:5173"},
         ):
             with self.subTest(header=header):
-                self.write({**header, "results": {"/": writer_shaped()}})
+                self.write({**header, "tree": EXAMPLE_NAMESPACE["TREE"],
+                            "results": {"/": writer_shaped()}})
                 self.assertEqual(load_checkpoint(), {})
 
     def test_entries_for_routes_outside_this_crawl_are_dropped(self):
