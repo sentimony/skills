@@ -102,7 +102,10 @@
 4. Give A and B the same scope, criteria and trusted source references in screened
    briefs. Name the assigned worktree separately in trusted context. Ask them to edit
    files there, leave `HEAD` at the pinned base, avoid commits, staging, nested delegation,
-   installs and publication, and return rationale and actual checks. Include only needed
+   installs and publication, and return rationale and actual checks. Require writers to
+   work only from the pinned checkout. The stash and shared refs belong to the host.
+   Instruct writers to leave them untouched and to avoid importing work from other
+   checkouts or sessions. Check candidate scope at intake. Include only needed
    information. Launch two fresh tasks, one per recipient. Send the exact resolved
    recipient string, such as the configured family, full model and effort followed by
    `--task new`. Wait for actual process completion.
