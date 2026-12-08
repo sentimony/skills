@@ -557,10 +557,11 @@ not cover the current target.
 
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
+# The whole author block, parentheses balanced; a note or the owner's words may hold
+# balanced parentheses of their own.
 DISPOSITION_AUTHOR = re.compile(
-    r"\((?:host(?:,[^()]*[^()\s][^()]*)?|owner\s+\d{4}-\d{2}-\d{2}\s*:[^()]*[^()\s][^()]*)\)")
-# Parentheses that start like an author but fail the accepted form.
-DISPOSITION_AUTHOR_LIKE = re.compile(r"\((?:host|owner)[^)]*(?:\)|$)")
+    r"\((?:host(?:,\s*\S.*)?|owner\s+\d{4}-\d{2}-\d{2}\s*:\s*\S.*)\)", re.DOTALL)
+DISPOSITION_AUTHOR_START = re.compile(r"\((?:host|owner)")
 AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
                 "`(owner YYYY-MM-DD: <their words>)`")
 
@@ -578,6 +579,35 @@ def _decision_part(rest: str) -> str:
     return rest
 
 
+def _author_block(decision: str):
+    """Return ("ok" | "malformed", block) for the first top-level block that starts like
+    an author, or (None, None) when there is none."""
+    depth = 0
+    start = None
+    for i, ch in enumerate(decision):
+        if ch == "(":
+            if depth == 0 and start is None and DISPOSITION_AUTHOR_START.match(decision, i):
+                start = i
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                # A stray closing parenthesis after the block breaks its bounds.
+                if start is not None:
+                    return "malformed", decision[start:i + 1]
+                continue
+            depth -= 1
+            if depth == 0 and start is not None and i > start:
+                end = i + 1
+                rest = decision[end:]
+                block = decision[start:end]
+                if rest.count(")") > rest.count("("):
+                    return "malformed", block + ")"
+                return ("ok" if DISPOSITION_AUTHOR.fullmatch(block) else "malformed"), block
+    if start is not None:
+        return "malformed", decision[start:].rstrip()
+    return None, None
+
+
 def validate_dispositions(text: str) -> None:
     """Require an author on every `ID: disposition` row: `(host)`, `(host, <note>)`,
     or `(owner <date>: ...)`."""
@@ -590,16 +620,16 @@ def validate_dispositions(text: str) -> None:
         # The author follows the decision; the explanation after the first " - " outside
         # parentheses cannot supply it.
         decision = _decision_part(match.group(2))
-        like = DISPOSITION_AUTHOR_LIKE.search(decision)
-        # The first block that starts like an author is the author, so an inner
-        # `(host)` cannot stand in for an outer block left open.
-        if like and DISPOSITION_AUTHOR.match(decision, like.start()):
+        # The first top-level block that starts like an author is the author, so an
+        # inner `(host)` cannot stand in for an outer block left open.
+        state, block = _author_block(decision)
+        if state == "ok":
             continue
-        if like:
+        if state == "malformed":
             raise CrossReviewError(
                 EXIT_INVALID_INPUT,
                 "dispositions row %s: author \"%s\" is not in the accepted form; use %s"
-                % (match.group(1), like.group(0), AUTHOR_FORMS))
+                % (match.group(1), block, AUTHOR_FORMS))
         raise CrossReviewError(
             EXIT_INVALID_INPUT,
             "dispositions row %s has no author: add %s after the decision"

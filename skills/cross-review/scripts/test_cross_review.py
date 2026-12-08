@@ -2409,7 +2409,8 @@ class FollowupTests(RunnerTestCase):
         good.write_text(
             "R1: accepted and fixed (host, received-review: PARTIAL) - fixed\n"
             "R2: rejected (host, own judgment) - not reachable\n"
-            "R3: rejected (host, received-review: PARTIAL - scope) - reason\n",
+            "R3: rejected (host, received-review: PARTIAL - scope) - reason\n"
+            "R4: deferred (owner 2026-12-08: \"later (after CI)\") - tracked\n",
             encoding="utf-8")
         cr.run_review(None, self.repo, self.brief, None, None, self.env,
                       followup=first, dispositions=good)
@@ -2428,6 +2429,8 @@ class FollowupTests(RunnerTestCase):
                            ("unclosed author", "R1: rejected (host - reason\n"),
                            ("nested parenthesis", "R1: rejected (host, (see R7)\n"),
                            ("nested author", "R1: rejected (host, (host)\n"),
+                           ("author inside other parentheses", "R1: rejected (see (host))\n"),
+                           ("extra closing parenthesis", "R1: rejected (host))\n"),
                            ("owner words before the date",
                             "R1: deferred (owner says 2026-12-08: later) - x\n"),
                            ("missing", "R1: accepted - fixed\n")):
@@ -2447,6 +2450,8 @@ class FollowupTests(RunnerTestCase):
         self.assertIn("not in the accepted form", messages["unclosed author"])
         self.assertIn("not in the accepted form", messages["nested parenthesis"])
         self.assertIn("not in the accepted form", messages["nested author"])
+        self.assertIn("R1 has no author", messages["author inside other parentheses"])
+        self.assertIn("not in the accepted form", messages["extra closing parenthesis"])
         self.assertIn("R1 has no author", messages["missing"])
 
     def test_followup_takes_the_current_default_and_keeps_a_given_model(self):

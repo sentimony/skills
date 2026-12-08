@@ -19,7 +19,8 @@ For every backtick span (and every command line in a fenced block) it checks:
 Things that look like paths but are not repo files are reported as `skipped (<class>)`
 instead of `broken`: route, external repo, repo slug, action, gitignored, generated, pattern,
 url, home, absolute, workspace filter. A bare `owner/repo` that is no path in the repo is a
-`repo slug`; `owner/name@ref` is an `action`. Exit codes: 0 no broken reference, 1 at least one broken,
+`repo slug`; with a dot in the last part (`vercel/next.js`) and no such local directory it
+is `ambiguous (repo slug or missing file)`; `owner/name@ref` is an `action`. Exit codes: 0 no broken reference, 1 at least one broken,
 2 invalid input.
 """
 
@@ -213,8 +214,6 @@ def classify_path(text, folder_rel, index, clones=()):
         return "skipped", "generated"
     if git_ignored(root, path):
         return "skipped", "gitignored"
-    # A dot in the last part reads as a file (`notes/todo.md`), so `vercel/next.js` without a
-    # local path stays `broken`: an accepted trade-off that keeps missing files visible.
     if OWNER_REPO.match(path) and first not in index.dirs and "." not in path.rsplit("/", 1)[-1]:
         return "skipped", "repo slug"
     inner = path[2:] if path.startswith("./") else path
@@ -225,6 +224,10 @@ def classify_path(text, folder_rel, index, clones=()):
     holders = [c for c in all_clones(root) if (root / c / inner).exists()]
     if len(holders) == 1:
         return "skipped", "external repo: %s" % holders[0]
+    # `vercel/next.js` and a missing `notes/todo.md` look the same when no such directory
+    # exists: report it visibly without failing the run.
+    if OWNER_REPO.match(path) and first not in index.dirs and not holders:
+        return "ambiguous", "repo slug or missing file"
     return "broken", "no such path"
 
 

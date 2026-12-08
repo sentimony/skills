@@ -200,8 +200,9 @@ resolves paths in backticks against the instruction file's folder, the root and 
 match, checks `pnpm|npm|yarn run <x>` against the nearest `package.json` and `make <x>`
 against the nearest Makefile, and prints `broken`, `ambiguous` and `skipped (<class>)`
 (route, external repo, repo slug, action, gitignored, generated, pattern, url, home) with file and line;
-a bare `owner/repo` is a `repo slug` (a dot in the repository part, as in `vercel/next.js`,
-reads as a file and stays `broken` without a local path) and `owner/name@ref` an `action`, while a real
+a bare `owner/repo` is a `repo slug` (with a dot in the repository part, as in
+`vercel/next.js`, and no such local directory it is `ambiguous`, since it may also be a
+missing file) and `owner/name@ref` an `action`, while a real
 relative path such as `docs/x.md` is still checked. A path
 that a sibling clone holds (`repositories/<owner>/<repo>` named in the same list item or
 paragraph) is looked up there, so it is not reported as `broken` from the root. If the

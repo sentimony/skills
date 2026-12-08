@@ -89,6 +89,15 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
         self.assertNotIn("`docs/x.md`  -", out)
 
+    def test_a_dotted_slug_without_a_local_dir_is_ambiguous_not_broken(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("`vercel/next.js` `docs/gone.md`\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("ambiguous AGENTS.md:1  `vercel/next.js`  - repo slug or missing file", out)
+        self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
+        code, out = self.agents("`vercel/next.js`\n")
+        self.assertEqual(code, 0, out)
+
     def test_gitignored_and_generated_dirs_are_skipped(self):
         write(self.root / ".gitignore", ".auth/\n")
         code, out = self.agents("Uses `.auth/state.json` and `coverage/index.html`.\n")
@@ -138,7 +147,9 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertNotIn("missing.md", out)
 
     def test_exclude_prunes_tree_and_exit_codes(self):
-        write(self.root / "fixtures" / "AGENTS.md", "`nope/missing.md`\n")
+        # `docs/` exists, so the missing file is `broken`, not a possible repo slug.
+        write(self.root / "docs" / "x.md")
+        write(self.root / "fixtures" / "AGENTS.md", "`docs/missing.md`\n")
         self.assertEqual(run([str(self.root)])[0], 1)
         self.assertEqual(run([str(self.root), "--exclude", "fixtures"])[0], 0)
         self.assertEqual(run([str(self.root / "absent")])[0], 2)
