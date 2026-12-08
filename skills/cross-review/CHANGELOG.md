@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.25] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+1. Each completed round runs review intake before any fixes or next round, with an
+   evidence-based host fallback when an intake skill is unavailable (skills-aiassist#295).
+2. Fresh follow-ups preserve explicit selections and refresh defaults; a session resume
+   preserves its provider settings (skills-aiassist#296).
+3. Disposition authors support host notes and distinguish malformed from missing author
+   markers (skills-aiassist#297).
+
 ## [0.0.24] - 2026-12-07 - [0.0.122]
 
 ### Changed

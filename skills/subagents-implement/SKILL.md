@@ -2,7 +2,7 @@
 name: subagents-implement
 description: Plan execution through coordinated subagents - delegation, review, verification, integration. Use when executing an existing plan via subagents, including resuming interrupted orchestration. Not for inline execution (inline-plan-dev) or unrelated parallel investigations.
 metadata:
-  version: "0.0.29"
+  version: "0.0.30"
 license: MIT
 ---
 
@@ -354,11 +354,10 @@ The whole-branch review covers the change from `base_sha` in `state.json` to the
 working tree, with `initial_dirty_paths` excluded or named:
 
 - `cross-review` is installed and at least one of its reviewer CLIs is available - run it in
-  `implementation` mode. A complete result is the whole-branch review; pass its findings
-  to `received-review`. Do not run a second generic whole-branch review after it.
-  When `received-review` decides another round is needed, the next round follows the
-  Automatic rounds rule of `cross-review`: up to and including round 3 of the same base
-  and branch without asking, then only with the user's consent.
+  `implementation` mode. Complete its intake for every finished round, including a clean
+  round. Do not run a second generic whole-branch review after it. When intake decides
+  another round is needed, follow the Automatic rounds rule in `cross-review` through
+  round 3 for the same base and branch. Ask for consent before further rounds.
 - otherwise, or when `cross-review` reports unavailable, fails, or returns an incomplete
   result - say so in one line with the reason and run the whole-branch review through
   `request-review` with the same base, then pass its findings to `received-review`.

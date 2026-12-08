@@ -2,7 +2,7 @@
 name: skills-workflow
 description: "Indexes the skills plugin workflow (skillflow): which skill follows which from request to merged branch, where each verdict goes next, and which skill each review consequence type leads to. Use when asked which skill comes next in the skills workflow, in what order its skills run, or where a verify-gate verdict, a review result or a consequence type goes. Not for running a stage or for the order of skills outside this plugin."
 metadata:
-  version: "0.0.1"
+  version: "0.0.2"
 license: MIT
 ---
 
@@ -57,9 +57,11 @@ named owner.
 | `cross-review` | plan review unavailable or incomplete | the plan handoff continues: the execution choice |
 | `cross-review` | implementation review unavailable or incomplete | `request-review` |
 | `request-review` | independence degraded (the same implementer) | none: the gap is reported and the review requirement stays open |
-| `cross-review`, `request-review` | findings, or a plan review with findings | `received-review` |
-| `cross-review` | clean review of a plan | `inline-plan-dev` or `subagents-implement`, as chosen |
-| `cross-review`, `request-review` | clean review of an implementation | `verify-gate` |
+| `cross-review` | complete verdict, including a clean round | `received-review` when installed, or the host intake procedure in `cross-review` |
+| `request-review` | findings | `received-review` |
+| `request-review` | clean review of an implementation | `verify-gate` |
+| `received-review` or host intake after `cross-review` | clean plan review recorded, no intake decisions | `inline-plan-dev` or `subagents-implement`, as chosen |
+| `received-review` or host intake after `cross-review` | clean implementation review recorded, no intake decisions | `verify-gate` |
 | `received-review` | an escalated finding, or the round limit stopped | none: awaiting the user |
 | `received-review` | consequence `verification`, re-review required | the review skill that produced the findings, on the changed scope (the next `cross-review` round, or `request-review`) |
 | `received-review` | consequence `verification` | `verify-gate` |

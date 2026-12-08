@@ -2,7 +2,7 @@
 name: inline-plan-dev
 description: Task-by-task execution of an existing plan in the current session, with plan drift handling and verification. Use when executing a plan directly, including resuming interrupted execution. Not for subagent-driven execution (subagents-implement).
 metadata:
-  version: "0.0.27"
+  version: "0.0.28"
 license: MIT
 ---
 
@@ -326,7 +326,7 @@ all tasks complete
   -> plan outcome review
   -> footprint check
   -> scope and diff review
-  -> received-review of the findings
+  -> review intake (every completed cross-review round)
   -> final verification
   -> completion workflow
 ```
@@ -341,12 +341,11 @@ The scope and diff review is the independent final review of the whole change, f
 paths excluded or named:
 
 - `cross-review` is installed and at least one of its reviewer CLIs is available - run it in
-  `implementation` mode. A complete result is the final review; pass its findings to
-  `received-review`, then continue to the final verification. Do not run a second
-  generic final review after it. When `received-review` decides another round is
-  needed, the next round follows the Automatic rounds rule of `cross-review`: up to and
-  including round 3 of the same base and branch without asking, then only with the
-  user's consent.
+  `implementation` mode. Complete its intake for every finished round, including a clean
+  round, then continue to final verification. Do not run a second generic final review
+  after it. When intake decides another round is needed, follow the Automatic rounds
+  rule in `cross-review` through round 3 for the same base and branch. Ask for consent
+  before further rounds.
 - otherwise, or when `cross-review` reports unavailable, fails, or returns an incomplete
   result - say so in one line with the reason and run the final review through
   `request-review` with the same base, then pass its findings to `received-review`.

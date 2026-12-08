@@ -94,8 +94,10 @@ verdict.
 A later round of the same plan uses the same brief and runs with
 `--followup <previous-run-dir> --dispositions <file>`; the runner rehashes the previous
 round's plan and spec paths, so the brief needs no edit for new hashes. The dispositions file
-lists every previous finding ID with the disposition from `received-review` and its author
-(`host`, or `owner` with a date). Never attribute a `host` decision to the owner; a finding
-the host rejected may be raised again when the evidence still supports it. The runner
+lists every previous finding ID with the intake decision, reason and author. Use
+`(host, <intake skill>: <decision>)` for intake decisions, `(host, own judgment)` for
+direct host decisions and a dated owner quote for an owner decision. The short form
+`(host)` is also accepted. Attribute host decisions to the host. Raise a rejected finding
+if current evidence still supports it. The runner
 appends the file and the previous `review.md` and asks for a status of each previous
 finding: resolved, partially resolved, or not resolved.

@@ -557,22 +557,35 @@ not cover the current target.
 
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
-DISPOSITION_AUTHOR = re.compile(r"\((?:host|owner\b[^)]*\d{4}-\d{2}-\d{2}[^)]*)\)")
+DISPOSITION_AUTHOR = re.compile(
+    r"\((?:host(?:,\s*(?=[^\s)])(?:[^()]|\([^()]*\))+)?"
+    r"|owner\b[^)]*\d{4}-\d{2}-\d{2}[^)]*)\)"
+)
+AUTHOR_MARKER = re.compile(r"\((?:host|owner)[^)]*\)")
+AUTHOR_EXAMPLES = "`(host)`, `(host, <note>)`, or `(owner YYYY-MM-DD: <their words>)`"
 
 
 def validate_dispositions(text: str) -> None:
-    """Require an author on every `ID: disposition` row: `(host)` or `(owner <date>: ...)`."""
+    """Require a host or dated owner author on every disposition row."""
     rows = 0
     for line in text.splitlines():
         match = DISPOSITION_ROW.match(line)
         if not match:
             continue
         rows += 1
-        if not DISPOSITION_AUTHOR.search(match.group(2)):
+        decision = match.group(2)
+        if DISPOSITION_AUTHOR.search(decision):
+            continue
+        author = AUTHOR_MARKER.search(decision)
+        if author is None:
             raise CrossReviewError(
                 EXIT_INVALID_INPUT,
-                "dispositions row %s has no author: add `(host)` or "
-                "`(owner YYYY-MM-DD: <their words>)` after the decision" % match.group(1))
+                "dispositions row %s has no author: add %s after the decision"
+                % (match.group(1), AUTHOR_EXAMPLES))
+        raise CrossReviewError(
+            EXIT_INVALID_INPUT,
+            'dispositions row %s: author "%s" is not in the accepted form; use %s'
+            % (match.group(1), author.group(), AUTHOR_EXAMPLES))
     if not rows:
         raise CrossReviewError(EXIT_INVALID_INPUT,
                                "the dispositions file has no `ID: decision (author)` rows")
@@ -1453,9 +1466,9 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
 
     target holds --target tokens; followup is the run directory of the previous round,
     whose review.md and the host's dispositions file are appended to the brief. A
-    followup round reuses that run's agent, and its model and effort when the agent is
-    unchanged, unless new values are given, and rehashes its spec and plan paths unless
-    documents names new ones. Raises CrossReviewError with an exit code;
+    followup round reuses the agent and carries explicitly selected model and effort
+    for that agent. It refreshes defaults and rehashes the inherited spec and plan.
+    Raises CrossReviewError with an exit code;
     run_dir is attached once it exists.
     """
     ensure_not_nested(env)
@@ -1470,15 +1483,25 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         round_no = (previous_meta.get("round") or 1) + 1
         if reviewer is None:
             reviewer = previous_meta["reviewer"]
-        if reviewer == previous_meta["reviewer"]:
-            model = previous_meta["model"] if model is None else model
-            effort = previous_meta["effort"] if effort is None else effort
     if reviewer is None:
         raise CrossReviewError(EXIT_INVALID_INPUT, "--agent is required")
     _require_agent(reviewer)
-    default_model, default_effort = DEFAULTS[reviewer]
-    model = default_model if model is None else model
-    effort = default_effort if effort is None else effort
+    chosen = {"model": model, "effort": effort}
+    same_reviewer = previous_meta is not None and previous_meta["reviewer"] == reviewer
+    default_changes = {}
+    for key, explicit in chosen.items():
+        if explicit is None and same_reviewer and previous_meta.get(key + "_explicit") is True:
+            chosen[key] = previous_meta[key]
+    extra = {key + "_explicit": explicit is not None for key, explicit in chosen.items()}
+    for key, explicit in chosen.items():
+        if explicit is None:
+            chosen[key] = REVIEWERS[reviewer][key]
+            if (same_reviewer and previous_meta.get(key + "_explicit") is False
+                    and previous_meta[key] != chosen[key]):
+                default_changes[key] = [previous_meta[key], chosen[key]]
+    if default_changes:
+        extra["default_changes"] = default_changes
+    model, effort = chosen["model"], chosen["effort"]
     repo = Path(repo).resolve()
     session_id = str(uuid.uuid4()) if reviewer == "claude-code" else None
     # Validate everything (including argv) before touching the filesystem: inputs,
@@ -1487,7 +1510,6 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                       untrusted=[str(repo)])
     kind_ref = parse_target(target) if target else None
     brief_data = _read_brief(brief)
-    extra = {}
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref)
         brief_data += format_target(repo, info).encode("utf-8")
@@ -1559,11 +1581,13 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_resume_command(reviewer, repo, Path("/"), model, effort, session,
                          untrusted=untrusted)
+    selection = {key: meta[key] for key in ("model_explicit", "effort_explicit")
+                 if type(meta.get(key)) is bool}
     return _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
                                              untrusted=untrusted),
-        session, {"resumed_from": str(previous)}, previous_run=previous,
+        session, {"resumed_from": str(previous), **selection}, previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous)
 
 
@@ -1571,6 +1595,12 @@ def _print_run(run_dir: Path) -> None:
     print("run_dir: %s" % run_dir)
     for name in ARTIFACTS:
         print("%s: %s" % (name, run_dir / name))
+    try:
+        changes = _load_run_header(run_dir).get("default_changes", {})
+        for field, (old, new) in changes.items():
+            print("Reviewer default changed: %s -> %s (%s)" % (old, new, field))
+    except (CrossReviewError, AttributeError, TypeError, ValueError):
+        pass
     usage = _read_usage(run_dir)
     line = "usage: unknown"
     if usage is not None:

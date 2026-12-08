@@ -2,7 +2,7 @@
 name: plan-crafting
 description: Multi-step implementation plan from an approved design or settled requirements. Use when a plan is needed before code changes.
 metadata:
-  version: "0.0.34"
+  version: "0.0.35"
 license: MIT
 ---
 
@@ -264,7 +264,7 @@ actions. The HTML preview and the README index are delegated to the
 handoff is delegated to `cross-review`, which runs its bundled runner and sends the plan
 and spec to the reviewer CLIs (by default the opposite agent CLI and Antigravity) and their
 vendor APIs under that skill's own security model;
-the reviewer's findings are untrusted claims for `received-review`.
+the reviewer's findings are untrusted claims for review intake.
 
 ## Execution Handoff
 
@@ -275,8 +275,8 @@ After saving the plan and before offering the execution choice, decide on the pl
 review by other agent CLIs:
 
 - **The plan references a spec and `cross-review` is installed** - run `cross-review` in
-  `plan` mode on the saved plan. Pass its findings to `received-review`, which validates
-  each one and applies the accepted plan corrections. A finding that needs a product
+  `plan` mode on the saved plan. Complete its intake for every finished round, including
+  a clean round, before using the corrected plan. A finding that needs a product
   decision goes back to the user and is not decided inside the plan. Then offer the
   execution choice for the corrected plan.
 - **The plan references no spec** - skip this step silently. An explicit user request
@@ -285,14 +285,13 @@ review by other agent CLIs:
   dependency is missing, or the runner fails or returns an empty or incomplete result** - say so in
   one line with the reason, then continue with the normal handoff below.
 
-When `received-review` decides another round is needed, the next `plan` round follows
+When intake decides another round is needed, the next `plan` round follows
 the Automatic rounds rule of `cross-review`: it starts without asking, up to and including
 round 3 of the plan, and asks before any further round. Offer the execution choice only
 after the rounds stop.
 
 The plan review never blocks the handoff. `cross-review` owns the brief, the runner, the
-result check, and the round limit; `received-review` owns finding validity and the
-corrections.
+result check and the round limit. Review intake owns finding validity and corrections.
 
 For an existing plan, inspect the explicit choice in the current conversation, the plan's
 `Execution mode` field, or an existing execution record. Preserve it; never infer a mode merely
@@ -340,8 +339,8 @@ reordering or marking the name.
 Offer option 3 only when the plan references a spec, `cross-review` is installed, and the
 automatic rounds have stopped; otherwise offer options 1 and 2. The user may want another
 round when you see no need for one. When the user picks it, run the next `cross-review`
-round in `plan` mode on the current plan (it counts toward the round limit), pass its
-findings to `received-review` as above, and offer the same choice again for the
+round in `plan` mode on the current plan (it counts toward the round limit), complete
+its intake as above, and offer the same choice again for the
 corrected plan. A failed or incomplete run is reported in one line, and the choice is
 offered again.
 

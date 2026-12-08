@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.35] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+1. Execution handoff completes intake for every finished plan review round. (skills-aiassist#295)
+
 ## [0.0.34] - 2026-12-02 - [0.0.120]
 
 ### Changed

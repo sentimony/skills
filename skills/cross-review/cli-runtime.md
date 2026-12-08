@@ -55,9 +55,8 @@ fails inside the reviewer CLI with code 22. Model examples: Codex `gpt-6.2-sol`,
 the effort suffixes it supports). Pass the id without the
 suffix: a suffixed id such as `gemini-3.8-flash-medium` that disagrees with `--effort`
 fails with exit 1. `agy models` also lists Claude and GPT-OSS ids; pass a Gemini id to
-keep the review cross-vendor. Resume reuses the values of the previous run. A `--followup` round
-reuses the previous run's agent, and its model and effort when the agent is unchanged,
-unless new values are given.
+keep the review cross-vendor. See [Follow-up rounds](#follow-up-rounds) for model and
+effort selection on a fresh round and on resume.
 
 ### Reviewer environment
 
@@ -108,12 +107,18 @@ the new round reviews the current target from scratch. The runner reads the prev
 run's header and `review.md` (both must be private files of a private run directory),
 appends the previous review and the host's dispositions to the brief, and asks for a
 status of every previous finding: resolved, partially resolved, or not resolved. The round
-number is the previous one plus one. When the target and documents match the previous
+number is the previous one plus one. The same reviewer keeps explicit model and effort
+choices. The runner reads current defaults for unset choices and reports each changed
+default as `Reviewer default changed: <old> -> <new> (<setting>)`. Older runs without
+selection metadata use current defaults on a fresh round. `resume` always retains the
+model and effort of its provider session.
+
+When the target and documents match the previous
 round's header, the runner prints `cross-review: target and documents unchanged since
 round N` on stderr and still runs. Both flags go together, and an unreadable previous
 run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
-author, `(host)` or `(owner YYYY-MM-DD: <words>)`; a row without one, or a file without any
-row, is invalid input and the error names the row.
+author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`. Missing and malformed
+authors have distinct errors. A file without disposition rows is invalid input.
 
 ## Artifacts
 
@@ -133,7 +138,8 @@ existing one that fails any of these checks, without repairing it.
 
 The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (always
 `unspecified`), absolute `repo`, `model`, `effort`, `round`, `pass_env` (names only),
-`cli_version`, and, when present, `target`, `documents`, `followup_of`, and `resumed_from`. It never
+`cli_version`, and, when present, `model_explicit`, `effort_explicit`, `default_changes`,
+`target`, `documents`, `followup_of`, and `resumed_from`. It never
 holds environment values or credentials. Resume trusts only a header and session that pass
 validation; a header written before 0.0.75 with `reviewer: claude` reads as
 `claude-code`.
@@ -359,7 +365,7 @@ other than `never`; only `codex exec` was observed as a host.
 
 | Code | Meaning | Agent action |
 | --- | --- | --- |
-| 0 | `review.md` holds a non-empty answer | check completeness, then hand off to `received-review` |
+| 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
 | 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target` or `--pass-env`, unreadable `--plan` or `--spec`, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |

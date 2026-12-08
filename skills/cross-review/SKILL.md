@@ -1,8 +1,8 @@
 ---
 name: cross-review
-description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement reach their cross-review step. Same-host review is request-review; deciding on findings is received-review; not for spec or per-task review.
+description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.24"
+  version: "0.0.25"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -12,8 +12,8 @@ argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--eff
 
 Use this skill to hand a plan or an implementation to other agent CLIs (by default the
 opposite CLI and Antigravity) for an independent, read-only review. The host agent prepares a self-contained brief, the bundled
-runner starts the reviewer with a fixed read-only policy, and the host passes the result to
-`received-review` as claims to validate.
+runner starts the reviewer with a fixed read-only policy, and the host passes the result
+to the installed review-intake skill as claims to validate.
 
 ## Responsibility boundary
 
@@ -27,7 +27,7 @@ review need
   -> self-contained brief
   -> runner invocation and wait
   -> result completeness check
-  -> handoff to received-review
+  -> review intake
 ```
 
 It does not fix findings, decide whether they are valid, run `verify-gate`, or
@@ -95,8 +95,11 @@ effort, the only place they are written down; the runner always passes both expl
 Effort outside the five levels is not passed on: ask the user before the run. Model
 examples are in [cli-runtime.md](cli-runtime.md); the runner does not validate model names, so
 a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-crafting`,
-`inline-plan-dev`, and `subagents-implement` use the defaults. Later rounds and `resume`
-keep the agent, model, and effort of the first round unless the user gives new ones.
+`inline-plan-dev`, and `subagents-implement` use the defaults. A fresh `run --followup`
+keeps the reviewer and any model or effort explicitly chosen by the user for that
+reviewer. Leave default choices off the command so the runner reads the current table.
+When a default changes, report the runner's `Reviewer default changed:` line. A
+`resume` keeps both settings of the existing provider session.
 
 ## Workflow
 
@@ -268,7 +271,7 @@ come only from such a missing imported instruction file (step 5), finish the rou
 `resume` and that explanation, not a new `run`, and say so.
 
 With two reviewers, check each result on its own, show a run report and the verdicts for
-each, then hand all findings to `received-review` in one list. Prefix each finding ID
+each, then collect all findings for intake in one list. Prefix each finding ID
 with its reviewer (`codex F1`, `antigravity F1`) and mark findings both reviewers raised
 about the same location and defect as one, citing both.
 
@@ -284,19 +287,27 @@ Token counts carry thousands separators (`282,797`). Write `unknown` for any fie
 data. The report has no cost line: `usage.json` keeps `cost_usd` and the totals. A missing
 `usage.json` does not make the review incomplete.
 
-Show the verdicts and findings to the user, then pass them to `received-review`, which
-validates each finding and chooses its disposition. End the round report with a
-recommendation to run `/received-review` on the findings, also when there are none (then
-it says the review has nothing to validate). In a follow-up round's report, name the
-findings the host rejected on its own authority in a separate line (`Rejected by host: R3,
-...`), so the owner sees which decisions still wait for them. Keep the run directory, the target
-fingerprint, and the reviewer session with the review record.
+Show the verdicts and findings to the user. Before a fix, commit, next round or completion,
+invoke the installed skill that validates received review findings. Give it every finding
+from the round together, with reviewer prefixes where needed, plus the reviewed target.
+Run this step on clean rounds too and record that there was nothing to validate. Only an
+explicit owner request can skip intake.
+
+When the intake skill is unavailable, validate each claim and its proposed fix separately
+against the current tree. Keep the evidence and disposition for every finding. Add a
+coverage line, `Review intake: no installed skill, host decided` when missing, or name the
+invocation failure if the skill is installed. Every completed intake reports
+`Review intake: <skill or host> - <number of decisions>`. When the owner skips intake,
+report the explicit skip instead. Derive fixes, dispositions and round decisions from the
+intake record. In a follow-up report, `Rejected by host: <IDs>` includes only rejections
+made on the host's own judgment, without an intake-skill attribution. Keep the run
+directory, target fingerprint and reviewer session with the review record.
 
 ### 8. Repeat rounds
 
 Automatic rounds:
 
-- **Start.** After `received-review` decides that another round is needed (an accepted
+- **Start.** After review intake decides that another round is needed (an accepted
   material change, security, data loss, public contract, or several interacting fixes),
   start the next `cross-review` round of the same mode yourself, without asking, up to
   and including the default limit of 10 rounds of the same target. Each round is a fresh
@@ -345,16 +356,14 @@ Automatic rounds:
 From round 3 each round report also shows `Recurring: <file or component> - N rounds` for
 every place where accepted findings repeat.
 
-The round counter lives in the conversation, with no state file. It is separate from the
-fix-attempt and mechanism counters of `received-review`. Write the dispositions file
-from the `received-review` record: every previous finding ID with accepted and fixed,
-rejected with reason, or deferred, and the author of each decision: `host` (the decision of
-`received-review`) or `owner` with the date and the owner's words. Example:
-`R3: rejected (host) - <reason>; owner not asked`, or
-`R4: deferred (owner 2026-11-15: "later") - <reason>`. The runner rejects a row without an
-author and names it. Add an accepted design decision from **Recurring findings** as its own
-row (`D1: design decision (host) - <decision>`, or with the owner's date and words), so the
-reviewer does not raise the same topic again.
+The round counter lives in the conversation, separate from intake's fix-attempt and
+mechanism counters. Build the dispositions file from the intake record, with every prior
+finding's ID, decision, reason and author. Use `(host, <intake skill>: <decision>)` for
+intake decisions and `(host, own judgment)` for direct host decisions. The runner also
+accepts the short form `(host)`. Attribute an owner decision with the date and the
+owner's words, for example `R4: deferred (owner 2026-11-15: "later") - <reason>`.
+The runner reports missing and malformed authors separately. Add an accepted **Recurring
+findings** design decision as its own row with the same authorship convention.
 
 ### 9. Follow up in the same session
 
@@ -425,7 +434,7 @@ Limits:
 | Skill | Composition |
 | --- | --- |
 | `request-review` | Owns implementation review methodology and the finding contract this skill copies into the brief; same-host fallback. |
-| `received-review` | Validates findings, chooses dispositions, fixes accepted findings, and decides on re-review. |
+| Installed review-intake skill | Validates findings, chooses dispositions, fixes accepted findings, and decides on re-review. |
 | `plan-crafting` | Calls `plan` mode after saving a plan that references a spec. |
 | `inline-plan-dev` | Calls `implementation` mode as the final review before `verify-gate`. |
 | `subagents-implement` | Calls `implementation` mode for the whole-branch review; per-task review stays with `request-review`. |

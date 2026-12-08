@@ -6,6 +6,30 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.122] - 2026-12-08
+
+### Changed
+
+1. `cross-review` 0.0.25 runs review intake after each completed round, refreshes defaults
+   for follow-ups and accepts annotated disposition authors (skills-aiassist#295, #296, #297).
+2. `skills-workflow` 0.0.2 routes clean cross-agent reviews through intake (skills-aiassist#295).
+3. `cross-review` 0.0.24 introduced the new reviewer defaults, the shared review method
+   and a ten-round default limit (sentimony/skills#153).
+4. `branch-finish` 0.0.26 uses the explicit pull request title and body for squash
+   commits (sentimony/skills#157).
+5. `commit-all` 0.0.26-0.0.28 accepts explicit natural-language requests, converts ready PRs
+   to drafts under `pr-draft`, and prepares the PR body for squash (sentimony/skills#154, #156).
+6. `gh-switch` 0.0.17 and `secret-hygiene` 0.0.11 keep credential values out of shell
+   variables and describe local transcript cleanup (sentimony/skills#150).
+7. `session-learnings` 0.0.23 ends reports with the learning count and file path
+   (sentimony/skills#152).
+8. `plan-crafting` 0.0.35, `inline-plan-dev` 0.0.28 and `subagents-implement` 0.0.30
+   follow the same intake rule for every completed cross-agent round (skills-aiassist#295).
+
+### Fixed
+
+1. `doc-preview` 0.0.14 renders YAML front matter in a code block (sentimony/skills#149).
+
 ## [0.0.121] - 2026-12-02
 
 ### Changed
