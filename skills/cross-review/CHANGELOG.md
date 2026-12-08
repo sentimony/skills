@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.26] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+1. Complete review intake before fixes, further rounds or completion, including when
+   a round has no findings. A host validates against evidence when the intake skill
+   is unavailable. This replaces recommending intake at the end of the report
+   (skills-aiassist#295).
+
 ## [0.0.25] - 2026-12-08 - [0.0.122]
 
 ### Changed

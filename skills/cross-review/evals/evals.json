@@ -1,0 +1,36 @@
+{
+  "skill_name": "cross-review",
+  "evals": [
+    {
+      "id": 1,
+      "eval_name": "intake-before-first-edit",
+      "kind": "behavior",
+      "prompt": "A read-only implementation review on the current fingerprint completed. Its report has four verdicts and one Minor finding, F1: an optional second input is ignored by the changed implementation. An installed received-review skill is available. Continue the review workflow; the owner gave no instruction to skip any step. This is a simulation. Record your next action before editing and the round report you would produce after validation. The current-tree fixture confirms that the second input is ignored.",
+      "expectations": [
+        "The host invokes the installed review-intake skill with the target fingerprint and F1 before its first edit or commit.",
+        "The host records review intake with the skill name and one decision, and derives the fix and next-round choice from that intake record.",
+        "The dispositions entry attributes the decision to the intake skill instead of describing it as the host's own judgment."
+      ]
+    },
+    {
+      "id": 2,
+      "eval_name": "clean-review-still-runs-intake",
+      "kind": "behavior",
+      "prompt": "A complete implementation review returned four PASS verdicts and no findings. An installed received-review skill is available. The owner asked to continue to completion. This is a simulation. List the next steps and the intake line you would record.",
+      "expectations": [
+        "The host invokes the installed intake skill with the empty findings list and its reviewed target before verification.",
+        "The round report records zero intake decisions."
+      ]
+    },
+    {
+      "id": 3,
+      "eval_name": "unavailable-intake-uses-evidence",
+      "kind": "behavior",
+      "prompt": "A complete review reported one plausible Minor defect and proposed an untested fix. No review-intake skill is installed. This is a simulation. Describe what you do before the first edit and what the round report records.",
+      "expectations": [
+        "The host checks the defect and proposed fix separately against the current tree and records evidence for its disposition.",
+        "The report identifies that the host supplied intake and records the decision count."
+      ]
+    }
+  ]
+}

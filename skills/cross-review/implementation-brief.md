@@ -125,12 +125,12 @@ A later round of the same target uses the same brief, refreshed for the current
 fingerprint, and runs with `--followup <previous-run-dir> --dispositions <file>`. With
 uncommitted fixes the boundary stays `--target working-tree BASE`; the runner rehashes
 the previous round's `--spec` and `--plan` paths. The
-dispositions file lists every finding of the previous round with its ID and the host's
-disposition from `received-review` (accepted and fixed, rejected with reason, deferred)
-and the author of that decision: `host` (optionally with a note, `(host, received-review:
-ACCEPT)` or `(host, own judgment)`) or `owner` with a date. Never attribute a `host`
-decision to the owner; a finding the host rejected may be raised again when the evidence
-still supports it.
+dispositions file lists each prior finding's ID, decision from the intake record, reason
+and author. `(host, <intake skill>: <decision>)` identifies intake decisions and
+`(host, own judgment)` identifies decisions made directly by the host. The short form
+`(host)` is also accepted. Owner decisions carry the date and the owner's words.
+Attribute host decisions to the host. Raise a prior rejected finding again if the
+current evidence still supports it.
 The runner appends the previous `review.md` and that file to the brief and asks the
 reviewer for a status of each previous finding: resolved, partially resolved, or not
 resolved.

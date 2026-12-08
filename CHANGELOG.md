@@ -6,6 +6,41 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.122] - 2026-12-08
+
+### Changed
+
+1. `cross-review` 0.0.24-0.0.26 shares the review method, raises the default round limit
+   to ten, and uses the Carbon default for Antigravity. Follow-ups refresh defaults,
+   accept annotated disposition authors and complete intake after each round
+   (sentimony/skills#153 and skills-aiassist#238, #295, #296, #297).
+2. `skills-workflow` 0.0.2 routes clean cross-agent reviews through intake (skills-aiassist#295).
+3. `branch-finish` 0.0.26-0.0.27 uses the pull request title and body for squash and
+   adds switch-only and already-merged cleanup paths (sentimony/skills#157 and skills-aiassist#98).
+4. `commit-all` 0.0.26-0.0.29 accepts explicit natural-language requests, handles draft
+   and ready transitions, prepares the PR body for squash and resolves delivery when
+   the tree is already clean or the finishing skill is unavailable (sentimony/skills#160).
+5. `gh-switch` 0.0.17 and `secret-hygiene` 0.0.11 keep credential values out of shell
+   variables and describe local transcript cleanup (sentimony/skills#150).
+6. `session-learnings` 0.0.23-0.0.24 ends reports with the learning count and file path,
+   and clarifies chain sizing and orchestrated recording (sentimony/skills#152, #160).
+7. `plan-crafting` 0.0.35-0.0.36 clarifies RED examples and joins `inline-plan-dev`
+   0.0.28 and `subagents-implement` 0.0.30 in running intake after every completed
+   cross-agent round (skills-aiassist#92, #295).
+8. `maintain-agents-md` 0.0.30 improves scoped updates, ignored-directory sizing and
+   reference diagnostics (sentimony/skills#160).
+9. `playwright-debug` 0.0.22 binds console audit checkpoints to the checkout and requires
+   an explicit deployed URL before using it (sentimony/skills#160).
+10. `request-review` 0.0.20 separates independence and coverage, `tdd` 0.0.23 clarifies
+    new-API RED, and `verify-gate` 0.0.19 makes capture evidence conditional and shows
+    the claim delta (sentimony/skills#160).
+11. `received-review` 0.0.24 records zero decisions for a complete clean review and
+    leaves automatic round limits with the review runner and caller (skills-aiassist#295).
+
+### Fixed
+
+1. `doc-preview` 0.0.14 renders YAML front matter in a code block (sentimony/skills#149).
+
 ## [0.0.121] - 2026-12-02
 
 ### Changed
