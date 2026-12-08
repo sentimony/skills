@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.27] - 2026-12-08 - [0.0.122]
+
+### Changed
+
+1. Added switch-only and already-merged cleanup procedures; a switch request never implies merge permission and reports the pull request's actual state, and the cleanup keeps a remote branch whose tip moved after the merge and deletes it with that tip as the lease. Both fetch the base's remote by name and switch with `--no-overwrite-ignore`, so an ignored local file the base tracks stops the switch instead of being overwritten; the cleanup detaches on the full ref of the fetched base, never pulls into the local base, and deletes a remote branch only when the remote's fetch URL and all its push URLs name the pull request's head repository (ihororlovskyi/skills-aiassist#98).
+
 ## [0.0.26] - 2026-12-07 - [0.0.122]
 
 ### Changed

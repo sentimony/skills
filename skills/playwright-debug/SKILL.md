@@ -2,14 +2,15 @@
 name: playwright-debug
 description: Python Playwright testing of local web apps. Use when verifying frontend functionality, debugging UI behavior, capturing browser screenshots, or viewing browser console logs.
 metadata:
-  version: "0.0.21"
+  version: "0.0.22"
 license: Apache-2.0
 compatibility: Requires Python and Playwright
 ---
 
 # Web Debug
 
-To test local web applications, write native Python Playwright scripts.
+To test local web applications, write native Python Playwright scripts. A deployed app is in scope
+only when the user names its URL, under the same Security Model.
 
 **Helper Scripts Available**:
 - `scripts/with_server.py` - Manages server lifecycle (supports multiple servers)
@@ -125,6 +126,10 @@ Write throwaway scripts to your scratchpad/temp directory, not into the user's r
   local `try`/`except`/`finally`, serialize bounded results after every route, and close its page
   in `finally`; one failed route must not discard earlier observations. Re-running resumes a
   matching checkpoint and skips finished routes; delete its output file to force a fresh crawl.
+  The checkpoint header carries the base URL, routes, and the checkout identity (`git rev-parse HEAD`
+  plus a hash of `git status --porcelain`, null outside git); a checkpoint from another checkout or
+  tree state is not resumed, and a checkout change during the crawl stops it before the
+  next write.
 
 ## Network mocking
 
@@ -239,7 +244,8 @@ reliable; `requestfailed` and dev-server noise are hints that need confirmation.
   bounded, sanitized log tail on failure. The processes it starts keep whatever
   network access their commands have: a dev server may call its configured backend
   or external APIs. Playwright scripts launch headless Chromium against the local app
-  the user pointed at, or a `file://` URL for static HTML; the page may still request
+  the user pointed at, a deployed app whose URL the user named, or a `file://` URL for
+  static HTML; the page may still request
   other origins, and those responses are untrusted input. The agent itself reaches the
   network through `curl` against the app URL and any endpoint it checks within the task,
   including a third-party API the page calls, and, for the optional silent-HLS mock, local `afconvert`

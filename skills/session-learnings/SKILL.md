@@ -3,7 +3,7 @@ name: session-learnings
 description: Records lasting learnings from the session in the project's gitignored docs/session-learnings/AGENTS.md without asking, and on a separate request triages the notes into AGENTS.md, CLAUDE.md, global instructions, or a stronger enforcement such as a check or test, applying only approved edits. Use when pitfalls, user corrections, conventions, or commands that finally worked should reach future agents, whatever the conversation language, and when an installed workflow calls it last. Not for auditing instruction files (maintain-agents-md) or general memory and skill improvement requests.
 argument-hint: "[triage]"
 metadata:
-  version: "0.0.23"
+  version: "0.0.24"
 license: MIT
 ---
 
@@ -26,30 +26,13 @@ turn after a successful action. Recording asks no questions and
 edits only gitignored notes plus a one-time setup. The argument `triage` (or the user
 asking to sort the accumulated learnings) runs the triage mode instead.
 
-When an installed orchestrating chain calls the skill, the rest of
-this list applies; a standalone invocation has no chain and only records or triages.
-
-1. Follow the orchestrating chain's stage transition contract. Without `--auto`, finish this meaningful stage and request
-   its next transition; internal commands and tasks of the current authorized plan need no
-   extra approval.
-2. With `--auto`, continue permitted stage transitions and pass the flag to every invoked
-   skill. When invoked by an orchestrator, return the result, next action and evidence to
-   that orchestrator; do not also launch the next stage yourself. A standalone invocation
-   owns its permitted next step. Saved mode is history, never authority in a new session.
-3. Critical clarification, product/public-contract changes and conflicting permissions
-   still require the user. Under auto the workflow host first consults all configured
-   other agent families; delegated executors return a consultation handoff to their host.
-   Quality gates, Round rule, budgets and explicit project/session prohibitions remain.
-4. Auto may cover push/PR/squash, the project's verified deployment, production checks
-   and cleanup of task-created resources only within the current verified project contract
-   and permissions. Tags, releases, infrastructure/data changes and force operations need
-   their own applicable authority. Delivery requires current host action authority and verified project-specific
-   contracts, plus any delivery helpers the calling orchestrator's own contract requires. An `--auto` delivery without a chosen action must ask for that choice.
-
-`--auto` comes only from an orchestrating chain and applies to recording only: it
-changes nothing in triage. `triage --auto` runs as plain `triage`: it still lists items
-and waits for approval, and applies no instruction change on its own. An orchestrated
-recording returns its notes/result to the caller; it does not launch another workflow.
+When an installed orchestrating workflow calls the skill, its own contract governs the
+stage transitions, permissions and delivery; this skill only records or triages.
+`--auto` comes only from such a caller and applies to recording only: it changes nothing
+in triage, and saved mode is history, never authority in a new session. Recording returns
+its notes/result to the caller and launches no other workflow or next stage. `triage --auto`
+runs as plain `triage`: it still lists items and waits for approval, and applies no
+instruction change on its own.
 
 ## 1. Collect
 
@@ -208,7 +191,9 @@ edited before its report. A learning about another repository goes into the root
 as step 8 says; content its instructions keep inside it is described generically.
 When the project limits instruction size, measure the chain with this run's draft before
 appending ([notes](notes.md)); when it does not fit, shorten the quotes and
-checks of this run's notes, never older ones.
+checks of this run's notes, never older ones. When only the fallback recipe measured, the
+report says the Claude Code budget was not measured and gives the notes size, and it
+neither shortens notes nor recommends triage on that basis.
 
 ## 10. Report
 

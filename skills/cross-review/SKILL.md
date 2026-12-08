@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement reach their cross-review step. Same-host review is request-review; deciding on findings is received-review; not for spec or per-task review.
 metadata:
-  version: "0.0.24"
+  version: "0.0.25"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -72,8 +72,8 @@ from environment variables: Claude Code -> `codex` and `antigravity`; Codex ->
 which reviewer they are for, unless the model belongs to one reviewer: a model name or
 family that belongs to one reviewer selects it, so pass `--agent` for that reviewer
 yourself and the pair does not run
-(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `argon` -
-Antigravity). Ask before the run only when the word belongs to no family or only
+(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `carbon`,
+`neon`, `argon` - Antigravity). Ask before the run only when the word belongs to no family or only
 `--effort` is given. When one reviewer of the pair is not
 installed or fails, the other's review stands and the report names the missing one as a
 coverage gap; when both fail, the review is unavailable. Never fall back to the same CLI
@@ -95,8 +95,12 @@ effort, the only place they are written down; the runner always passes both expl
 Effort outside the five levels is not passed on: ask the user before the run. Model
 examples are in [cli-runtime.md](cli-runtime.md); the runner does not validate model names, so
 a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-crafting`,
-`inline-plan-dev`, and `subagents-implement` use the defaults. Later rounds and `resume`
-keep the agent, model, and effort of the first round unless the user gives new ones.
+`inline-plan-dev`, and `subagents-implement` use the defaults. Later rounds keep the agent,
+and the model and effort the user gave, until the user gives new ones; pass no `--model`
+or `--effort` the user did not name, so each round takes the current defaults. When a
+default changed between rounds, the runner prints `reviewer default changed` on stderr and
+the round report carries `Reviewer default changed: <old> -> <new>`. `resume` continues
+the same reviewer session and keeps its model and effort.
 
 ## Workflow
 
@@ -289,7 +293,7 @@ validates each finding and chooses its disposition. End the round report with a
 recommendation to run `/received-review` on the findings, also when there are none (then
 it says the review has nothing to validate). In a follow-up round's report, name the
 findings the host rejected on its own authority in a separate line (`Rejected by host: R3,
-...`), so the owner sees which decisions still wait for them. Keep the run directory, the target
+...`; rows whose author note names the review skill's decision are not listed), so the owner sees which decisions still wait for them. Keep the run directory, the target
 fingerprint, and the reviewer session with the review record.
 
 ### 8. Repeat rounds
@@ -351,8 +355,10 @@ from the `received-review` record: every previous finding ID with accepted and f
 rejected with reason, or deferred, and the author of each decision: `host` (the decision of
 `received-review`) or `owner` with the date and the owner's words. Example:
 `R3: rejected (host) - <reason>; owner not asked`, or
-`R4: deferred (owner 2026-11-15: "later") - <reason>`. The runner rejects a row without an
-author and names it. Add an accepted design decision from **Recurring findings** as its own
+`R4: deferred (owner 2026-11-15: "later") - <reason>`. `host` may carry a note after a
+comma that tells the review skill's decision from the host's own judgment:
+`(host, received-review: PARTIAL)` or `(host, own judgment)`. The runner rejects a row
+without an author, or with an author outside these forms, and names the row. Add an accepted design decision from **Recurring findings** as its own
 row (`D1: design decision (host) - <decision>`, or with the owner's date and words), so the
 reviewer does not raise the same topic again.
 

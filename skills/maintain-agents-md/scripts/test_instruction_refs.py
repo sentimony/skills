@@ -74,8 +74,33 @@ class InstructionRefsTest(unittest.TestCase):
             "`io/exports` `https://x.dev/a.md` `~/.codex/AGENTS.md` "
             "`data/*.json` `docs/<name>.md` `git@host:o/r.git`\n")
         self.assertEqual(code, 0, out)
-        for kind in ("external repo", "url", "home", "pattern"):
+        for kind in ("repo slug", "url", "home", "pattern"):
             self.assertIn("skipped (%s)" % kind, out)
+
+    def test_repo_slug_and_action_are_skipped_but_real_paths_are_checked(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents(
+            "`ihororlovskyi/claude-statusline` `codecov/codecov-action@v5` "
+            "`owner/action@feature/test` "
+            "`docs/x.md` `docs/gone.md`\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("skipped (repo slug) 1", out)
+        self.assertIn("skipped (action) 2", out)
+        self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
+        self.assertNotIn("`docs/x.md`  -", out)
+
+    def test_a_dotted_slug_without_a_local_dir_is_ambiguous_not_broken(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("`vercel/next.js` `docs/gone.md`\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("ambiguous AGENTS.md:1  `vercel/next.js`  - repo slug or missing file", out)
+        self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
+        code, out = self.agents("`vercel/next.js`\n")
+        self.assertEqual(code, 0, out)
+        (self.root / "notes").mkdir()
+        code, out = self.agents("`notes/gone.md`\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken AGENTS.md:1  `notes/gone.md`", out)
 
     def test_gitignored_and_generated_dirs_are_skipped(self):
         write(self.root / ".gitignore", ".auth/\n")
@@ -126,7 +151,9 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertNotIn("missing.md", out)
 
     def test_exclude_prunes_tree_and_exit_codes(self):
-        write(self.root / "fixtures" / "AGENTS.md", "`nope/missing.md`\n")
+        # `docs/` exists, so the missing file is `broken`, not a possible repo slug.
+        write(self.root / "docs" / "x.md")
+        write(self.root / "fixtures" / "AGENTS.md", "`docs/missing.md`\n")
         self.assertEqual(run([str(self.root)])[0], 1)
         self.assertEqual(run([str(self.root), "--exclude", "fixtures"])[0], 0)
         self.assertEqual(run([str(self.root / "absent")])[0], 2)

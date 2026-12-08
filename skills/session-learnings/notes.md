@@ -203,8 +203,9 @@ measure the heaviest Codex chain of the current repository without it, showing t
 next to the home file size in the approval item. The Claude Code import of the notes is a
 separate context cost, not part of the Codex budget. Before recording, measure with the
 draft of this run's notes added, so that a write that crosses the limit is seen before it
-happens: the chain size on disk plus the bytes of the draft (`len(draft.encode())`), taken
-before the draft is written.
+happens: add the bytes of the draft (`len(draft.encode())`), taken before the draft is
+written, to the figure that counts the notes: the project check's number when it counts
+them, else the recipe's `notes`, never the recipe's Codex chain.
 
 In triage, an edit to a file changes every chain that passes through it: the file plus
 each nested instruction file below it. Measure the heaviest of those chains before and
@@ -212,13 +213,12 @@ after the edit. Prefer the project's own check script; otherwise, for `AGENTS.md
 run this from the repository root with `bash` (zsh does not split an unquoted file list,
 and `cat $files | wc -c` then prints 0). It walks nested instruction files that are
 tracked or new and not ignored (`--exclude-standard`): a gitignored `AGENTS.md`, such as a
-fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The
-ignored notes still count through the explicit notes check below. A nested repository
+fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The ignored notes are reported apart, as `notes=<bytes>`. A nested repository
 shows as one directory entry and is not entered. When recording with the root `AGENTS.md`
 as the target, pass `root-only` as the second argument: it measures only that file plus
-the notes and walks no nested leaf. When the root `CLAUDE.md` or `AGENTS.md` imports the notes (a
-line ending in the bare path), it adds them to every chain, since Claude Code imports them
-through the root; a `mention only` line adds nothing:
+the notes and walks no nested leaf. It also prints the size of the notes file as `notes=<bytes>` (`notes=0` without
+it). The first number is the Codex chain; report `notes` as its own figure and never add it
+to either host's number, since what Claude Code loads depends on the actual import chain:
 
 ```bash
 bash -s -- <target> [root-only] <<'EOF'
@@ -237,21 +237,24 @@ for leaf in $leaves; do
     path=${path:+$path/}$part
     [ -f "$path/AGENTS.md" ] && files="$files $path/AGENTS.md"
   done
-  notes=docs/session-learnings/AGENTS.md
-  case " $files " in
-    *" $notes "*) ;;
-    *) [ -f "$notes" ] && grep -Eqs '@docs/session-learnings/(AGENTS|CLAUDE)\.md$' AGENTS.md CLAUDE.md &&
-         files="$files $notes" ;;
-  esac
-  size=$(( $(cat $files | wc -c) ))
+    size=$(( $(cat $files | wc -c) ))
   [ "$size" -gt "$max" ] && max=$size heaviest=$leaf
 done
-echo "$max $heaviest"
+notes=docs/session-learnings/AGENTS.md
+extra=0
+[ -f "$notes" ] && extra=$(( $(wc -c < "$notes") ))
+echo "$max $heaviest notes=$extra"
 EOF
 ```
 
-It prints the size in bytes and the deepest file of the heaviest chain. Show both the
+It prints the Codex size in bytes, the deepest file of the heaviest chain, and the notes
+file size. Show both the
 before and after numbers in the approval item. Name the heaviest leaf next to the number
 in every report. When it is gitignored (`git check-ignore -q <leaf>`) or lies under an
 `evals` or `workspace` folder, say so and do not present the number as a budget overrun:
 such a file is not part of the repository's instruction chain.
+
+The recipe is a fallback: name the host (Codex or Claude Code), the file set summed and
+the source of the limit next to every number it produces. When it disagrees with a project
+checker, report both numbers with their basis, never add incompatible figures, and propose
+no cut before the cause of the difference is found.

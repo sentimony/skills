@@ -127,7 +127,8 @@ uncommitted fixes the boundary stays `--target working-tree BASE`; the runner re
 the previous round's `--spec` and `--plan` paths. The
 dispositions file lists every finding of the previous round with its ID and the host's
 disposition from `received-review` (accepted and fixed, rejected with reason, deferred)
-and the author of that decision: `host` or `owner` with a date. Never attribute a `host`
+and the author of that decision: `host` (optionally with a note, `(host, received-review:
+ACCEPT)` or `(host, own judgment)`) or `owner` with a date. Never attribute a `host`
 decision to the owner; a finding the host rejected may be raised again when the evidence
 still supports it.
 The runner appends the previous `review.md` and that file to the brief and asks the

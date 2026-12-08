@@ -2,7 +2,7 @@
 name: verify-gate
 description: Evidence-backed pass or fail verdict on a completion claim. Use when work is about to be called done, fixed, ready, or mergeable, before a merge or pull request, a branch finish, or a handoff report.
 metadata:
-  version: "0.0.18"
+  version: "0.0.19"
 license: MIT
 ---
 
@@ -37,7 +37,8 @@ claim -> required evidence -> verification method
 ```
 
 In the report, write a separate numbered `Claims` block before the matrix or any
-check selection. Each item must be one observable promise, including completion and
+check selection. When earlier evidence exists for this work, mark each claim new, changed,
+or kept with its reuse decision there, before choosing checks. Each item must be one observable promise, including completion and
 merge-readiness when both are being claimed. Matrix row labels do not replace this
 claim list.
 

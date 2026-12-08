@@ -2,7 +2,7 @@
 name: plan-crafting
 description: Multi-step implementation plan from an approved design or settled requirements. Use when a plan is needed before code changes.
 metadata:
-  version: "0.0.34"
+  version: "0.0.35"
 license: MIT
 ---
 
@@ -132,7 +132,7 @@ def test_slug_removes_outer_space():
 2. [ ] **Step 2: Establish the red baseline**
 
 Run: `python -m pytest tests/catalog/test_slug.py::test_slug_removes_outer_space tests/catalog -v`
-Expected: failure because `make_slug` is missing.
+Expected: assertion failure. While `make_slug` does not exist yet, first add a stub in `src/catalog/slug.py` that returns `None`; a missing-import error is not red.
 
 3. [ ] **Step 3: Supply the smallest change satisfying the test**
 

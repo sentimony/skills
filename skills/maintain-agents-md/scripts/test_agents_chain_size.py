@@ -70,6 +70,58 @@ class ChainSizeTest(unittest.TestCase):
         self.assertIn("skipped: nested checkout clone", out)
         self.assertIn("skipped: nested checkout .claude/worktrees/wt", out)
 
+    def init_git(self):
+        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
+
+    def test_gitignored_dirs_are_skipped_and_reported(self):
+        self.init_git()
+        (self.root / ".gitignore").write_text("workspace*/\n")
+        write(self.root / "AGENTS.md", 100)
+        write(self.root / "docs" / "evals" / "workspace-1" / "AGENTS.md", 900)
+        write(self.root / "docs" / "evals" / "workspace-2" / "AGENTS.md", 900)
+        write(self.root / "docs" / "evals" / "fixtures" / "AGENTS.md", 50)
+        ignored = []
+        sizes = {rel: total for rel, total, _ in acs.chains(self.root, ignored=ignored)}
+        self.assertEqual(sizes, {".": 100, "docs/evals/fixtures": 150})
+        self.assertEqual(len(ignored), 2)
+        code, out = run([str(self.root), "--budget", "500"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipped: ignored 2 dir(s)", out)
+        code, out = run([str(self.root), "--budget", "500", "--include-ignored"])
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("skipped: ignored", out)
+        self.assertIn("docs/evals/workspace-1", out)
+
+    def test_a_pathspec_magic_dir_name_does_not_disable_the_filter(self):
+        self.init_git()
+        (self.root / ".gitignore").write_text("workspace*/\n")
+        write(self.root / "AGENTS.md", 100)
+        write(self.root / "docs" / "workspace-1" / "AGENTS.md", 900)
+        write(self.root / ":(literal)x" / "AGENTS.md", 10)
+        ignored = []
+        sizes = {rel: total for rel, total, _ in acs.chains(self.root, ignored=ignored)}
+        self.assertEqual(ignored, ["docs/workspace-1"])
+        self.assertNotIn("docs/workspace-1", sizes)
+
+    def test_a_symlinked_dir_does_not_disable_the_filter(self):
+        self.init_git()
+        (self.root / ".gitignore").write_text("workspace*/\n")
+        write(self.root / "AGENTS.md", 100)
+        write(self.root / "docs" / "workspace-1" / "AGENTS.md", 900)
+        (self.root / "other").mkdir()
+        (self.root / "link").symlink_to(self.root / "other", target_is_directory=True)
+        ignored = []
+        list(acs.chains(self.root, ignored=ignored))
+        self.assertEqual(ignored, ["docs/workspace-1"])
+
+    def test_ignored_check_needs_no_git(self):
+        write(self.root / "AGENTS.md", 100)
+        write(self.root / "a" / "AGENTS.md", 30)
+        ignored = []
+        sizes = {rel: total for rel, total, _ in acs.chains(self.root, ignored=ignored)}
+        self.assertEqual(sizes, {".": 100, "a": 130})
+        self.assertEqual(ignored, [])
+
     def test_root_git_does_not_skip_the_root(self):
         write(self.root / "AGENTS.md", 100)
         (self.root / ".git").write_text("gitdir: /x\n")

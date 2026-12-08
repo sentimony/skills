@@ -17,8 +17,10 @@ For every backtick span (and every command line in a fenced block) it checks:
   against the targets of the nearest Makefile.
 
 Things that look like paths but are not repo files are reported as `skipped (<class>)`
-instead of `broken`: route, external repo, gitignored, generated, pattern, url, home,
-absolute, workspace filter. Exit codes: 0 no broken reference, 1 at least one broken,
+instead of `broken`: route, external repo, repo slug, action, gitignored, generated, pattern,
+url, home, absolute, workspace filter. A bare `owner/repo` that is no path in the repo is a
+`repo slug`; with a dot in the last part (`vercel/next.js`) and no such local directory it
+is `ambiguous (repo slug or missing file)`; `owner/name@ref` is an `action`. Exit codes: 0 no broken reference, 1 at least one broken,
 2 invalid input.
 """
 
@@ -48,6 +50,7 @@ PATTERN_CHARS = re.compile(r"[*?{}\[\]<>$%=|;&()\"']")
 CLONE = re.compile(r"repositories/[\w.-]+/[\w.-]+")
 ITEM_START = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 OWNER_REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
+ACTION_REF = re.compile(r"^[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[\w./-]+$")
 TARGET = re.compile(r"^([A-Za-z0-9_.%/-]+(?:\s+[A-Za-z0-9_.%/-]+)*)\s*:(?![:=])", re.MULTILINE)
 
 
@@ -184,6 +187,8 @@ def classify_path(text, folder_rel, index, clones=()):
         text = text[1:]
     if text.startswith("~"):
         return "skipped", "home"
+    if ACTION_REF.match(text):
+        return "skipped", "action"
     if PATTERN_CHARS.search(text):
         return "skipped", "pattern"
     path = text.rstrip("/")
@@ -209,8 +214,11 @@ def classify_path(text, folder_rel, index, clones=()):
         return "skipped", "generated"
     if git_ignored(root, path):
         return "skipped", "gitignored"
-    if OWNER_REPO.match(path) and first not in index.dirs and "." not in path.rsplit("/", 1)[-1]:
-        return "skipped", "external repo"
+    # A directory counts when it exists on disk too: an empty one has no files in the index.
+    local_dir = first in index.dirs or any(
+        (root / base / first).is_dir() for base in (folder_rel, ""))
+    if OWNER_REPO.match(path) and not local_dir and "." not in path.rsplit("/", 1)[-1]:
+        return "skipped", "repo slug"
     inner = path[2:] if path.startswith("./") else path
     if clones:
         if any((root / clone / inner).exists() for clone in clones):
@@ -219,6 +227,10 @@ def classify_path(text, folder_rel, index, clones=()):
     holders = [c for c in all_clones(root) if (root / c / inner).exists()]
     if len(holders) == 1:
         return "skipped", "external repo: %s" % holders[0]
+    # `vercel/next.js` and a missing `notes/todo.md` look the same when no such directory
+    # exists: report it visibly without failing the run.
+    if OWNER_REPO.match(path) and not local_dir and not holders:
+        return "ambiguous", "repo slug or missing file"
     return "broken", "no such path"
 
 
