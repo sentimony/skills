@@ -162,8 +162,9 @@ Arguments:
    checkout, and `session` limits only what is committed, not the delivery of commits
    already on the branch. The
    report says in one line that there is no new commit and the existing ones were pushed.
-   A clean branch that step 2 finds already merged by squash, and whose merged pull
-   request step 8 can name (`gh pr list -R <owner>/<repo> --head <branch> --base <default>
+   A clean branch that step 2 finds already merged by squash, on github.com, with the
+   push URL of `origin` equal to its fetch URL and the account checked as in step 8, and
+   whose merged pull request step 8 can name (`gh pr list -R <owner>/<repo> --head <branch> --base <default>
    --state merged --json number,headRefOid,isCrossRepository`, with `isCrossRepository`
    false and `headRefOid` equal to `HEAD`), has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
    without a new branch, push, or pull request. Without such a pull request the branch is
@@ -191,7 +192,9 @@ Arguments:
    are: the upstream is gone (`[gone]`) or not set, `origin/<default>..HEAD` holds at least
    one commit, and the tree of `git merge-tree --write-tree origin/<default> HEAD` equals
    `origin/<default>^{tree}`. A `merge-tree` conflict or error means not merged.
-   Ask with 1) a new branch from `origin/<default>` named by the project's rule that receives
+   On a clean tree the step 1 rule decides instead (nothing to deliver, or the branch as it
+   is) and nothing below runs, since there are no session changes to move.
+   Otherwise ask with 1) a new branch from `origin/<default>` named by the project's rule that receives
    the session's changes (recommended); 2) commit on the current branch. With `push`, `pr` or `pr-draft`
    take option 1 without the question. Option 1 runs as option 2 of `branch-transfer.md` says
    (its `cat-file -e` check included), and the

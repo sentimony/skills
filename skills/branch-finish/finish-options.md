@@ -159,11 +159,14 @@ never implies permission to merge.
 Applies when `gh pr view <n> --json state,mergeCommit` shows state `MERGED` with a merge commit
 present, and the user asked to clean up. No merge runs again.
 
-1. **Sync the base.** As "Switch only" step 2: fetch the base's remote by name and
-   switch with `--no-overwrite-ignore`; then `git pull --ff-only` when the base is checked
-   out here, as `MERGE_ON_FORGE` step 5.
+1. **Sync the base.** `git fetch --prune <remote>` with the base's remote from
+   `environment-and-base.md`, then `git switch --no-overwrite-ignore --detach
+   <remote>/<base>`. The cleanup does not pull into the local base: a pull can overwrite an
+   ignored file and follow another upstream than the fetched remote. When the switch
+   refuses, stop and name the files.
 2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
-   tree; different trees route to `verify-gate` on the merged base.
+   tree; different trees route to `verify-gate` on the merged base, checked out with
+   `git switch --no-overwrite-ignore --detach <merge sha>`.
 3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
    or the base, and report why when deletion is refused. Before deleting the remote branch,
    compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull

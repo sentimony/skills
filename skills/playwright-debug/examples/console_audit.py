@@ -145,6 +145,7 @@ def tree_identity():
 
 # Taken once at the start, so a checkout that moves mid-crawl never relabels earlier results.
 TREE = tree_identity()
+STOPPED = False  # set once the checkout changed; no later write runs
 
 
 def load_checkpoint():
@@ -191,8 +192,14 @@ if results:
 
 def write_checkpoint():
     """Persist bounded route observations before any browser cleanup."""
+    global STOPPED
+    if STOPPED:
+        # The cleanup write after a stop: the tree may look restored, but the routes
+        # in between ran on another checkout.
+        return
     if tree_identity() != TREE:
         # A route may have run on the new tree: saving it under TREE would mix the two.
+        STOPPED = True
         raise SystemExit('The checkout changed during the crawl; nothing more is saved. '
                          'Rerun on a stable checkout.')
     checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': TREE, 'results': results}

@@ -217,6 +217,14 @@ class LoadCheckpointTests(unittest.TestCase):
         finally:
             EXAMPLE_NAMESPACE["tree_identity"] = real
         self.assertFalse(self.output.exists())
+        # The tree came back: the stop still holds for the rest of the run.
+        EXAMPLE_NAMESPACE["tree_identity"] = lambda: EXAMPLE_NAMESPACE["TREE"]
+        try:
+            EXAMPLE_NAMESPACE["write_checkpoint"]()
+        finally:
+            EXAMPLE_NAMESPACE["tree_identity"] = real
+            EXAMPLE_NAMESPACE["STOPPED"] = False
+        self.assertFalse(self.output.exists())
 
     def test_a_missing_or_unreadable_file_starts_clean(self):
         """Mutation target: treating a parse failure as an empty crawl rather than no crawl."""
