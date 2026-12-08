@@ -557,22 +557,35 @@ not cover the current target.
 
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
-DISPOSITION_AUTHOR = re.compile(r"\((?:host|owner\b[^)]*\d{4}-\d{2}-\d{2}[^)]*)\)")
+DISPOSITION_AUTHOR = re.compile(
+    r"\((?:host(?:,[^)]*\S[^)]*)?|owner\b[^)]*\d{4}-\d{2}-\d{2}[^)]*)\)")
+# Parentheses that start like an author but fail the accepted form.
+DISPOSITION_AUTHOR_LIKE = re.compile(r"\((?:host|owner)[^)]*\)")
+AUTHOR_FORMS = ("`(host)`, `(host, <note>)` or "
+                "`(owner YYYY-MM-DD: <their words>)`")
 
 
 def validate_dispositions(text: str) -> None:
-    """Require an author on every `ID: disposition` row: `(host)` or `(owner <date>: ...)`."""
+    """Require an author on every `ID: disposition` row: `(host)`, `(host, <note>)`,
+    or `(owner <date>: ...)`."""
     rows = 0
     for line in text.splitlines():
         match = DISPOSITION_ROW.match(line)
         if not match:
             continue
         rows += 1
-        if not DISPOSITION_AUTHOR.search(match.group(2)):
+        if DISPOSITION_AUTHOR.search(match.group(2)):
+            continue
+        like = DISPOSITION_AUTHOR_LIKE.search(match.group(2))
+        if like:
             raise CrossReviewError(
                 EXIT_INVALID_INPUT,
-                "dispositions row %s has no author: add `(host)` or "
-                "`(owner YYYY-MM-DD: <their words>)` after the decision" % match.group(1))
+                "dispositions row %s: author \"%s\" is not in the accepted form; use %s"
+                % (match.group(1), like.group(0), AUTHOR_FORMS))
+        raise CrossReviewError(
+            EXIT_INVALID_INPUT,
+            "dispositions row %s has no author: add %s after the decision"
+            % (match.group(1), AUTHOR_FORMS))
     if not rows:
         raise CrossReviewError(EXIT_INVALID_INPUT,
                                "the dispositions file has no `ID: decision (author)` rows")
@@ -1454,13 +1467,16 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     target holds --target tokens; followup is the run directory of the previous round,
     whose review.md and the host's dispositions file are appended to the brief. A
     followup round reuses that run's agent, and its model and effort when the agent is
-    unchanged, unless new values are given, and rehashes its spec and plan paths unless
+    unchanged and the user gave them (`value_source` "given" in its header), unless new
+    values are given; a value that was only the default then comes from REVIEWERS again,
+    and a changed default is named on stderr. It rehashes its spec and plan paths unless
     documents names new ones. Raises CrossReviewError with an exit code;
     run_dir is attached once it exists.
     """
     ensure_not_nested(env)
     pass_env = validate_pass_env(pass_env)
     previous_meta, round_no = None, 1
+    given = {"model": model is not None, "effort": effort is not None}
     if (followup is None) != (dispositions is None):
         raise CrossReviewError(EXIT_INVALID_INPUT,
                                "--followup and --dispositions go together")
@@ -1470,13 +1486,27 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         round_no = (previous_meta.get("round") or 1) + 1
         if reviewer is None:
             reviewer = previous_meta["reviewer"]
-        if reviewer == previous_meta["reviewer"]:
-            model = previous_meta["model"] if model is None else model
-            effort = previous_meta["effort"] if effort is None else effort
     if reviewer is None:
         raise CrossReviewError(EXIT_INVALID_INPUT, "--agent is required")
     _require_agent(reviewer)
     default_model, default_effort = DEFAULTS[reviewer]
+    if previous_meta is not None and reviewer == previous_meta["reviewer"]:
+        # Headers before value_source count every value as given.
+        sources = previous_meta.get("value_source")
+        sources = sources if isinstance(sources, dict) else {}
+        for key, default in (("model", default_model), ("effort", default_effort)):
+            if given[key]:
+                continue
+            if sources.get(key) == "default":
+                if previous_meta[key] != default:
+                    print("cross-review: reviewer default changed: %s %s -> %s"
+                          % (key, previous_meta[key], default), file=sys.stderr)
+                continue
+            given[key] = True
+            if key == "model":
+                model = previous_meta["model"]
+            else:
+                effort = previous_meta["effort"]
     model = default_model if model is None else model
     effort = default_effort if effort is None else effort
     repo = Path(repo).resolve()
@@ -1487,7 +1517,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                       untrusted=[str(repo)])
     kind_ref = parse_target(target) if target else None
     brief_data = _read_brief(brief)
-    extra = {}
+    extra = {"value_source": {key: "given" if given[key] else "default"
+                              for key in ("model", "effort")}}
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref)
         brief_data += format_target(repo, info).encode("utf-8")

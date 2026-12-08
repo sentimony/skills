@@ -56,8 +56,11 @@ the effort suffixes it supports). Pass the id without the
 suffix: a suffixed id such as `gemini-3.8-flash-medium` that disagrees with `--effort`
 fails with exit 1. `agy models` also lists Claude and GPT-OSS ids; pass a Gemini id to
 keep the review cross-vendor. Resume reuses the values of the previous run. A `--followup` round
-reuses the previous run's agent, and its model and effort when the agent is unchanged,
-unless new values are given.
+reuses the previous run's agent; with the agent unchanged it reuses the model and effort
+that run was given (`value_source` `given` in the `run.log` header, and every value of a
+header written before 0.0.25), unless new values are given. A value that was only the
+default comes from `REVIEWERS` again, and a changed default prints `cross-review: reviewer
+default changed: <model|effort> <old> -> <new>` on stderr.
 
 ### Reviewer environment
 
@@ -112,8 +115,9 @@ number is the previous one plus one. When the target and documents match the pre
 round's header, the runner prints `cross-review: target and documents unchanged since
 round N` on stderr and still runs. Both flags go together, and an unreadable previous
 run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
-author, `(host)` or `(owner YYYY-MM-DD: <words>)`; a row without one, or a file without any
-row, is invalid input and the error names the row.
+author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`; a row without one, a
+row whose `(host...)` or `(owner...)` author is outside these forms (its own message), or a
+file without any row, is invalid input and the error names the row.
 
 ## Artifacts
 

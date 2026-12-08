@@ -2403,6 +2403,72 @@ class FollowupTests(RunnerTestCase):
         cr.run_review(None, self.repo, self.brief, None, None, self.env,
                       followup=first, dispositions=good)
 
+    def test_dispositions_accept_a_host_note(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        good = Path(self._tmp.name) / "noted.md"
+        good.write_text(
+            "R1: accepted and fixed (host, received-review: PARTIAL) - fixed\n"
+            "R2: rejected (host, own judgment) - not reachable\n", encoding="utf-8")
+        cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                      followup=first, dispositions=good)
+
+    def test_malformed_author_is_told_apart_from_a_missing_one(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        bad = Path(self._tmp.name) / "malformed.md"
+        messages = {}
+        for name, text in (("malformed", "R1: accepted (hostx) - fixed\n"),
+                           ("empty note", "R1: accepted (host, ) - fixed\n"),
+                           ("missing", "R1: accepted - fixed\n")):
+            bad.write_text(text, encoding="utf-8")
+            with self.assertRaises(cr.CrossReviewError) as caught:
+                cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                              followup=first, dispositions=bad)
+            self.assertEqual(caught.exception.code, 2)
+            messages[name] = str(caught.exception)
+        self.assertIn('author "(hostx)" is not in the accepted form', messages["malformed"])
+        self.assertIn("(host, <note>)", messages["malformed"])
+        self.assertIn("not in the accepted form", messages["empty note"])
+        self.assertIn("R1 has no author", messages["missing"])
+
+    def test_followup_takes_the_current_default_and_keeps_a_given_model(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, "high", self.env)
+        header = json.loads((first / "run.log").read_text().splitlines()[0])
+        self.assertEqual(header["value_source"], {"model": "default", "effort": "given"})
+        new_defaults = dict(cr.DEFAULTS, codex=("gpt-new-default", CODEX_EFFORT))
+        stderr = io.StringIO()
+        with mock.patch.dict(cr.DEFAULTS, new_defaults), \
+                redirect_stderr(stderr):
+            second = cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                                   followup=first, dispositions=self.dispositions)
+        argv = self.last_stdin()["argv"]
+        self.assertIn("gpt-new-default", argv)
+        self.assertIn('model_reasoning_effort="high"', argv)
+        self.assertIn("reviewer default changed: model %s -> gpt-new-default" % CODEX_MODEL,
+                      stderr.getvalue())
+        header = json.loads((second / "run.log").read_text().splitlines()[0])
+        self.assertEqual(header["value_source"], {"model": "default", "effort": "given"})
+
+    def test_followup_keeps_a_model_the_user_gave(self):
+        first = cr.run_review("codex", self.repo, self.brief, "gpt-6-astra", None, self.env)
+        with mock.patch.dict(cr.DEFAULTS, dict(cr.DEFAULTS, codex=("gpt-new", "low"))):
+            cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                          followup=first, dispositions=self.dispositions)
+        argv = self.last_stdin()["argv"]
+        self.assertIn("gpt-6-astra", argv)
+        self.assertIn('model_reasoning_effort="low"', argv)
+
+    def test_followup_of_a_header_without_value_source_keeps_its_values(self):
+        first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
+        log = first / "run.log"
+        lines = log.read_text().splitlines()
+        header = json.loads(lines[0])
+        header.pop("value_source", None)
+        header["model"] = "gpt-old"
+        log.write_text("\n".join([json.dumps(header)] + lines[1:]) + "\n")
+        cr.run_review(None, self.repo, self.brief, None, None, self.env,
+                      followup=first, dispositions=self.dispositions)
+        self.assertIn("gpt-old", self.last_stdin()["argv"])
+
     def test_dispositions_without_any_row_are_invalid(self):
         first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
         bad = Path(self._tmp.name) / "norows.md"
