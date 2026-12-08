@@ -58,10 +58,11 @@
    `"$ROUND/review.json"`. Each `DISPATCH` and `REVIEW_DISPATCH` argument uses its
    absolute path. Use a fresh, mode 0600 regular file with a single hard link for each.
    The helper records shared and per-worktree Git configuration, host HEAD, shared
-   refs other than remote-tracking refs, host and round worktree registrations, and
-   common Git hooks. Fetch-only updates to `refs/remotes/` and additions or removals
-   of unrelated worktrees can proceed. Movement of shared local branches or tags
-   stops the round because it can reflect mutation from a writer. Check metadata and the clean host base with
+   refs other than remote-tracking refs and `refs/stash`, host and round worktree
+   registrations, and common Git hooks. Fetch-only updates to `refs/remotes/`, stash
+   changes, and additions or removals of unrelated worktrees can proceed. Movement of
+   shared local branches or tags stops the round because it can reflect mutation
+   from a writer. Check metadata and the clean host base with
    `python3 "$HELPER" check-base --state "$ROUND"` before dispatch and before
    application. On drift, stop and retain the evidence for host inspection.
    Keep the transport registry and artifact root in dedicated mode 0700 directories

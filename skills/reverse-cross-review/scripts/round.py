@@ -145,7 +145,11 @@ def worktree_listing(repo):
 
 def effective_git_identity(repo, workspaces):
     refs = git(repo, "show-ref", "--head").splitlines()
-    local_refs = [line for line in refs if not line.partition(b" ")[2].startswith(b"refs/remotes/")]
+    local_refs = []
+    for line in refs:
+        ref = line.partition(b" ")[2]
+        if ref != b"refs/stash" and not ref.startswith(b"refs/remotes/"):
+            local_refs.append(line)
     selected = {b"worktree " + os.fsencode(tree) for tree in workspaces}
     registrations = [record for record in worktree_listing(repo).split(b"\0\0")
                      if record.partition(b"\0")[0] in selected]

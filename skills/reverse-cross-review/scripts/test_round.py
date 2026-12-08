@@ -231,12 +231,15 @@ class RoundTests(unittest.TestCase):
             path.write_bytes(original)
         self.assert_host_unchanged()
 
-    def test_round_ignores_remote_tracking_refs_and_unrelated_worktree_registration(self):
+    def test_round_ignores_unrelated_worktree_registration_remote_refs_and_stash(self):
         self.prepare()
         unrelated = self.parent / "unrelated"
         self.git(self.repo, "update-ref", "refs/remotes/origin/main", self.base)
         self.git(self.repo, "worktree", "add", "--detach", str(unrelated), self.base)
         try:
+            (unrelated / "document.txt").write_text("unrelated changes\n")
+            self.git(unrelated, "stash", "push", "-m", "unrelated changes")
+            self.git(unrelated, "rev-parse", "--verify", "refs/stash")
             result = self.run_helper("check-base", "--state", self.state)
             self.assertTrue(result["clean"])
         finally:
