@@ -162,6 +162,9 @@ Arguments:
    checkout, and `session` limits only what is committed, not the delivery of commits
    already on the branch. The
    report says in one line that there is no new commit and the existing ones were pushed.
+   A clean branch that step 2 finds already merged by squash has nothing to deliver: end
+   with "branch already merged by squash; nothing to deliver", without a new branch, push,
+   or pull request.
    With `dry-run` the exception only reports what step 8 would push and open, and stops:
    `dry-run` never pushes or changes a pull request.
    Read the full diff of code, configuration, and documentation. For large generated or
@@ -286,9 +289,10 @@ Arguments:
    1. Before the first `gh` call on github.com, check that the active account is the one
       the project expects: follow `gh-switch` when it is installed, otherwise compare
       `gh auth status` with the project's instructions and stop on a mismatch.
-   2. Push the branch: `git push -u origin HEAD` when it has no upstream or tracks the
-      default branch (a worktree made from `origin/<default>` does), otherwise
-      `git push`. A rejected push is a result to report: never force it, and never rebase
+   2. Push the branch to `origin` by name: `git push -u origin HEAD` when it has no
+      upstream or tracks the default branch (a worktree made from `origin/<default>` does),
+      otherwise `git push origin HEAD`, so `pushRemote` or `pushDefault` cannot send it to
+      another repository than the one item 3 checks. A rejected push is a result to report: never force it, and never rebase
       or merge to make it pass.
    3. With `pr` or `pr-draft`, look for the branch's open pull request
       (`gh pr list --head <branch> --base <default> --state open --json
