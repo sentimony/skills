@@ -2431,6 +2431,9 @@ class FollowupTests(RunnerTestCase):
                            ("nested author", "R1: rejected (host, (host)\n"),
                            ("author inside other parentheses", "R1: rejected (see (host))\n"),
                            ("extra closing parenthesis", "R1: rejected (host))\n"),
+                           ("unclosed after the author", "R1: rejected (host) ( - reason\n"),
+                           ("closing before opening after the author",
+                            "R1: rejected (host) )( - reason\n"),
                            ("owner words before the date",
                             "R1: deferred (owner says 2026-12-08: later) - x\n"),
                            ("missing", "R1: accepted - fixed\n")):

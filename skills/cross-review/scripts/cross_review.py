@@ -600,8 +600,15 @@ def _author_block(decision: str):
                 end = i + 1
                 rest = decision[end:]
                 block = decision[start:end]
-                if rest.count(")") > rest.count("("):
-                    return "malformed", block + ")"
+                # The rest must stay balanced in order: a stray `)` breaks the block's
+                # bounds and an unclosed `(` can hide the ` - ` separator.
+                tail = 0
+                for c in rest:
+                    tail += {"(": 1, ")": -1}.get(c, 0)
+                    if tail < 0:
+                        break
+                if tail:
+                    return "malformed", decision[start:].rstrip()
                 return ("ok" if DISPOSITION_AUTHOR.fullmatch(block) else "malformed"), block
     if start is not None:
         return "malformed", decision[start:].rstrip()

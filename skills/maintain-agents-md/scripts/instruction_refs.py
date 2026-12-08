@@ -214,7 +214,10 @@ def classify_path(text, folder_rel, index, clones=()):
         return "skipped", "generated"
     if git_ignored(root, path):
         return "skipped", "gitignored"
-    if OWNER_REPO.match(path) and first not in index.dirs and "." not in path.rsplit("/", 1)[-1]:
+    # A directory counts when it exists on disk too: an empty one has no files in the index.
+    local_dir = first in index.dirs or any(
+        (root / base / first).is_dir() for base in (folder_rel, ""))
+    if OWNER_REPO.match(path) and not local_dir and "." not in path.rsplit("/", 1)[-1]:
         return "skipped", "repo slug"
     inner = path[2:] if path.startswith("./") else path
     if clones:
@@ -226,7 +229,7 @@ def classify_path(text, folder_rel, index, clones=()):
         return "skipped", "external repo: %s" % holders[0]
     # `vercel/next.js` and a missing `notes/todo.md` look the same when no such directory
     # exists: report it visibly without failing the run.
-    if OWNER_REPO.match(path) and first not in index.dirs and not holders:
+    if OWNER_REPO.match(path) and not local_dir and not holders:
         return "ambiguous", "repo slug or missing file"
     return "broken", "no such path"
 

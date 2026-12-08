@@ -97,6 +97,10 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn("broken AGENTS.md:1  `docs/gone.md`", out)
         code, out = self.agents("`vercel/next.js`\n")
         self.assertEqual(code, 0, out)
+        (self.root / "notes").mkdir()
+        code, out = self.agents("`notes/gone.md`\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken AGENTS.md:1  `notes/gone.md`", out)
 
     def test_gitignored_and_generated_dirs_are_skipped(self):
         write(self.root / ".gitignore", ".auth/\n")
