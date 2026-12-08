@@ -315,6 +315,13 @@ class RenderTest(unittest.TestCase):
         self.assertIn("textContent", page.split("function buildToc", 1)[1])
         self.assertNotIn("innerHTML = toc", page)
 
+    def test_front_matter_is_shown_as_a_yaml_code_block(self):
+        page = render.render_html(SPEC, self.spec, "2026-10-14 01:23")
+        script = page.split("if (!window.marked) return;", 1)[1]
+        self.assertIn('source = source.replace(/^---\\r?\\n', script)
+        self.assertIn('"```yaml\\n" + yaml', script)
+        self.assertLess(script.index("source = source.replace(/^---"), script.index("marked.parse(source)"))
+
     def _model(self, page_path):
         page = page_path.read_text(encoding="utf-8")
         body = page.split('<script type="application/json" id="model">', 1)[1]

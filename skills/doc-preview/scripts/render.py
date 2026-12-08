@@ -400,6 +400,10 @@ SCRIPT = r"""
       });
     });
   }
+  // Leading YAML front matter would render as a paragraph with a setext heading; show it as code.
+  source = source.replace(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/, function (all, yaml) {
+    return "```yaml\n" + yaml + "\n```\n\n";
+  });
   document.getElementById("content").innerHTML = marked.parse(source);
   document.getElementById("fallback").hidden = true;
   markNowrapColumns(document.getElementById("content"), model.nowrapChars);

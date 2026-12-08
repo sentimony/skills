@@ -34,7 +34,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.121
 | # | Skill | Description |
 | --- | --- | --- |
 | 1 | `scope-triage` <sup>[0.0.23](skills/scope-triage/SKILL.md)</sup> | Classify a request and settle design before code. |
-| 2 | `doc-preview` <sup>[0.0.13](skills/doc-preview/SKILL.md)</sup> | Preview saved Markdown, JSON, YAML, TOML, CSV or text files as HTML. |
+| 2 | `doc-preview` <sup>[0.0.14](skills/doc-preview/SKILL.md)</sup> | Preview saved Markdown, JSON, YAML, TOML, CSV or text files as HTML. |
 | 3 | `plan-crafting` <sup>[0.0.34](skills/plan-crafting/SKILL.md)</sup> | Turn settled requirements into an implementation plan. |
 | 4 | `inline-plan-dev` <sup>[0.0.27](skills/inline-plan-dev/SKILL.md)</sup> | Execute a plan task by task in the current session. |
 | 5 | `subagents-implement` <sup>[0.0.29](skills/subagents-implement/SKILL.md)</sup> | Execute a plan through coordinated subagents. |
