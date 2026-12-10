@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.13] - 2026-12-10 - [0.0.124]
+
+### Fixed
+
+1. Workflow step 2 derives the session id with the prefix `agent-browser-debug` instead of the old skill name `webapp-debugger`, and tells the agent to reuse the printed id in later shell calls and never make up a session name by hand.
+
 ## [0.0.12] - 2026-12-01 - [0.0.117]
 
 ### Changed
