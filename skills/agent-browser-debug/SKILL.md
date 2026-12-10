@@ -2,7 +2,7 @@
 name: agent-browser-debug
 description: Experimental web app debugging through the agent-browser CLI - it opens pages, interacts by accessibility refs, and collects console, page errors, network, and screenshots as evidence. Local apps by default; a deployed one only on the owner's word. Use only when the user invokes /agent-browser-debug.
 metadata:
-  version: "0.0.12"
+  version: "0.0.13"
 license: MIT
 compatibility: Requires the agent-browser CLI in PATH and a browser installed by it
 ---
@@ -45,8 +45,10 @@ For the full command reference matching the installed version, read
    address (`http://127.0.0.1:<port>` or `http://[::1]:<port>`) of the one whose cwd is the
    current project.
 2. **Use a private session.** Before the first browser command, set
-   `export AGENT_BROWSER_SESSION="$(agent-browser session id --scope worktree --prefix webapp-debugger)"`.
+   `export AGENT_BROWSER_SESSION="$(agent-browser session id --scope worktree --prefix agent-browser-debug)"`.
    The default session is shared with other agents and survives the conversation.
+   When the shell does not keep the export between calls, pass the id that command printed
+   in every later call; never make up a session name by hand.
    Before the first navigation, check the connection mode with `agent-browser session info`
    (read-only; it shows the daemon, launch and restore diagnostics). The mode must be the own
    headless browser. If the session shows an auto-connect or CDP connection, or a config file

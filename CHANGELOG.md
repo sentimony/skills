@@ -6,6 +6,15 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.124] - 2026-12-10
+
+### Fixed
+
+1. `agent-browser-debug` 0.0.13 names its browser session with the prefix
+   `agent-browser-debug` instead of the old skill name `webapp-debugger` and forbids
+   hand-made session names.
+2. README: the Antigravity install command names `v0.0.124`.
+
 ## [0.0.123] - 2026-12-08
 
 ### Added
