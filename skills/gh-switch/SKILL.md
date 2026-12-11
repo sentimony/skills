@@ -74,7 +74,7 @@ per-command `GH_TOKEN`, run the helper with `--no-switch`. It checks GH_ACC the 
 but leaves the shared active account alone and prints the prefix for the next command on stdout,
 alone on one line (the explanation goes to stderr): `GH_TOKEN="$(gh auth token --hostname github.com --user <login>)"`.
 It is a shell expression, not a token value. When there is no prefix (no row, no project
-config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is. Put it on that one command only, never `export`
+config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is, except before a write command (below). In a clone with no github.com remote the helper prints one stderr line, `gh-switch: no github.com remote in <dir>; nothing to check (GitLab: run with --gitlab)`, with stdout empty and exit 0, so an empty result is never a failed read. Put it on that one command only, never `export`
 it, and run the helper again before the next `gh` command:
 `P=$(python3 <skill>/scripts/gh_switch.py --no-switch --cwd <dir>) && eval "$P gh ..."`.
 That `eval` form re-parses the whole line, so use it only for arguments without spaces, quotes,
@@ -83,7 +83,8 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `gh` process only; it exits with the exit code of `gh`:
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
-GH_ACC row it runs `gh` as is. Put `--exec` options before `--`; everything after it is `gh`'s.
+GH_ACC row it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2, nothing run). Put `--exec` options before `--`; everything after it is `gh`'s.
+An empty prefix before a write command (`pr edit`, `pr ready`, `pr merge`, `api -X PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under whatever account is active, so do not run it, and do not silence the helper's stderr (no `2>/dev/null`), which holds the reason. When `accounts.md` has no row for the project but its `.env/.env` has a `GH_ACC` line, the helper stops by itself with exit 2 and a line pointing at `--migrate`, before such a command: `--exec` recognizes the write command from its arguments, plain `--no-switch` needs `--write`.
 
 For GitLab, run the helper with `--gitlab` before the first project-scoped GitLab API or
 `glab` call in the session for that project, and again after a 401 or 403. Other sessions
@@ -106,7 +107,7 @@ body, headers, or `curl -v` output). Do not print or log the `.env/.env` content
 ## Run the helper
 
 ```bash
-python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch]
+python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch [--write]]
 python3 <skill>/scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
 python3 <skill>/scripts/gh_switch.py --gitlab [--cwd PATH]
 python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
@@ -121,6 +122,7 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   `gh pr view <URL>`) are not covered by `--target`, so the helper gives no target-mismatch
   error for them: stay on the project's account from the cwd, or check the exit codes table.
 - `--no-switch`: check without `gh auth switch` and print the per-command token prefix.
+- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself), so a project whose `GH_ACC` is only in `.env/.env` stops with exit 2 instead of an empty prefix.
 - `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the GitLab token instead of the gh account; `--target` does not apply.
@@ -155,7 +157,7 @@ again before it ("before every later one" above).
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
 | 0 | `gh-switch: nothing to migrate for <main checkout>/` | `.env/.env` of that project has no `GH_ACC` or `GL_ACC` line; the line names the project `--migrate` worked on |
 | 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run the command as is. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
-| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no `GL_ACC` row for a GitLab remote, a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or remotes on more than one non-GitHub host | Report the message; do not run the command until the user fixes the file or the row |
+| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no `GL_ACC` row for a GitLab remote, a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, a write command with `GH_ACC` only in `.env/.env` (`--no-switch --write`, `--exec`), or remotes on more than one non-GitHub host | Report the message; do not run the command until the user fixes the file or the row |
 | 3 | The account is not logged in | Suggest `gh auth login --hostname github.com` for that account; do not log in yourself and do not run the command |
 | 4 | `GH_TOKEN` or `GITHUB_TOKEN` in the session environment overrides stored accounts | Report the conflict; do not run the command until the user removes the override or confirms the current credentials. A prefix on a single `gh` command is not in the helper's environment and never causes this |
 | 5 | `gh` missing or too old, unreadable state or Git remotes (also in the github.com check, which no longer stays silent), invalid stored credentials, or the GitLab API unreachable, rejecting the token, redirecting, or unreadable | Report the message; do not run the command |

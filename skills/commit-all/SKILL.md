@@ -105,8 +105,8 @@ Arguments:
    the current repository stay a partial-commit scope. Otherwise the current repository
    is in scope.
    Add another repository only when this conversation left uncommitted changes of its own
-   in it (paths and hunks of your own edits and commands, as in step 3); never scan for
-   repositories the session did not touch.
+   in it (paths and hunks of your own edits and commands, and the paths the reports of subagents this session
+   launched name, as in step 3); never scan for repositories the session did not touch.
    With `push`, `pr` or `pr-draft` also add a repository or worktree where this session made
    commits that `origin/<default>..HEAD` still holds unpushed (known from the record of your
    own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
@@ -156,7 +156,9 @@ Arguments:
    build or code generator). Name it in the progress update and wait until it finishes,
    so the commit holds a stable state. When the user wants the commit now regardless,
    commit with `checkpoint` in the summary line and tell the writer about the commit, so
-   it commits the rest on top without `--amend`. Writers of other sessions are checked in
+   it commits the rest on top without `--amend`. A subagent this session launched that is still
+   working in the repository is a writer of this session too: the commit waits for it to finish.
+   Writers of other sessions are checked in
    step 3 (fourth stop).
    Then run `git status --short` (counts instead when the repository's rules restrict file
    names: `restricted-names.md`), `git diff --stat`,
@@ -224,7 +226,11 @@ Arguments:
    on the other branch's pull request and the merge order). Option 2 and 3 run as
    `branch-transfer.md` says, in a separate worktree. Checking whether the
    other branch has an open pull request belongs to the skill that owns `gh`.
-3. **Separate the session's changes from foreign ones.** Compare the tree against the
+3. **Separate the session's changes from foreign ones.** Changes made by subagents this
+   session launched (Agent tool and the like) are session changes, though their edits are not in
+   your own record of commands: take their list from the subagent reports (the paths they name)
+   and check it against `git status`. A path that no report names stays a foreign change under
+   the rules below. Compare the tree against the
    `git status` from the start of the conversation, when available. For every file the
    session edited, also compare its `git diff` with the session's own edits (the text of
    its edits and scripted replacements): a hunk the session did not make is a foreign
@@ -429,7 +435,7 @@ Arguments:
   push, an `--amend` or a new branch, and does not lift the stop conditions in steps 0,
   1, 2, 3, 4 and 6.
 - Scope: at most one commit per checkout. Repositories beyond the current one are only
-  those this conversation changed (with `push`, `pr` or `pr-draft` also those holding its
+  those this conversation changed, its subagents' reported changes included (with `push`, `pr` or `pr-draft` also those holding its
   unpushed commits), and only after the user picks them in step 0 (or the
   session limit, or words in the arguments, picks them), or the repositories the user
   named by path, which then replace the current one. A commit lands on the current branch,

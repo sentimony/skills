@@ -209,7 +209,10 @@ declined one.
 
 When triage removes a note (applied, superseded, or filed as a request), it appends one
 line to `docs/session-learnings/applied.md`: date, the first line of the rule, the target,
-and the place in the target. Nothing imports the file, so it does not count toward the
+and the place in the target. A note removed without an edit of a target (its rule is already
+there, or it was filed as a request) gets `no edit: <where the rule already is>` (the path
+and place, or the request link) in place of the target and place, so the line records why
+the note went without a change. Nothing imports the file, so it does not count toward the
 chain size and is never read as a rule. A note that vanished while a triage list waited is
 looked up here and in `declined.md`.
 

@@ -18,6 +18,7 @@ Each heading ends with the repository release that shipped the version.
 - When the repository's rules restrict file names, steps 1, 6 and 7 and the snapshot check show counts per directory and `--shortstat`, in the new `restricted-names.md` (ihororlovskyi/skills-aiassist#319).
 - Mechanics notes that the pull request body follows the same file-instead-of-stdin principle as the commit message (ihororlovskyi/skills-aiassist#203).
 - Confirmed already shipped in 0.0.29: the temporary-file commit form (ihororlovskyi/skills-aiassist#203), the `branch-finish` fallback and its line in the plan (ihororlovskyi/skills-aiassist#292), `pr-draft` turning a ready pull request into a draft (ihororlovskyi/skills-aiassist#229), and `pr` turning a draft ready (ihororlovskyi/skills-aiassist#299).
+- Changes made by subagents this session launched are session changes in steps 0 and 3: their list comes from the subagent reports (the paths they name) checked against `git status`; a path no report names stays a foreign change; a subagent still working in the repository is a background writer of this session in step 1 and the commit waits for it (ihororlovskyi/skills-aiassist#354).
 
 ## [0.0.29] - 2026-12-08 - [0.0.122]
 

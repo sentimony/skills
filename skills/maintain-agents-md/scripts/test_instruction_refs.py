@@ -276,6 +276,69 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("linked", out)
 
+    def test_exclude_also_removes_suffix_matches(self):
+        write(self.root / "a" / "setup.sh")
+        write(self.root / "docs" / "evals" / "fx" / "setup.sh")
+        code, out = self.agents("Run `setup.sh`.\n")
+        self.assertIn("ambiguous AGENTS.md:1", out)
+        write(self.root / "AGENTS.md", "Run `setup.sh`.\n")
+        code, out = run([str(self.root), "--exclude", "docs/evals"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ambiguous", out)
+
+    def test_doc_under_repositories_owner_repo_searches_that_clone(self):
+        write(self.root / ".gitignore", "/repositories/\n")
+        write(self.root / "repositories" / "o" / "r" / "scripts" / "check.py")
+        write(self.root / "docs" / "repositories" / "o" / "r" / "README.md",
+              "Uses `scripts/check.py` and `scripts/gone.py`.\n")
+        code, out = self.agents("Read `docs/repositories/o/r/README.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no such path in repositories/o/r", out)
+        self.assertIn("docs/repositories/o/r/README.md:1  `scripts/gone.py`", out)
+        self.assertNotIn("scripts/check.py", out)
+
+    def test_gitignored_instruction_files_are_skipped_unless_asked(self):
+        write(self.root / ".gitignore", "notes/\n")
+        write(self.root / "gone" / "y.md")
+        write(self.root / "notes" / "archive" / "AGENTS.md", "See `gone/x.md`.\n")
+        code, out = self.agents("Plain text.\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipped: ignored 1 file(s)", out)
+        code, out = run([str(self.root), "--include-ignored"])
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("skipped: ignored", out)
+
+    def test_linked_doc_in_exclude_is_not_scanned(self):
+        write(self.root / "docs" / "history.md", "Old `docs/gone.md`.\n")
+        write(self.root / "AGENTS.md", "History in `docs/history.md`.\n")
+        code, out = run([str(self.root), "--exclude", "docs/history.md"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("gone.md", out)
+
+    def test_missing_skill_name_is_reported_and_installed_one_is_ok(self):
+        (self.root / ".claude" / "skills" / "tdd").mkdir(parents=True)
+        code, out = self.agents(
+            "Use the skill `tdd` and the skill `ghost`.\nСкіл `ghost-ua` потрібен.\n"
+            "Slash `/ghost-two` is a skill.\nOpen `/login`.\n"
+            "Without the skill `ghost-three`.\nRun `pnpm` for `ghost-four`.\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("missing skill AGENTS.md:1  `ghost`", out)
+        self.assertIn("missing skill AGENTS.md:2  `ghost-ua`", out)
+        self.assertIn("missing skill AGENTS.md:3  `/ghost-two`", out)
+        self.assertIn("missing skill 3", out)
+        self.assertNotIn("`tdd`", out)
+        self.assertIn("skipped (negated) AGENTS.md:5  `ghost-three`", out)
+        self.assertNotIn("ghost-four", out)
+        self.assertIn("skipped (route) 1", out)
+
+    def test_skill_check_needs_skill_dirs_or_skill_sources(self):
+        code, out = self.agents("Use the skill `ghost`.\n")
+        self.assertNotIn("missing skill", out)
+        write(self.root / "skills" / "foo" / "SKILL.md")
+        code, out = self.agents("Use the skill `foo` and the skill `bar`.\n")
+        self.assertIn("missing skill AGENTS.md:1  `bar`", out)
+        self.assertNotIn("`foo`", out)
+
     def test_reads_only(self):
         write(self.root / "AGENTS.md", "`a/b.md`\n")
         before = sorted(p.as_posix() for p in self.root.rglob("*") if ".git/" not in p.as_posix())

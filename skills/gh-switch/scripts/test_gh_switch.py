@@ -630,6 +630,63 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 5)
         self.assertFalse(self.probe.exists())
 
+    def test_no_switch_names_a_clone_without_a_github_remote(self):
+        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:io/okr.git")
+        result = self.run_helper("--no-switch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, f"gh-switch: no github.com remote in {self.project}; nothing to check "
+                                        "(GitLab: run with --gitlab)\n")
+        self.assertEqual(self.calls(), [])
+        # Without --no-switch the helper stays silent, as before.
+        self.assert_silent_noop(self.run_helper())
+
+    def test_write_detection(self):
+        for args in (["pr", "edit", "7"], ["pr", "ready", "7", "--undo"], ["pr", "merge", "7", "-R", "o/r"],
+                     ["api", "-X", "PATCH", "repos/o/r"], ["api", "--method", "delete", "x"],
+                     ["api", "-XPOST", "x"], ["api", "--method=PUT", "x"],
+                     ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],
+                     ["api", "repos/o/r", "--field", "n=1"], ["api", "repos/o/r", "--raw-field=a=b"],
+                     ["api", "repos/o/r", "--input", "body.json"], ["api", "repos/o/r", "-fbody=hi"],
+                     ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"]):
+            with self.subTest(args):
+                self.assertTrue(gh_switch.is_write_command(args))
+        for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "edit", "1"],
+                     ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
+                     ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"],
+                     ["pr"], []):
+            with self.subTest(args):
+                self.assertFalse(gh_switch.is_write_command(args))
+
+    def test_no_row_with_env_gh_acc_stops_a_write_command(self):
+        # Fixture directory only; the key's value is never printed.
+        self.write_env("GH_ACC=octo-home\n")
+        for extra in (("--write",), ("--exec", "--", "gh", "pr", "edit", "7"),
+                      ("--exec", "--", "gh", "pr", "ready", "7"), ("--exec", "--", "gh", "pr", "merge", "7"),
+                      ("--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
+            with self.subTest(extra):
+                result = self.run_helper("--no-switch", *extra)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("--migrate --yes", result.stderr)
+                self.assertNotIn("octo-home", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_no_row_with_env_gh_acc_still_allows_reads(self):
+        self.write_env("GH_ACC=octo-home\n")
+        result = self.run_helper("--no-switch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("--migrate --yes", result.stderr)
+        result = self.run_exec("probe", "pr", "view", "7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.probe.exists())
+
+    def test_write_flag_needs_no_switch(self):
+        for args in (("--write",), ("--no-switch", "--write", "--gitlab")):
+            with self.subTest(args):
+                self.assertEqual(self.run_helper(*args).returncode, 2)
+
     def test_exec_rejects_bad_forms(self):
         for args in (("--exec", "--", "gh", "x"), ("--no-switch", "--exec"), ("--no-switch", "--exec", "--", "x"),
                      ("--no-switch", "--", "gh", "x"), ("--no-switch", "--exec", "--gitlab", "--", "gh", "x")):
@@ -1512,6 +1569,13 @@ class SwitchReportContractTest(unittest.TestCase):
         self.assertIn("only for arguments without spaces, quotes", body)
         self.assertIn("Prefer `--exec`", body)
         self.assertIn("--no-switch --exec", skill_section("Run the helper"))
+
+    def test_no_switch_documents_the_empty_prefix_and_the_no_remote_line(self):
+        body = skill_section("When to run")
+        self.assertIn("no github.com remote", body)
+        self.assertIn("An empty prefix before a write command", body)
+        self.assertIn("do not silence the helper's stderr", body)
+        self.assertIn("--write", skill_section("Run the helper"))
 
     def test_gitlab_api_section_allows_one_script_process(self):
         body = skill_section("GitLab API calls")

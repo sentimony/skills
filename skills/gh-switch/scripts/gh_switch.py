@@ -4,7 +4,7 @@ Switch the GitHub CLI to the account a project names in accounts.md before a gh 
 and check that the project's GitLab token belongs to the account it names.
 
 Usage:
-    python3 scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch]
+    python3 scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch [--write]]
     python3 scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
     python3 scripts/gh_switch.py --gitlab [--cwd PATH]
     python3 scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
@@ -53,6 +53,42 @@ CONFIG, LOGIN_NEEDED, OVERRIDE, STATE, UNCONFIRMED, MISMATCH = 2, 3, 4, 5, 6, 7
 TIMEOUT = 60
 PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
+NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
+WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
+WRITE_PR = ("edit", "ready", "merge")
+BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
+BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
+
+
+def is_write_command(gh_args):
+    """True for the gh calls that change state: pr edit, pr ready, pr merge, api -X PATCH|POST|PUT|DELETE.
+
+    `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
+    defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
+    """
+    words = [arg for arg in gh_args if not arg.startswith("-")]
+    if words[:1] == ["pr"] and words[1:2] and words[1] in WRITE_PR:
+        return True
+    if words[:1] != ["api"]:
+        return False
+    explicit = False
+    has_body = False
+    for index, arg in enumerate(gh_args):
+        if arg in ("-X", "--method"):
+            method = gh_args[index + 1] if index + 1 < len(gh_args) else ""
+        elif arg.startswith("--method="):
+            method = arg[len("--method="):]
+        elif arg.startswith("-X") and len(arg) > 2:
+            method = arg[2:]
+        else:
+            if arg in BODY_FLAGS or arg.startswith(BODY_PREFIXES) or (
+                    arg[:2] in ("-f", "-F") and len(arg) > 2 and not arg.startswith("--")):
+                has_body = True
+            continue
+        explicit = True
+        if method.upper() in WRITE_METHODS:
+            return True
+    return has_body and not explicit
 
 
 class Stop(Exception):
@@ -552,7 +588,7 @@ def adopt_login(root, main, owners, environ):
     return login or None
 
 
-def ensure(cwd, target, environ, switch=True):
+def ensure(cwd, target, environ, switch=True, write=False):
     root = project_root(cwd)
     if root is None:
         return None
@@ -572,9 +608,15 @@ def ensure(cwd, target, environ, switch=True):
     if login is not None:
         return select(login, environ, switch)
     if not repos:
-        return None
+        # With --no-switch an empty stdout would look like a failed read, so say it once on stderr.
+        return None if switch else NO_REMOTE.format(cwd=shlex.quote(str(cwd)))
     if has_legacy(root, "GH_ACC"):
-        return LEGACY_HINT.format(var="GH_ACC", cwd=shlex.quote(str(cwd)))
+        hint = LEGACY_HINT.format(var="GH_ACC", cwd=shlex.quote(str(cwd)))
+        if write and not switch:
+            # No prefix would be printed, so a write command would run under the active account.
+            raise Stop(CONFIG, "a write command was not run because it would use the active account; "
+                               + hint[len("gh-switch: "):])
+        return hint
     main = main_checkout(root)
     login = adopt_login(root, main, owners_of({normalize_target(target)} if target else repos), environ)
     if login is None:
@@ -747,6 +789,9 @@ def main(argv=None):
     parser.add_argument("--migrate", action="store_true",
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
+    parser.add_argument("--write", action="store_true",
+                        help="with --no-switch: the next gh command writes (pr edit, pr ready, pr merge, "
+                             "api -X PATCH|POST|PUT|DELETE); --exec detects this itself")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -762,6 +807,8 @@ def main(argv=None):
     if gh_args and not args.exec_gh:
         parser.error("arguments after -- need --exec")
     gh_args = gh_args[1:]
+    if args.write and (not args.no_switch or args.gitlab or args.migrate):
+        parser.error("--write needs --no-switch and cannot be combined with --gitlab or --migrate")
     if args.yes and not args.migrate:
         parser.error("--yes needs --migrate")
     if args.migrate and (args.gitlab or args.target or args.no_switch):
@@ -773,10 +820,11 @@ def main(argv=None):
         elif args.gitlab:
             ensure_gitlab(args.cwd, os.environ)
         elif args.exec_gh:
-            message = ensure(args.cwd, args.target, os.environ, switch=False)
+            message = ensure(args.cwd, args.target, os.environ, switch=False,
+                             write=args.write or is_write_command(gh_args))
             return exec_gh(message, gh_args, os.environ)
         else:
-            message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch)
+            message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
             prefix = PREFIX.search(message) if message and args.no_switch else None
             if prefix:
                 # stdout is the paste-ready prefix alone; the sentence goes to stderr.

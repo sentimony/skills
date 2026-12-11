@@ -230,7 +230,9 @@ The proposed file layout and what moves where - or a statement that the current
 structure is already the target.
 
 ### Priorities and context-cost direction
-Each recommendation: priority, and whether it increases, keeps neutral, or decreases
-always-loaded context cost. State direction only - do not invent token percentages
-without an actual measurement.
+Each recommendation: priority, its scope (repo only / copy in repo, global unchanged /
+edits a global file), and whether it increases, keeps neutral, or decreases always-loaded
+context cost. When a rule that other repositories need too is copied into the repository,
+add an explicit line for the cost of two copies and who watches them for divergence. State
+direction only - do not invent token percentages without an actual measurement.
 ```
