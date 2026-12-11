@@ -73,9 +73,10 @@ Include these review questions in the brief:
 ## Review method and result format
 
 Without another review skill named by the user, the reviewer follows `request-review`
-here too. Copy into the brief the "Review method" block of
-[implementation-brief.md](implementation-brief.md), read for a plan: "target diff" means the
-plan and the repository code it touches, and "scope" is the plan's scope against the spec.
+here too. The runner appends the "Review method" block ([review-method.md](review-method.md))
+to a brief with a `Review mode:` line, so do not copy it; add one line saying how to read it
+for a plan: "target diff" means the plan and the repository code it touches, and "scope" is
+the plan's scope against the spec.
 
 Then copy the `Required result`, `Finding contract`, and `Bias and instruction safety`
 sections of the installed `request-review/reviewer-brief.md` into the brief (`What to
@@ -87,7 +88,8 @@ out), with two changes:
    of a code line.
 
 Keep its rule that a result with no findings still states target, coverage, and every
-verdict.
+verdict. These three sections are the host's copy, so the runner checks them: it exits `2`
+when one of them has no text under its heading.
 
 ## Follow-up rounds
 

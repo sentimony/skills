@@ -2,7 +2,7 @@
 name: commit-all
 description: Commit all current changes at once with a generated message. Use when the user asks, through /commit-all or in words, to commit all current changes without a commit message of their own.
 metadata:
-  version: "0.0.29"
+  version: "0.0.30"
 license: MIT
 argument-hint: "[dry-run] [push|pr|pr-draft] [main] [session|repo] [<path>...]"
 ---
@@ -30,7 +30,7 @@ Arguments:
 - `main` commits to the default branch without the step 2 question; without it (the
   default) step 2 asks. The word lifts only the step 2 stop; the step 1 stop on an
   interrupted git operation, the step 3 stops (a foreign plan journal, a suspicious
-  foreign hunk, a foreign revert of a recent commit), the step 4 stop, and an
+  foreign hunk, a foreign revert of a recent commit, foreign changes being written now), the step 4 stop, and an
   undeterminable scope still stop the run. The word covers every repository in scope.
   With `push`, `pr` or `pr-draft` the word `main` conflicts (none may land on the default branch
   directly): stop and say so.
@@ -52,7 +52,8 @@ Arguments:
   - The repo limit (`repo`) scopes the run to the current checkout: step 0 neither looks
     for other repositories nor asks. Name the other repositories that hold uncommitted
     changes of this session in the progress update ("left uncommitted: <repo> (<n>
-    files)"). It combines with the session limit, `dry-run`, `main`, `push`, `pr` and `pr-draft`.
+    files)"), and with `push`, `pr` or `pr-draft` those holding unpushed commits of this session
+    ("left unpushed: <repo> (<n> commits)"). It combines with the session limit, `dry-run`, `main`, `push`, `pr` and `pr-draft`.
     Together with the path to another repository's root the scope conflicts: stop and
     ask, never pick one silently. When the current repository is clean and the changes
     are only elsewhere, end with "no changes to commit in the current repository" and the
@@ -74,7 +75,8 @@ Arguments:
   and description are the same, ready for squash merge, so marking the draft ready is the
   only step left before the merge. Everything this skill says about `pr` holds for
   `pr-draft` too. `pr` turns an open draft into ready (`gh pr ready <n>`), so the two
-  mirror each other.
+  mirror each other. On a host other than github.com the same end states come from the
+  project's merge request procedure (step 8).
 - Other actions after the commit in the arguments (merge, squash, branch deletion,
   switching to the default branch, deploys) are a separate request: commit first, then
   hand them to `branch-finish` in the same turn, or to the commands the
@@ -104,7 +106,11 @@ Arguments:
    is in scope.
    Add another repository only when this conversation left uncommitted changes of its own
    in it (paths and hunks of your own edits and commands, as in step 3); never scan for
-   repositories the session did not touch. A repository that holds only changes outside
+   repositories the session did not touch.
+   With `push`, `pr` or `pr-draft` also add a repository or worktree where this session made
+   commits that `origin/<default>..HEAD` still holds unpushed (known from the record of your
+   own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
+   goes straight to step 8 (step 1 exception). A repository that holds only changes outside
    this session is not in scope: name it in one progress line ("<repo>: only changes
    outside this session remain; not in scope"). Before counting a checkout, compare your
    uncommitted hunks with the commits this session made and its delivery record: hunks
@@ -119,18 +125,19 @@ Arguments:
    before the commit (step 8 checks the account for `push`, `pr` and `pr-draft`). When one surfaces
    after the choice, show before the first commit which repositories can finish and which are
    blocked, and never call a multi-repository run atomic. Only repositories with
-   uncommitted changes count: a clean one, the current one included, needs no question.
+   uncommitted changes (with `push`, `pr` or `pr-draft` also unpushed session commits) count:
+   a clean one, the current one included, needs no question.
    When changes remain in just one repository other than the current one, name it in one
    progress line ("current repository clean; committing in <repo>") and run steps 1-8
-   there. When more than one repository has changes, list each with its branch, its number
-   of changed files, how many of them hold changes the session did not make, and any
+   there. When more than one repository has changes or commits to push, list each with its branch, its number
+   of changed files (or unpushed commits), how many of them hold changes the session did not make, and any
    commit-limiting rule, then ask (`AskUserQuestion` in Claude Code, a numbered list
    elsewhere) with: 1) commit in all N repositories; 2) commit only this session's changes
    in each; 3) commit in the current one only. Offer option 2 only when at least one
    repository holds changes the session did not make and the session limit is not set;
    otherwise it would give the same commit as option 1, so ask with the other two options
    and do not explain a duplicate. With the session limit the question is not asked: it
-   is option 2 for every repository where session changes remain, listed in one progress
+   is option 2 for every repository where session changes or unpushed commits remain, listed in one progress
    line. A repository whose rules forbid the commit is left out of options 1 and 2 unless
    the user names it. `dry-run` skips the question and covers them all. Steps 1-8 run for
    each chosen repository separately, with its own message, untracked screen, and branch
@@ -149,8 +156,10 @@ Arguments:
    build or code generator). Name it in the progress update and wait until it finishes,
    so the commit holds a stable state. When the user wants the commit now regardless,
    commit with `checkpoint` in the summary line and tell the writer about the commit, so
-   it commits the rest on top without `--amend`.
-   Then run `git status --short`, `git diff --stat`,
+   it commits the rest on top without `--amend`. Writers of other sessions are checked in
+   step 3 (fourth stop).
+   Then run `git status --short` (counts instead when the repository's rules restrict file
+   names: `restricted-names.md`), `git diff --stat`,
    `git diff --staged --stat`, and `git log --oneline -10` for the branch's message
    conventions, and note `git rev-parse HEAD` for the step 7 check. A clean tree ends the run with "no changes to commit" and nothing else
    only when no repository in scope has changes; a clean current repository never ends
@@ -168,7 +177,9 @@ Arguments:
    --state merged --json number,headRefOid,isCrossRepository`, with `isCrossRepository`
    false and `headRefOid` equal to `HEAD`), has nothing to deliver: end with "branch already merged by squash; nothing to deliver",
    without a new branch, push, or pull request. Without such a pull request the branch is
-   delivered as it is.
+   delivered as it is, except that, with `push`, `pr` or `pr-draft`, the session's commits made after
+   a merged same-repository pull request (its `headRefOid` is an ancestor of `HEAD`, not `HEAD`)
+   move to a new branch as the commits section of `branch-transfer.md` says.
    With `dry-run` the exception only reports what step 8 would push and open, and stops:
    `dry-run` never pushes or changes a pull request.
    Read the full diff of code, configuration, and documentation. For large generated or
@@ -198,7 +209,10 @@ Arguments:
    the session's changes (recommended); 2) commit on the current branch. With `push`, `pr` or `pr-draft`
    take option 1 without the question. Option 1 runs as option 2 of `branch-transfer.md` says
    (its `cat-file -e` check included), and the
-   report names the reason in one line: "branch already merged by squash".
+   report names the reason in one line: "branch already merged by squash". With `push`, `pr` or
+   `pr-draft`, option 1 also carries the session's unpushed commits that `origin/<default>` lacks,
+   by `cherry-pick` (the commits section of `branch-transfer.md`); the reason line then reads
+   "commits moved from a branch already merged by squash".
    Otherwise look for a branch of another session with local signs only:
    commits in `origin/<default>..HEAD` this session did not make, on a theme other than
    the session's changes. When they exist, ask with 1) commit on the current branch;
@@ -217,7 +231,7 @@ Arguments:
    change, even inside a session file. Without the session limit, the request covers the
    whole tree, foreign changes included; the split feeds the message's thematic groups,
    helps spot suspicious files, and step 6 names each foreign hunk in a session file as
-   "changes outside this session in <file>". It is not a reason to pause, with three
+   "changes outside this session in <file>". It is not a reason to pause, with four
    exceptions, all stops. A foreign hunk in a `docs/plans/*.md` or `.sdd/*` file that
    changes its `## Execution record` means another session is executing that plan: ask
    with 1) leave the file out of the commit with a partial commit (recommended); 2) commit
@@ -236,7 +250,12 @@ Arguments:
    question. For a generated record with a timestamp field (`finishedAt`, `capturedAt`)
    a working-tree stamp earlier than the one in `HEAD` is only a hint toward this check,
    not a stop. With the session limit foreign files already stay out, so the check does
-   not run. With the session limit, the split decides what is committed:
+   not run. The fourth stop is a foreign change being written right now: without the session
+   limit, a file with a foreign hunk whose modification time (`stat`) is within the last few
+   minutes, or a live neighbor session in this repository where the host lists sessions. Ask
+   with 1) the session's changes only, as with the session limit (recommended); 2) the whole
+   tree; 3) wait and rerun, naming the file or session. With the session limit foreign files
+   stay out, so it does not run. With the session limit, the split decides what is committed:
    foreign files stay out, and a session file with foreign hunks is committed through the
    index (see Mechanics). A session edit inside an untracked file that another session
    created is a separate case: the file is not in `HEAD`, so there is no base for a partial
@@ -266,8 +285,10 @@ Arguments:
    attribution unless the repository's conventions require it. Before taking words from
    filenames or diff content, check what the repository's instructions (`AGENTS.md`,
    `CLAUDE.md`) allow in commit messages. When they restrict it, describe the change by
-   category, count, and period, and copy no names, titles, or people from the tree.
-6. **Show before committing.** Print the file list and the generated message as a
+   category, count, and period, and copy no names, titles, or people from the tree. Under such a
+   restriction steps 1, 6 and 7 and the Mechanics snapshot show counts per directory instead of
+   file names, as `restricted-names.md` says.
+6. **Show before committing.** Print the file list (counts under a restriction on names) and the generated message as a
    progress update, then continue to the commit in the same turn. Only `dry-run` stops
    here. When the session changed nothing in a repository, add a separate line before the
    commit ("all changes were made outside this session: <n> files"), so the user sees that
@@ -276,7 +297,7 @@ Arguments:
    project's or the user's instructions, or nobody (the run stops after step 8). The remaining stop conditions are step 0 (several repositories with changes),
    step 1 (an interrupted git operation), step 2 (default branch without `main`),
    step 3 (a foreign `## Execution record` hunk in a plan file, a suspicious foreign
-   hunk, a foreign revert of a recent commit, or a foreign untracked file in an explicitly
+   hunk, a foreign revert of a recent commit, foreign changes being written now, or a foreign untracked file in an explicitly
    named repository), step 4 (suspicious untracked files), and arguments whose
    intended scope cannot be determined safely (explicit paths or partial-commit requests
    that do not match the tree).
@@ -285,13 +306,20 @@ Arguments:
    covers the time spent on questions); when HEAD differs from step 1 for a reason other
    than step 2's own branch or worktree move, redo steps 1-6 from the new state and say
    "HEAD changed during the run: <old> -> <new>". Then run the snapshot check from
-   Mechanics. Afterwards show `git log -1 --stat` (or a short excerpt) for each. Without
+   Mechanics. Afterwards show `git log -1 --stat` (or a short excerpt; `--shortstat` under a restriction on
+   names) for each. Without
    `push`, `pr` or `pr-draft` the run ends here, apart from other post-commit actions in the
    arguments, which go on as Arguments says.
 8. **Push and pull request** (only with `push`, `pr` or `pr-draft`). Join the commands with `&&`, so a
-   failed step stops the rest. On a host that is not github.com (GitLab included), push as
-   in item 2 and name the repository, never calling `gh`: the pull request or merge request
-   step is left to the user.
+   failed step stops the rest. On a host that is not github.com (GitLab included), never call `gh`: push as
+   in item 2, then with `pr` or `pr-draft` open or update the merge request only by the
+   procedure the project's instructions (`AGENTS.md`, `CLAUDE.md`) describe, running exactly
+   the commands they name (the token stays in the project's file and is never printed). Set the
+   draft state by an explicit flag or field, never by a `Draft:` title prefix alone: `pr-draft`
+   is a draft merge request (`--draft`, `draft=true`), `pr` a ready one (`--ready`), and a title
+   update must not change the state. Without such a procedure open no merge request, name the
+   repository, and when the instructions describe push options for a merge request, name that
+   command in the report for the user to run.
    1. Before the first `gh` call on github.com, check that the active account is the one
       the project expects: follow `gh-switch` when it is installed, otherwise compare
       `gh auth status` with the project's instructions and stop on a mismatch.
@@ -314,7 +342,8 @@ Arguments:
       commit. When the branch holds a single commit, the title equals that commit's subject,
       because squash then takes the subject instead. The body summarizes the whole branch in
       2-6 short list items in the same form as step 5 (what changed and why, linked issues);
-      write it to a temporary file and pass it with `--body-file`. Write the body as the
+      write it to a temporary file and pass it with `--body-file` (the same file-instead-of-stdin
+      principle as in Mechanics). Write the body as the
       future squash commit body: the final state of the branch, why, and its risks, with no
       intermediate steps or reverted attempts; sections that matter only at merge time (test
       counts, deploy notes) stay short and last. The repository's pull
@@ -332,14 +361,16 @@ Arguments:
       settings itself.
    5. Report the pushed range and the pull request URL, and say when it is a draft. When
       `pr-draft` turned a ready pull request into a draft, or `pr` marked a draft ready,
-      say so in one line. Waiting for CI, requesting reviews and merging stay with the user
+      say so in one line with the command that reverts it (`gh pr ready <n>` after `pr-draft`,
+      `gh pr ready <n> --undo` after `pr`). Waiting for CI, requesting reviews and merging stay with the user
       or `branch-finish`.
 
 ## Mechanics
 
 - Pass the message via `git commit -F -` with a heredoc, never `-m` with escaping. In a
   host whose shell commands have no stdin (`-F -` hangs until the timeout), write the
-  message to a temporary file with the file write tool and pass `git commit -F <file>`.
+  message to a temporary file with the file write tool and pass `git commit -F <file>`. The pull request body in step 8 follows the same principle
+  (`--body-file`).
 - zsh does not word-split an unquoted variable, so `git diff -- $PATHS` silently matches
   nothing; keep path lists in a file or a shell array.
 - For a partial commit use `git commit -F - -- <paths>`, with `-F` before the pathspec
@@ -356,7 +387,8 @@ Arguments:
   changes included. Stage the session's other files with `git add`. The foreign changes
   stay in the working tree. Check `git diff --staged` before the commit.
 - After staging and before `git commit`, take the snapshot of what the commit will
-  contain and compare it with the file list from step 6. For a commit without a
+  contain and compare it with the file list from step 6, and `git rev-parse HEAD` with step 1
+  (a change redoes steps 1-6, as step 7 says). For a commit without a
   pathspec (including the session limit through `update-index --cacheinfo`) the snapshot
   is `git diff --cached --name-status` and `--stat`. For a partial
   `git commit -F - -- <paths>` it is `git diff HEAD --name-status -- <paths>` and
@@ -368,7 +400,8 @@ Arguments:
   the same pathspec for a partial commit) and build the thematic groups from it; large
   generated or data files keep the step 1 rule (stat and structural signs only). When
   the lists differ, rebuild the message from the snapshot and tell the user in one
-  line, "the tree changed during the run: <files>", without stopping.
+  line, "the tree changed during the run: <files>", without stopping. Under a restriction on names
+  compare counts (`restricted-names.md`) and name directories in that line instead of files.
 - A path removed with `git rm` is already staged and gone from disk: leave it out of
   `git add -A -- <paths>`, which otherwise fails with `pathspec ... did not match any
   files` and stages nothing from the list.
@@ -396,27 +429,29 @@ Arguments:
   push, an `--amend` or a new branch, and does not lift the stop conditions in steps 0,
   1, 2, 3, 4 and 6.
 - Scope: at most one commit per checkout. Repositories beyond the current one are only
-  those this conversation changed, and only after the user picks them in step 0 (or the
+  those this conversation changed (with `push`, `pr` or `pr-draft` also those holding its
+  unpushed commits), and only after the user picks them in step 0 (or the
   session limit, or words in the arguments, picks them), or the repositories the user
   named by path, which then replace the current one. A commit lands on the current branch,
   or on a new branch only when the user chose it in step 2 or the request's condition,
   `push`, `pr` or `pr-draft` did; the default branch takes a commit only with `main` or the
   user's answer, and never together with `push`, `pr` or `pr-draft`.
-- The skill runs git commands (and `gh` only in step 8), plus a file-existence test (`test -e`) on the paths
+- The skill runs git commands (and `gh` only in step 8), plus file modification times (`stat`, step 3) and a file-existence test (`test -e`) on the paths
   step 1 resolves: reads (`status`, `diff`, `log`, `show`, `branch -a`, `cat-file -e`,
-  `patch-id --stable`, `rev-parse --git-path` for the step 1 check, `rev-parse HEAD` for the step 7 check and
+  `cherry`, `merge-base --is-ancestor`, `patch-id --stable`, `rev-parse --git-path` for the step 1 check, `rev-parse HEAD` for the step 7 check and
   `rev-parse --git-common-dir` for step 0, and the `symbolic-ref` and `config --get` lookups that
   resolve the default branch in step 2, and `remote get-url origin` with and without
   `--push` for step 8), `merge-tree --write-tree` for the step 2
   merged-branch check (it only writes unreferenced tree objects), and writes limited to `add`, `hash-object -w` and
   `update-index --cacheinfo` for a session-limited commit, `commit`, `switch -c` for a
   branch the user chose in step 2, `worktree add -b` with a copy of the session's files
-  into it for the step 2 transfer options, and `--amend` under the consent rule below.
+  into it for the step 2 transfer options (and `cherry-pick` of the session's unpushed commits there), and `--amend` under the consent rule below.
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
   for the squash settings (with `pr` and `pr-draft`), with `pr` on an open draft
   `gh pr ready <n>` and with `pr-draft` on a ready pull request, `gh pr ready <n> --undo`;
-  every `gh pr` call names the pushed repository and its host with `-R github.com/<owner>/<repo>`; these are the only
+  every `gh pr` call names the pushed repository and its host with `-R github.com/<owner>/<repo>`; these and the merge request commands of a host other than github.com (step 8: exactly the ones
+  the project's instructions name, no `gh`) are the only
   network calls of steps 1-8. Other post-commit actions in the arguments pass to
   `branch-finish`; without it, and only then, they are the one exception to this list: they
   run as the project's or the user's instructions describe them (Arguments), with exactly

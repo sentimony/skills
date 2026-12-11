@@ -3,7 +3,7 @@ name: maintain-agents-md
 description: Create, audit and maintain repository agent instructions and context architecture. Use when working on AGENTS.md, CLAUDE.md, .claude/rules/, or instruction-related SKILL.md content - always-loaded context cost, stale, duplicated or conflicting instructions, agent memory drift. Not for human-facing docs or skill authoring (skill-crafting).
 argument-hint: "[audit]"
 metadata:
-  version: "0.0.30"
+  version: "0.0.31"
 license: MIT
 ---
 
@@ -197,15 +197,19 @@ package scripts or config with matching arguments, not by executing it. The mech
 part of path and command checking is
 `python3 <skill-dir>/scripts/instruction_refs.py <repo-root> [--exclude <path>]`: it
 resolves paths in backticks against the instruction file's folder, the root and a suffix
-match, checks `pnpm|npm|yarn run <x>` against the nearest `package.json` and `make <x>`
-against the nearest Makefile, and prints `broken`, `ambiguous` and `skipped (<class>)`
+match, checks `pnpm|npm|yarn run <x>` against every `package.json` up to the root (then the
+clones named in the item or symlinked next to the file) and `make <x>` against the
+nearest Makefile, and prints `broken`, `ambiguous` and `skipped (<class>)`
 (route, external repo, repo slug, action, gitignored, generated, pattern, url, home) with file and line;
 a bare `owner/repo` is a `repo slug` (with a dot in the repository part, as in
 `vercel/next.js`, and no such local directory it is `ambiguous`, since it may also be a
 missing file) and `owner/name@ref` an `action`, while a real
 relative path such as `docs/x.md` is still checked. A path
 that a sibling clone holds (`repositories/<owner>/<repo>` named in the same list item or
-paragraph) is looked up there, so it is not reported as `broken` from the root. If the
+paragraph) is looked up there, so it is not reported as `broken` from the root. A denied
+mention (`without`, `no`, `немає`) is `skipped (negated)`. Markdown files the
+instruction files point at are scanned too and marked `[linked]` (`--no-linked` stops
+it). If the
 installed skill has no `scripts/instruction_refs.py` (older registry copies), check the
 paths and commands by reading and say in the report that the script was unavailable.
 Treat `broken` as a candidate to confirm by reading, and quote its summary line in the
@@ -321,6 +325,16 @@ to Phase 5, as one item of the list, never a blocking step. A chain that fits th
 effective limit but exceeds the default, with no tracked project config behind it, is a
 finding: Codex with the default limit truncates it on every other machine. Details are
 in [codex-loading.md](codex-loading.md).
+
+When the user's global files are in scope (Phase 1), also read them, and the references they
+point to, read-only, against the repository's chain. A convention the repository needs
+(branch and list formats, commit and PR rules, shell pitfalls, hosting CLI order) that the
+chain does not carry, and that only a global file states, is a finding under "Fresh clone
+without global settings" in [assessment-criteria.md](assessment-criteria.md). Its action is
+a move into the repository (a file of the right scope, or a reference behind a pointer) with
+the chain measured before and after, then, once no other repository needs the rule, removing
+it from the global file or leaving a short pointer there. Every such edit, global files
+included, waits for the Phase 5 approval.
 
 A paragraph with a line past the file's target width or an unfilled line inside it is a
 formatting finding; the check and the whole-paragraph fix are in

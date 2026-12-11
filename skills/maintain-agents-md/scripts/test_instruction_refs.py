@@ -119,11 +119,18 @@ class InstructionRefsTest(unittest.TestCase):
     def test_nested_instruction_uses_nested_package_json(self):
         write(self.root / "package.json", json.dumps({"scripts": {"root": "x"}}))
         write(self.root / "app" / "package.json", json.dumps({"scripts": {"dev": "x"}}))
-        write(self.root / "app" / "AGENTS.md", "`yarn run dev` and `yarn run root`\n")
+        write(self.root / "app" / "AGENTS.md", "`yarn run dev` and `yarn run gone`\n")
         code, out = run([str(self.root)])
         self.assertEqual(code, 1)
-        self.assertIn("no script 'root'", out)
+        self.assertIn("no script 'gone' in app/package.json", out)
         self.assertNotIn("'dev'", out)
+
+    def test_script_defined_only_in_an_outer_package_json_is_ok(self):
+        write(self.root / "package.json", json.dumps({"scripts": {"root": "x"}}))
+        write(self.root / "app" / "package.json", json.dumps({"scripts": {"dev": "x"}}))
+        write(self.root / "app" / "AGENTS.md", "`pnpm run root`\n")
+        code, out = run([str(self.root)])
+        self.assertEqual(code, 0, out)
 
     def test_workspace_filter_is_skipped(self):
         code, out = self.agents("`pnpm --filter web run dev`\n")
@@ -204,6 +211,70 @@ class InstructionRefsTest(unittest.TestCase):
         self.clone(repo="two", files=["docs/same.md"])
         code, out = self.agents("Uses `docs/same.md`.\n")
         self.assertEqual(code, 1)
+
+    def test_script_found_in_named_clone_is_ok_and_says_where(self):
+        clone = self.clone(files=["x.md"])
+        write(self.root / clone / "package.json", json.dumps({"scripts": {"dev": "x"}}))
+        write(self.root / clone / "Makefile", "build:\n\techo\n")
+        code, out = self.agents("- `%s`: run `npm run dev`, `make build` and `npm run gone`.\n" % clone)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ok AGENTS.md:1  `npm run dev`  - found in %s" % clone, out)
+        self.assertIn("ok AGENTS.md:1  `make build`  - found in %s" % clone, out)
+        self.assertIn("broken AGENTS.md:1  `npm run gone`", out)
+        code, out = self.agents("- Run `npm run dev`.\n")
+        self.assertEqual(code, 1, out)
+
+    def test_symlinked_sibling_clone_resolves_paths_of_the_clone(self):
+        real = Path(self.tmp.name + "-clone")
+        write(real / "CONTRIBUTING.md")
+        subprocess.run(["git", "-C", str(real), "init", "-q"], check=True)
+        try:
+            write(self.root / "repositories" / "o" / "r" / "AGENTS.md", "Read `CONTRIBUTING.md`.\n")
+            (self.root / "repositories" / "o" / "r" / "repo").symlink_to(real)
+            write(self.root / ".gitignore", "repositories/*/*/repo\n")
+            code, out = run([str(self.root)])
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("broken", out)
+        finally:
+            import shutil
+            shutil.rmtree(real, ignore_errors=True)
+
+    def test_subdirectory_named_after_its_parent_in_the_same_item(self):
+        (self.root / "repositories" / "io-upstars").mkdir(parents=True)
+        write(self.root / ".gitignore", "repositories/\n")
+        code, out = self.agents(
+            "- `repositories/` groups clones: `io-upstars/` and `gone-dir/`.\n- `io-upstars/`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken AGENTS.md:1  `gone-dir/`", out)
+        self.assertIn("broken AGENTS.md:2  `io-upstars/`", out)
+        self.assertNotIn("AGENTS.md:1  `io-upstars/`", out)
+
+    def test_negated_mention_is_skipped_not_broken(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents(
+            "Release without tags and `skills.sh.json`.\nThe `plugin.json` does not exist.\n"
+            "Тек `gone/` немає.\nRead `docs/real-gone.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("skipped (negated) 3", out)
+        self.assertIn("broken AGENTS.md:4  `docs/real-gone.md`", out)
+
+    def test_linked_markdown_is_scanned_and_marked(self):
+        write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
+        write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")
+        write(self.root / "docs" / "deep.md", "`docs/deeper.md`\n")
+        write(self.root / "docs" / "deeper.md", "`docs/never.md`\n")
+        write(self.root / "package.json", json.dumps({"scripts": {}}))
+        code, out = self.agents(
+            "Read `docs/guide.md`, `docs/<name>/x.md` and `docs/deep.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken docs/guide.md:1  `docs/nope.md`  - no such path  [linked]", out)
+        self.assertIn("broken docs/a/x.md:1  `docs/a/missing.md`", out)
+        self.assertIn("linked: docs/guide.md (from AGENTS.md)", out)
+        self.assertIn("linked: 3 file(s)", out)
+        self.assertNotIn("never.md", out)
+        code, out = run([str(self.root), "--no-linked"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("linked", out)
 
     def test_reads_only(self):
         write(self.root / "AGENTS.md", "`a/b.md`\n")

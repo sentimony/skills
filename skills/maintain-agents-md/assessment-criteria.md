@@ -176,6 +176,20 @@ Judge the pair, pointer plus target:
   line in the middle of it, is a formatting finding naming the file, the paragraph's first
   line and its line count. Procedure and fix: [paragraph-reflow.md](paragraph-reflow.md).
 
+### Fresh clone without global settings
+
+Imagine the repository cloned onto a new machine, in CI, or by another contributor, with no
+global files. Every rule the agent needs to work correctly here must then come from the
+chain (or a reference behind its pointers). Compare the user's global files and their
+references with the chain: a convention the repository depends on that only a global file
+states is a finding, and so is a rule the repository's files point to but that lives only in
+a global reference. A rule that serves no repository (a personal preference with no effect
+on the work here) is not a finding. For each finding propose the move (a file of the right
+scope or a reference behind a pointer) with the chain bytes before and after, and after the
+move either removing the rule from the global file, when no other repository needs it, or a
+short pointer there; global edits need their own Phase 5 approval. Rules that stay global:
+those that concern no repository.
+
 ## Quality report structure
 
 Present the Phase 4 report in this shape:
@@ -196,6 +210,11 @@ always-loaded content that should move down, missing must-know context, weak poi
 State whether Phase 2 verification was exhaustive or risk-based spot-checked. For
 spot-checked verification, name every high-risk claim covered, define the
 representative sample and its scope, and list claims unverifiable at this depth.
+
+### Dependencies on global settings
+Only when global files are in scope: the count of conventions the repository needs that
+only global files state, and the list (convention, global source, proposed target, chain
+bytes before and after), so the count can be compared between audits. Zero is stated as 0.
 
 ### Reader findings
 Only when readers were delegated: findings the host did not verify, marked "from a

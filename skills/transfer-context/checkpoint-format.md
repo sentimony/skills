@@ -30,6 +30,11 @@ session identity, task, family, model, effort, CLI session, state and liveness, 
 `not_captured` reason. Source context records occupancy, window, percent (informational), basis and
 threshold mode (`tokens`; older checkpoints may hold `absolute` or `percentage`). Unknown values are null.
 
+Record each claim about state outside the worktree (another repository, an external system,
+data behind a symlink) in `State` as its own list item: the claim, then `check:` and the
+command that verifies it. `resume-check` does not cover these claims and does not print
+them; resume runs the checks.
+
 Use the following section order. Keep empty sections as `None.`. `write` appends a
 self-contained block with the checkpoint's absolute path and manual Git checks to the
 resume prompt.

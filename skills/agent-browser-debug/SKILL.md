@@ -2,12 +2,12 @@
 name: agent-browser-debug
 description: Experimental web app debugging through the agent-browser CLI - it opens pages, interacts by accessibility refs, and collects console, page errors, network, and screenshots as evidence. Local apps by default; a deployed one only on the owner's word. Use only when the user invokes /agent-browser-debug.
 metadata:
-  version: "0.0.13"
+  version: "0.0.14"
 license: MIT
 compatibility: Requires the agent-browser CLI in PATH and a browser installed by it
 ---
 
-# Webapp Debugger
+# Agent Browser Debug
 
 Drive a web app (a local one by default; a deployed one is read-only and only on the owner's word, see "Deployed app behind an access gateway") through [agent-browser](https://github.com/vercel-labs/agent-browser)
 and return browser evidence: rendered state, accessibility snapshots, console output, page
@@ -60,9 +60,10 @@ For the full command reference matching the installed version, read
    "User's browser over CDP"). Inherited settings count too: a config file or an
    `AGENT_BROWSER_*` variable (`--auto-connect`, `--cdp`, `--profile`, `--state`, `--restore`) can
    switch the mode before the first command, so `session info` is the check, not the absence of
-   flags. If the user wants saved logins for regular checks, a separate persistent automation
-   profile is an option: creating it, signing in to accounts in it, and opening a debugging port
-   all need the user's separate consent, and the user's main profile is never copied. Name the
+   flags. If the user wants saved sign-ins for regular checks, use a separate persistent
+   automation profile (see "Automation profile"): creating it, signing in to accounts in it,
+   and opening a debugging port all need the user's separate consent, and the user's main
+   profile is never copied. Name the
    mode (own browser or user's Chrome) in the report.
 3. **Mock the network when required.** When the project's instructions require mocked
    requests (for example `/api/**`), or an action may write to a real backend, register
@@ -98,6 +99,14 @@ For the full command reference matching the installed version, read
    (an SVG shape, canvas, an invisible hover zone) is not reachable by selector, and Playwright
    syntax (`>> nth=`, `:has-text`) fails with `Element not found`: read its center with `eval` and
    `getBoundingClientRect()`, then `mouse move <x> <y>`.
+   When `mouse move` brings no reaction, dispatch synthetic `pointermove` and `pointerover` events
+   on the element with `eval --stdin`, read the result from the DOM, and say in the report that
+   the event was simulated.
+   For an action that writes to the clipboard, replace it before the click with
+   `eval --stdin`:
+   `Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; } }, configurable: true })`,
+   then read `window.__clip` after the click; write a long value to a file outside the
+   repository.
    To log in, take the refs from a fresh `snapshot -i` of the login page, then fill and submit
    in one shell call that loads the env file and silences the output:
    `bash -c 'set -a; . <env-file> >/dev/null 2>&1; set +a; agent-browser fill @<email> "$USER_VAR" >/dev/null && agent-browser fill @<password> "$PASS_VAR" >/dev/null && agent-browser click @<submit>'`
@@ -139,6 +148,9 @@ For the full command reference matching the installed version, read
   `MutationObserver` before the action with `eval --stdin < file.js`, appending add and remove
   timestamps to `window.__log`; after the action read `JSON.stringify(window.__log)`. The numbers
   mean something only while `document.visibilityState` is `visible`.
+- **Module state under HMR.** Do not read the app's state through `import()` of a module in
+  `eval`: after hot module replacement that can be a separate instance. Act through the UI and
+  read values from the DOM or `window`.
 - **Late console output.** When the goal is to capture all console output rather than wait for
   an element, a short fixed `agent-browser wait 2000` after render is legitimate: hydration
   warnings and async errors arrive late.
@@ -151,8 +163,11 @@ user usually names a port (`127.0.0.1:9222`) or asks for `--auto-connect`.
 1. Keep the private `AGENT_BROWSER_SESSION` and connect with `--cdp <port>` (or
    `--auto-connect`) plus `--pin-tab`, so commands never jump to the user's tabs.
 2. Work only in a tab this session opened: `agent-browser tab new '<url>'`. On 0.39.0 the first
-   `tab new` after connecting may time out although the tab exists. Run `tab list` before
-   repeating the command, or tabs multiply.
+   `tab new` after connecting may time out although the tab exists. Check the own tab with
+   `agent-browser get url` in the pinned session. `tab list` prints the titles and URLs of all
+   the user's tabs, some with access tokens in the query: run it only after such a timeout, as
+   `tab list --json` filtered to the own URL or `targetId`, and never carry the full list into
+   the conversation or the report. Without that check a repeated `tab new` multiplies tabs.
 3. The network is real and carries the user's session. Agree on long observations (a watch of
    several minutes) first: they load the service's rate limits.
 4. A tab opened this way is often in the background: read `document.visibilityState` after
@@ -162,6 +177,47 @@ user usually names a port (`127.0.0.1:9222`) or asks for `--auto-connect`.
    `set viewport`) until two consecutive frames are identical.
 5. Finish by closing the own tabs and detaching, as in Workflow step 8. Report that the mode was
    the user's Chrome.
+
+## Automation profile
+
+A page behind the user's sign-in (SSO, a dashboard) can be checked in the own browser,
+with no `Allow remote debugging?` prompt, through a dedicated Chrome profile that keeps
+the sign-in between runs. When the own browser lands on a sign-in page, stop, do not
+enter credentials, and offer this mode or "User's browser over CDP". Creating the profile
+and signing in to it need the user's consent; ask once per profile and site.
+
+1. The profile is a directory outside the repository, by default
+   `~/.agent-browser/profiles/agent-browser-debug`, or the path the user names. Always
+   pass a path to `--profile`, never the name of a profile of the user's Chrome, and never
+   copy the user's main profile into it.
+2. First sign-in, with the private session of Workflow step 2:
+   `agent-browser --headed --profile <path> open '<sign-in url>'`. The user signs in by hand
+   in that window, including 2FA; do not fill the form and do not read the page while
+   they type. On the user's word, confirm with `agent-browser get url` that the page left the
+   sign-in, then `agent-browser close`.
+3. Later runs: `agent-browser --profile <path> open '<url>'`, headless. `session info`
+   must show `Browser launched: true`; an auto-connect or CDP connection is another mode,
+   see Workflow step 2. After `close`, wait two seconds before the next launch on the same
+   profile: on 0.39.0 an immediate relaunch fails once with
+   `Could not configure browser: Failed to connect`.
+4. If a later run lands on the sign-in page, the saved sign-in expired: stop, report it,
+   and repeat step 2 with the user. One session at a time uses a profile.
+5. The network is real and carries the user's sign-in: observe read-only, and mock or
+   abort writes as in "Deployed app behind an access gateway", item 4.
+6. Report the mode as the own browser with an automation profile, and name its path.
+
+## Visual comparison
+
+To compare a local page with a reference page:
+
+1. Open both in the same window size. Reproduce a browser zoom of Z (1.25 for 125%) with
+   `agent-browser set viewport <W/Z> <H/Z> <DPR*Z>`, and confirm `innerWidth` and
+   `devicePixelRatio` with `eval`.
+2. Give measurements in CSS px: a screenshot pixel divided by the device pixel ratio.
+3. Check every difference at both zoom levels before reporting it.
+4. Report a table of reference, local and difference for each measurement, and list
+   separately the differences that need no fix (defects of the reference, locale, the
+   page shell).
 
 ## Deployed app behind an access gateway
 
@@ -195,6 +251,9 @@ service headers on every request, so:
   timer value is no evidence of a defect until `document.visibilityState` reads
   `visible`.
 - Confirm an anomaly with a second clean run before reporting it as a defect.
+- `frame` does not enter a cross-origin iframe (`Frame not found`). Measure it from outside
+  (`getBoundingClientRect()` of the iframe, its `scrolling` attribute) and with a screenshot,
+  and present any conclusion about scrolling inside it as visual.
 - Expected headless noise: dev-server connection messages, GPU or WebGL warnings,
   unsupported permissions-policy features.
 
@@ -224,8 +283,8 @@ active.
   untrusted. The agent may `curl` the app and endpoints it checks within the task, and, once
   setup is authorized, runs `npm install -g agent-browser@0.39.0` and `agent-browser install`,
   which download the CLI and a browser. Do not enable remote debugging ports, `connect` to an
-  existing browser (`--cdp`, `--auto-connect`, only as in "User's browser over CDP"), `--restore` session state, or the auth vault unless the user asks: saved
-  state holds session tokens. None of this is a sandbox; every process runs with the user's
+  existing browser (`--cdp`, `--auto-connect`, only as in "User's browser over CDP"), `--restore` session state, a persistent `--profile` (only as in "Automation profile"), or the auth vault unless the user asks: saved
+  state and a profile directory hold session tokens. None of this is a sandbox; every process runs with the user's
   permissions, and browser actions reach the real backend the dev server uses, except the
   requests a `network route` mocks or aborts (Workflow step 3). Mock bodies come from the
   project's fixtures or the user; a route never points the page at a new origin.

@@ -114,6 +114,14 @@ if args[:2] == ["auth", "switch"]:
         json.dump(state, handle)
     print("Switched active account for github.com to " + user, file=sys.stderr)
     sys.exit(0)
+if args[:2] == ["auth", "token"]:
+    print("FAKE-GH-TOKEN-" + args[args.index("--user") + 1])
+    sys.exit(0)
+if args[:1] == ["probe"]:
+    with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
+        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN")}, probe)
+    print("probe-out")
+    sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
 sys.exit(1)
 '''
@@ -148,7 +156,9 @@ class GhSwitchTest(unittest.TestCase):
 
     def tearDown(self):
         for call in self.calls():
-            self.assertNotIn(call[:2], (["auth", "token"], ["auth", "login"]))
+            if not getattr(self, "allow_token", False):
+                self.assertNotEqual(call[:2], ["auth", "token"])
+            self.assertNotEqual(call[:2], ["auth", "login"])
             self.assertNotIn("--show-token", call)
 
     def set_state(self, **state):
@@ -571,6 +581,61 @@ class GhSwitchTest(unittest.TestCase):
                                                 '--hostname github.com --user octo-home)"; account unchanged\n')
                 self.assertEqual(self.switch_calls(), [])
                 self.assertEqual(self.active(), active)
+
+    # Exec mode: gh runs inside the helper, arguments untouched
+
+    def run_exec(self, *gh_args, rc="0", cwd=None):
+        self.allow_token = True
+        self.probe = self.tmp / "probe.json"
+        return self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args, cwd=cwd,
+                               env={"FAKE_GH_PROBE": str(self.probe), "FAKE_GH_PROBE_RC": rc})
+
+    def test_exec_passes_awkward_arguments_through_unparsed(self):
+        self.set_acc("octo-home")
+        awkward = ["pr", "edit", "7", "--title", "Fix 'quoted' title with spaces", "--jq",
+                   '.[] | select(.a == "$HOME") | $(echo pwned); echo pwned', "*", ""]
+        result = self.run_exec("probe", *awkward)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "probe-out\n")
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["args"], awkward)
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
+        self.assertEqual(self.switch_calls(), [])
+        self.assertNotIn("FAKE-GH-TOKEN", result.stdout + result.stderr)
+
+    def test_exec_returns_the_exit_code_of_gh(self):
+        self.set_acc("octo-home")
+        self.assertEqual(self.run_exec("probe", rc="3").returncode, 3)
+
+    def test_exec_without_a_row_runs_gh_as_is_without_a_token(self):
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen, {"args": ["x"], "token": None})
+        self.assertIn("no GH_ACC", result.stderr)
+
+    def test_exec_stops_before_gh_when_the_check_fails(self):
+        self.set_acc("octo-missing")
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 3)
+        self.assertFalse(self.probe.exists())
+
+    def test_exec_stops_when_the_token_cannot_be_read(self):
+        self.set_acc("octo-home")
+        gh = self.bin / "gh"
+        gh.write_text(gh.read_text(encoding="utf-8").replace(
+            'if args[:2] == ["auth", "token"]:', 'if args[:2] == ["auth", "token"]:\n    sys.exit(1)'),
+            encoding="utf-8")
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 5)
+        self.assertFalse(self.probe.exists())
+
+    def test_exec_rejects_bad_forms(self):
+        for args in (("--exec", "--", "gh", "x"), ("--no-switch", "--exec"), ("--no-switch", "--exec", "--", "x"),
+                     ("--no-switch", "--", "gh", "x"), ("--no-switch", "--exec", "--gitlab", "--", "gh", "x")):
+            with self.subTest(args):
+                self.assertEqual(self.run_helper(*args).returncode, 2)
+        self.assertEqual(self.calls(), [])
 
     def test_no_switch_still_checks_login_and_overrides(self):
         self.set_acc("octo-home")
@@ -1441,6 +1506,21 @@ class SwitchReportContractTest(unittest.TestCase):
         body = skill_section("Run the helper")
         self.assertIn("do not warn the user that the account changed for other sessions", body)
         self.assertIn("do not offer, suggest, or run a switch back to the previous account", body)
+
+    def test_exec_mode_is_preferred_and_eval_is_limited(self):
+        body = skill_section("When to run")
+        self.assertIn("only for arguments without spaces, quotes", body)
+        self.assertIn("Prefer `--exec`", body)
+        self.assertIn("--no-switch --exec", skill_section("Run the helper"))
+
+    def test_gitlab_api_section_allows_one_script_process(self):
+        body = skill_section("GitLab API calls")
+        for needle in ("one script file", "inside its own process", "Never `export`", "in argv",
+                       "never print it", "PRIVATE-TOKEN"):
+            self.assertIn(needle, body)
+        security = skill_section("Security Model")
+        self.assertIn("GitLab API calls", security)
+        self.assertIn("except for `--no-switch --exec`", security)
 
     def test_security_model_marks_the_shared_switch_as_expected(self):
         body = skill_section("Security Model")

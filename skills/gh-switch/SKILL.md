@@ -2,7 +2,7 @@
 name: gh-switch
 description: Keep the active github.com account matching the project before gh runs. Use before any project-scoped gh command on github.com (every one in the session), when checking or switching the project account, before the first project-scoped GitLab API or glab call in a GitLab-remote project, and after gh or GitLab access failures. Not for plain git, SSH, gh help or version, auth setup or other GitHub hosts.
 metadata:
-  version: "0.0.17"
+  version: "0.0.18"
 license: MIT
 ---
 
@@ -50,11 +50,12 @@ that it belongs to the GL_ACC row and stops the call when it does not. A project
 GitLab remote and no GL_ACC row stops the check (exit 2) instead of staying silent.
 
 Tokens stay out of this workflow. Do not run `gh auth token` except as the command
-substitution that `--no-switch` prints, inside the same `gh` command, and never assign its
+substitution that `--no-switch` prints, inside the same `gh` command (or through `--exec`, which
+keeps the token inside the helper), and never assign its
 output to a shell variable, a list, or a loop item; do not pass
 `--show-token`, and do not print the environment or the contents of `.env/.env`. The helper reads
-GITLAB_TOKEN itself: never put it on a command line, in an environment variable, or in
-your output.
+GITLAB_TOKEN itself: never put it on a command line, in your session's environment, or in
+your output. A later API call follows "GitLab API calls" below.
 
 ## When to run
 
@@ -76,6 +77,13 @@ It is a shell expression, not a token value. When there is no prefix (no row, no
 config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is. Put it on that one command only, never `export`
 it, and run the helper again before the next `gh` command:
 `P=$(python3 <skill>/scripts/gh_switch.py --no-switch --cwd <dir>) && eval "$P gh ..."`.
+That `eval` form re-parses the whole line, so use it only for arguments without spaces, quotes,
+`$` or other shell syntax. Prefer `--exec`, which runs `gh` itself and passes every argument
+through unparsed (no shell, no second quoting), with the token in the environment of that one
+`gh` process only; it exits with the exit code of `gh`:
+`python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
+Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
+GH_ACC row it runs `gh` as is. Put `--exec` options before `--`; everything after it is `gh`'s.
 
 For GitLab, run the helper with `--gitlab` before the first project-scoped GitLab API or
 `glab` call in the session for that project, and again after a 401 or 403. Other sessions
@@ -84,10 +92,22 @@ plain `git` authenticate with the SSH key and need no check. Without `--gitlab` 
 checks only the gh account, and with it only the GitLab token, so a problem on one side
 never blocks commands on the other.
 
+## GitLab API calls
+
+The helper only checks the token; it makes no API call for you. After a passing `--gitlab`
+check, call the API from one script file (not an inline command) that loads the token inside
+its own process by reading the clone's `.env/.env` (for example `set -a; . <clone>/.env/.env;
+set +a` at the top of that script, or a parser in the script's language) and sends it in the
+`PRIVATE-TOKEN` header. The token then exists only in that script's process and the
+processes it starts. Never `export` or assign it in the agent's shell session, never put it
+in argv or a URL, never print it, and print only the response fields you need (not the raw
+body, headers, or `curl -v` output). Do not print or log the `.env/.env` contents either.
+
 ## Run the helper
 
 ```bash
 python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch]
+python3 <skill>/scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
 python3 <skill>/scripts/gh_switch.py --gitlab [--cwd PATH]
 python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
 ```
@@ -101,6 +121,8 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   `gh pr view <URL>`) are not covered by `--target`, so the helper gives no target-mismatch
   error for them: stay on the project's account from the cwd, or check the exit codes table.
 - `--no-switch`: check without `gh auth switch` and print the per-command token prefix.
+- `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
+  token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the GitLab token instead of the gh account; `--target` does not apply.
 - `--migrate`: list the `GH_ACC` and `GL_ACC` lines of the main checkout's `.env/.env` that would be
   added to `accounts.md`; with `--yes` (only after the user confirmed) add them, all or none.
@@ -195,12 +217,18 @@ For GitLab this means a 401 or 403 from the API.
   diagnostic, after a character check), `gh --version`,
   `gh auth status --hostname github.com --json hosts`, and
   `gh auth switch --hostname github.com --user <login>` (never with `--no-switch`), each as
-  an argument list without a shell. It never runs `gh auth token` itself; with `--no-switch`
-  it only prints the command substitution, never a token value. For GitLab it sends one HTTPS `GET /api/v4/user` to the single non-GitHub host of
+  an argument list without a shell. It never runs `gh auth token` itself except for `--no-switch --exec`; with
+  `--no-switch` alone it only prints the command substitution, never a token value. For GitLab it sends one HTTPS `GET /api/v4/user` to the single non-GitHub host of
   the project's remotes, with `<GITLAB_TOKEN>` in a `PRIVATE-TOKEN` header; it follows no
   redirect, prints no response body, and masks the token in every message, raw,
   URL-encoded, and Base64. The token stays inside the helper process: not in its argv,
-  not in the environment of the commands it starts. A switch changes the active account
+  not in the environment of the commands it starts, with one exception: `--no-switch --exec`
+  runs `gh auth token --hostname github.com --user <login>` (argument list, no shell), keeps
+  the output in memory, passes it as `GH_TOKEN` to the single `gh <args>` child it then runs
+  with the arguments untouched, and never prints it. The helper itself makes no GitLab call
+  beyond the owner check; a later API call is made by a script the agent runs, which loads
+  the token inside its own process (see "GitLab API calls") and keeps it out of the session
+  environment, argv, and output. A switch changes the active account
   for every session that shares this `gh` configuration, and the helper does not switch
   back. This is expected; do not report it beyond the helper's line or offer to switch
   back. It never logs in and never touches Git or SSH credentials. It writes only inside

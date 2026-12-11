@@ -5,6 +5,10 @@ All notable changes to this skill will be documented in this file.
 Entries before 0.0.12 were written in the `sentimony/cross-agent` repository; later entries end
 with the `sentimony/skills` release that shipped the version.
 
+## [0.0.16] - 2026-12-11 - [0.0.124]
+
+1. Resume says the verdict, `fresh` included, compares only the Git state of the checkpoint's worktree, and that claims about state outside it are checked before use and named in the report as not covered. Save records such claims in `State`, one line each with its check command, and `checkpoint-format.md` describes the form. `resume-check` is unchanged and does not print these claims (ihororlovskyi/skills-aiassist#338).
+
 ## [0.0.15] - 2026-12-02 - [0.0.121]
 
 1. `resume-check` returns the verdict `not-found` (exit 1) with `reason` naming the checked path when the checkpoint file does not exist, and fills `reason` for `invalid` (parse or validation errors); `reason` is `null` for other verdicts. `SKILL.md` tells the agent to say the checkpoint may have been saved on another machine or store and ask where to get it. A new test covers `not-found`, `invalid` and the exit code (ihororlovskyi/skills-aiassist#254).

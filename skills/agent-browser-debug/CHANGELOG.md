@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.14] - 2026-12-11 - [0.0.124]
+
+### Added
+
+1. New section "Automation profile": a dedicated `--profile` directory keeps the user's sign-in between runs, so pages behind a sign-in are checked in the own headless browser without Chrome's `Allow remote debugging?` prompt. The user signs in by hand in a headed window; the section covers consent, an expired sign-in, and the pause that 0.39.0 needs between `close` and the next launch on the same profile (ihororlovskyi/skills-aiassist#345).
+2. Workflow step 6 gains a fallback of synthetic pointer events when `mouse move` brings no reaction, and "Reading the evidence" says how to measure a cross-origin iframe from outside (ihororlovskyi/skills-aiassist#331).
+3. "Timing pitfalls" warns against reading module state through `import()` under HMR, and step 6 gains a clipboard capture recipe (ihororlovskyi/skills-aiassist#326).
+4. "User's browser over CDP" checks the own tab with `get url` and limits `tab list`, whose output holds all the user's tabs; a sign-in page in the own browser stops the run and offers the automation profile or CDP (ihororlovskyi/skills-aiassist#328).
+5. New section "Visual comparison": same window, zoom through `set viewport`, measurements in CSS px, a comparison table in the report (ihororlovskyi/skills-aiassist#71).
+
+### Fixed
+
+1. The heading is `Agent Browser Debug` instead of the old skill name. A session that was interrupted under the old `webapp-debugger` prefix stays separate until it is closed; no migration is needed (ihororlovskyi/skills-aiassist#317).
+
 ## [0.0.13] - 2026-12-10 - [0.0.124]
 
 ### Fixed

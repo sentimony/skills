@@ -5,6 +5,7 @@ and check that the project's GitLab token belongs to the account it names.
 
 Usage:
     python3 scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch]
+    python3 scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
     python3 scripts/gh_switch.py --gitlab [--cwd PATH]
     python3 scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
 
@@ -18,7 +19,9 @@ has in the table. GITLAB_TOKEN stays in the project's .env/.env. --migrate lists
 problem, 6 switch not confirmed, 7 GitLab token of another account. Prints one
 "gh-switch: <from> -> <to>" line after a confirmed switch. With --no-switch it checks GH_ACC
 the same way but never switches, and prints the per-command token prefix alone on stdout (the
-explanation goes to stderr).
+explanation goes to stderr). With --no-switch --exec the helper runs gh itself with the arguments after
+"--" passed through unparsed (no shell, no re-splitting) and the token in the environment of that one
+process only; it exits with gh's own exit code and never prints the token.
 """
 
 import argparse
@@ -709,6 +712,29 @@ def migrate(cwd, environ, confirmed):
             for (var, value), new in zip(found, written)]
 
 
+def exec_gh(message, gh_args, environ):
+    """Run gh with the arguments untouched and GH_TOKEN set for that one process only."""
+    prefix = PREFIX.search(message) if message else None
+    env = dict(environ)
+    if prefix:
+        login = re.search(r"--user (\S+?)\)", prefix.group(0)).group(1)
+        try:
+            token = run(["gh", "auth", "token", "--hostname", HOST, "--user", login]).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            token = ""
+        if not token:
+            raise Stop(STATE, f"could not read the stored credentials for {login}; gh not run")
+        env["GH_TOKEN"] = token
+    if message:
+        print(message, file=sys.stderr)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        return subprocess.run(["gh", *gh_args], env=env).returncode
+    except OSError:
+        raise Stop(STATE, "gh could not be started")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Select the gh account named by GH_ACC, or with --gitlab check the "
                                                  "GitLab token owner against GL_ACC, in the project's .env/.env.")
@@ -721,7 +747,21 @@ def main(argv=None):
     parser.add_argument("--migrate", action="store_true",
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
+    parser.add_argument("--exec", action="store_true", dest="exec_gh",
+                        help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    gh_args = []
+    if "--" in argv:
+        split = argv.index("--")
+        argv, gh_args = argv[:split], argv[split + 1:]
     args = parser.parse_args(argv)
+    if args.exec_gh and (not args.no_switch or args.gitlab or args.migrate):
+        parser.error("--exec needs --no-switch and cannot be combined with --gitlab or --migrate")
+    if args.exec_gh and (not gh_args or gh_args[0] != "gh"):
+        parser.error("--exec needs '-- gh ARGS...' after the options")
+    if gh_args and not args.exec_gh:
+        parser.error("arguments after -- need --exec")
+    gh_args = gh_args[1:]
     if args.yes and not args.migrate:
         parser.error("--yes needs --migrate")
     if args.migrate and (args.gitlab or args.target or args.no_switch):
@@ -732,6 +772,9 @@ def main(argv=None):
                 print(line)
         elif args.gitlab:
             ensure_gitlab(args.cwd, os.environ)
+        elif args.exec_gh:
+            message = ensure(args.cwd, args.target, os.environ, switch=False)
+            return exec_gh(message, gh_args, os.environ)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch)
             prefix = PREFIX.search(message) if message and args.no_switch else None

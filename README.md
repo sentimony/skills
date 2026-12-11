@@ -42,7 +42,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.123
 | 6 | `worktree-isolation` <sup>[0.0.19](skills/worktree-isolation/SKILL.md)</sup> | Pick the safest workspace: in place or a Git worktree. |
 | 7 | `parallel-agents` <sup>[0.0.22](skills/parallel-agents/SKILL.md)</sup> | Run independent units of work concurrently through agents. |
 | 8 | `tdd` <sup>[0.0.23](skills/tdd/SKILL.md)</sup> | Red-green-refactor development with meaningful failing tests first. |
-| 9 | `cross-review` <sup>[0.0.26](skills/cross-review/SKILL.md)</sup> | Second-opinion review by other agent CLIs. |
+| 9 | `cross-review` <sup>[0.0.27](skills/cross-review/SKILL.md)</sup> | Second-opinion review by other agent CLIs. |
 | 10 | `reverse-cross-review` <sup>[0.0.1](skills/reverse-cross-review/SKILL.md)</sup> | Compare independent Codex and Claude Code patches with a third CLI review. |
 | 11 | `request-review` <sup>[0.0.20](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
 | 12 | `received-review` <sup>[0.0.24](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
@@ -54,17 +54,17 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.123
 | 18 | `negafix` <sup>[0.0.18](skills/negafix/SKILL.md)</sup> | Ban "it's not just X, it's Y" constructions. |
 | 19 | `skill-crafting` <sup>[0.0.16](skills/skill-crafting/SKILL.md)</sup> | Create, evaluate and retire agent skills. |
 | 20 | `echarts` <sup>[0.0.22](skills/echarts/SKILL.md)</sup> | Build and debug Apache ECharts charts. |
-| 21 | `playwright-debug` <sup>[0.0.22](skills/playwright-debug/SKILL.md)</sup> | Test and debug local web apps with Playwright. |
-| 22 | `agent-browser-debug` <sup>[0.0.13](skills/agent-browser-debug/SKILL.md)</sup> | Slash-only: debug local web apps with agent-browser. |
-| 23 | `commit-all` <sup>[0.0.29](skills/commit-all/SKILL.md)</sup> | Commit all current changes without a message, on the user's request. |
-| 24 | `gh-switch` <sup>[0.0.17](skills/gh-switch/SKILL.md)</sup> | Keep the active GitHub account matching the project. |
+| 21 | `playwright-debug` <sup>[0.0.23](skills/playwright-debug/SKILL.md)</sup> | Test and debug local web apps with Playwright. |
+| 22 | `agent-browser-debug` <sup>[0.0.14](skills/agent-browser-debug/SKILL.md)</sup> | Slash-only: debug local web apps with agent-browser. |
+| 23 | `commit-all` <sup>[0.0.30](skills/commit-all/SKILL.md)</sup> | Commit all current changes without a message, on the user's request. |
+| 24 | `gh-switch` <sup>[0.0.18](skills/gh-switch/SKILL.md)</sup> | Keep the active GitHub account matching the project. |
 | 25 | `frontend-craft` <sup>[0.0.18](skills/frontend-craft/SKILL.md)</sup> | Design and build user-facing interfaces. |
 | 26 | `vitest` <sup>[0.0.20](skills/vitest/SKILL.md)</sup> | Configure, write and debug Vitest tests. |
 | 27 | `typescript` <sup>[0.0.24](skills/typescript/SKILL.md)</sup> | Fix compiler errors, tsconfig and typing problems. |
-| 28 | `maintain-agents-md` <sup>[0.0.30](skills/maintain-agents-md/SKILL.md)</sup> | Create and audit AGENTS.md, CLAUDE.md and agent instructions. |
-| 29 | `secret-hygiene` <sup>[0.0.11](skills/secret-hygiene/SKILL.md)</sup> | Keep credential values out of agent output. |
-| 30 | `session-learnings` <sup>[0.0.24](skills/session-learnings/SKILL.md)</sup> | Record session learnings for future agents. |
-| 31 | `transfer-context` <sup>[0.0.15](skills/transfer-context/SKILL.md)</sup> | Save and resume work across agent sessions. |
+| 28 | `maintain-agents-md` <sup>[0.0.31](skills/maintain-agents-md/SKILL.md)</sup> | Create and audit AGENTS.md, CLAUDE.md and agent instructions. |
+| 29 | `secret-hygiene` <sup>[0.0.12](skills/secret-hygiene/SKILL.md)</sup> | Keep credential values out of agent output. |
+| 30 | `session-learnings` <sup>[0.0.25](skills/session-learnings/SKILL.md)</sup> | Record session learnings for future agents. |
+| 31 | `transfer-context` <sup>[0.0.16](skills/transfer-context/SKILL.md)</sup> | Save and resume work across agent sessions. |
 | 32 | `skills-workflow` <sup>[0.0.2](skills/skills-workflow/SKILL.md)</sup> | Index of the skills plugin workflow: which skill follows which. |
 
 ## Skills Workflow

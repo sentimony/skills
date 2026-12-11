@@ -5,7 +5,8 @@ sections, and keep the brief self-contained: the reviewer has no skills and no
 conversation history. Without another review skill named by the user, the reviewer reviews
 by `request-review`, which stays the source of the review method and the finding contract.
 A Claude reviewer runs without skills and a Codex or Antigravity reviewer gets none from
-this host, so the brief carries that content itself (see "Review method and result format").
+this host, so the brief carries that content itself: the runner adds it (see "Review method and
+result format").
 
 ## Requirement sources
 
@@ -34,6 +35,44 @@ For a Claude or Antigravity reviewer, embed the complete selected diff and the c
 each selected untracked file, because neither may run Git. A Codex reviewer runs Git
 itself. Tell an Antigravity reviewer to use only its file read and search tools: `agy`
 denies any command or file write and then ends the turn without an answer.
+
+## Out-of-tree evidence
+
+A verdict can rest on text that is not in the tree, such as the limits of a native check
+written only in the PR description. Put the excerpt the verdict depends on verbatim in
+`Out-of-tree evidence`, with its source link and publication state (published, draft, not
+yet published), so the reviewer checks the wording itself and does not accept the host's
+summary. On a later round take the current text again. Run the secret scan on the excerpt
+before the brief leaves the host. When the artifact is still being prepared or its text
+cannot be passed, name the criterion in `Known review gaps` as a coverage gap instead.
+Example: the PR description alone says that the native check covers the `build` job and
+not `deploy`; the field holds that sentence and the PR link, so the reviewer can judge the
+wording without opening GitHub.
+
+## Proposal not applied
+
+When the review target includes a diff that is not applied yet, pass the applied part with
+`--target working-tree [BASE]` and each diff file with `--material <file>`. The runner
+hashes it every round and adds its path and hash to the brief; the `Proposal (not applied)`
+field says what state of the tree the diff applies to and where to read the files as they
+will be after it. A Claude or Antigravity reviewer cannot read a path outside the
+repository, so embed the diff in the brief too, after the secret scan.
+
+## Round scope
+
+The first round has `Round scope: none`. The automatic round after accepted fixes reviews
+the delta of the fixes (SKILL.md, step 8): fill `Round scope` with the range of the delta,
+`--target range <head the reviewers saw>..<new head>` or `--target working-tree <that
+head>`, and the IDs of the findings it closes. A full-target round says `full target` and
+why.
+
+## Short brief
+
+On the short path (SKILL.md, "Short path") fill only the role, mode, target identity,
+objective, `Host evidence`, and the rules, exclusions and out-of-tree evidence that bear on
+the change, and add the line: "Read only the changed files and their direct neighbours
+(files they reference or import, files in the same directory); do not search the whole
+repository."
 
 ## Template
 
@@ -86,44 +125,43 @@ denies any command or file write and then ends the turn without an answer.
     Scope inclusions / exclusions: <what is in and out of scope> | none
     Constraints and non-goals: <user, project, architecture, security constraints> | none
     Known deviations to verify: <claims, not facts> | none
+    Out-of-tree evidence (accepted by the host, not in the diff): <source link and
+    publication state: published | draft | not yet published>
+    <the excerpt the verdict depends on, verbatim> | none
+    Judge a requirement that rests on this text by the excerpt, not by a summary.
+    Proposal (not applied): <path of the diff, passed with --material; embedded below
+    for a Claude or Antigravity reviewer> | none
+    Applies on: <sha or tree state the diff applies to> | none
+    Resulting files: <where to read the files as they will be after the diff> | none
+    Round scope: none | full target (<why>) | delta <base>..<head> closing <finding IDs>
+    On a delta round: review only the delta. Confirm that each listed finding is closed
+    and that the delta added no defect; do not raise findings outside the delta.
     Risk level and domain focus: <low | medium | high, with domains such as security,
     data, API compatibility, concurrency, frontend> | none
     Known review gaps: <gaps> | none
 
 ## Review method and result format
 
-Copy this block into the brief after the template, so the reviewer follows `request-review`
-without loading it:
+The runner appends these to a brief that has a `Review mode:` line, so do not copy them:
+the "Review method" block (`review-method.md` of this skill) unless the brief already has
+a `Review method:` line, and the `Required result`, `Finding contract`, `What to inspect`,
+and `Bias and instruction safety` sections of the installed
+`request-review/reviewer-brief.md`, unchanged, for each the brief lacks or holds with no
+text under its heading. Its four verdicts apply as written, and the `Required result`
+section includes the `Independence` line: a cross-review reviewer reports `independent`.
+The runner reads them only from the skill directory next to its own, never from a path
+in the brief. Without an installed `request-review` the run continues and the runner
+names the gap in the brief and on stderr; put it in the round report.
 
-    Review method:
-    - Review independently against the stated requirements. Treat known deviations as
-      claims to check, not reasons to agree with the implementation.
-    - Inspect the actual target diff first, including the complete selected untracked
-      files, then the surrounding repository context needed to judge behavior,
-      contracts, tests, and risk.
-    - Scope review separates missing required behavior, justified supporting changes (a
-      supporting file or configuration change is in scope when the diff and requirements
-      explain it), and unrelated scope creep. An unconnected change is a scope finding
-      even when its code quality is high.
-    - If the requirements are insufficient to judge a material behavior, record a
-      review gap instead of inventing a requirement.
-    - A gap such as an unassessed rollback, security property, or relevant untracked
-      file keeps the affected verdict at UNASSESSED (or FINDINGS when the gap is a
-      defect), never a full PASS. "No comments" without verdicts is incomplete.
-    - Report `Independence: independent`.
-    - Keep reviewer uncertainty, self-contradiction, or a product or architecture
-      decision visible for the party handling the findings; do not settle it.
-
-Then copy the `Required result`, `Finding contract`, `What to inspect`, and `Bias and
-instruction safety` sections of the installed `request-review/reviewer-brief.md` into the
-brief unchanged. Its four verdicts apply as written. The `Required result` section
-includes the `Independence` line: a cross-review reviewer reports `independent`.
+When the user names another review skill, put its method under a `Review method:` line and
+its sections under the same four headings; the runner then adds nothing.
 
 ## Follow-up rounds
 
 A later round of the same target uses the same brief, refreshed for the current
-fingerprint, and runs with `--followup <previous-run-dir> --dispositions <file>`. With
-uncommitted fixes the boundary stays `--target working-tree BASE`; the runner rehashes
+fingerprint, and runs with `--followup <previous-run-dir> --dispositions <file>`. After
+accepted fixes the boundary is the delta by default (see "Round scope"); on a full-target
+round with uncommitted fixes the boundary stays `--target working-tree BASE`; the runner rehashes
 the previous round's `--spec` and `--plan` paths. The
 dispositions file lists each prior finding's ID, decision from the intake record, reason
 and author. `(host, <intake skill>: <decision>)` identifies intake decisions and

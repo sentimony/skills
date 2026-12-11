@@ -1,7 +1,8 @@
 # Notes root, setup, note shape, declined notes, and chain size
 
 Contents: which checkout is the root, the one-time setup and its local variant, the note
-shape, declined notes, and how to measure the instruction chain they join.
+shape, the evidence file, declined and applied notes, and how to measure the instruction
+chain they join.
 
 The skill usually runs after the work is already squashed into the base branch, so a
 tracked edit would need a branch and a pull request of its own. Recording therefore
@@ -50,6 +51,8 @@ a folder into the root.
 <root>/docs/session-learnings/CLAUDE.md   @AGENTS.md
 <root>/docs/session-learnings/AGENTS.md   the notes
 <root>/docs/session-learnings/declined.md notes triage declined, never imported
+<root>/docs/session-learnings/evidence.md  evidence of the notes, never imported
+<root>/docs/session-learnings/applied.md   trail of removed notes, never imported
 <root>/CLAUDE.md                          @docs/session-learnings/CLAUDE.md   (Claude Code)
 <root>/AGENTS.md                          pointer line   (Codex, Antigravity, or any host
                                                          when CLAUDE.md is only @AGENTS.md
@@ -72,7 +75,11 @@ make, or the current branch is neither the default branch (the third command wit
 `origin/`; when it fails, `main`, or `master` when there is no `main`) nor one this
 session worked on. A detached HEAD (the second command prints nothing) or a merge, rebase,
 or cherry-pick in progress counts too, unless this session caused it. Then use the local
-variant below instead of steps 1 and 4.
+variant below instead of steps 1 and 4. The variant also applies on a branch this session
+worked on when it is not the default one, has an open PR or MR or an upstream, and the setup
+is still missing: a tracked setup edit would join the branch's next commit and its PR. The
+report says the setup was left local and the tracked setup waits for a triage on the default
+branch.
 
 1. `.gitignore`: when `git -C <root> check-ignore -q docs/session-learnings/AGENTS.md`
    fails, append the line `docs/session-learnings/` to the root `.gitignore` (create it
@@ -154,16 +161,38 @@ One section per run, appended at the end:
 ## <YYYY-MM-DD HH:MM> - <host>
 
 - <rule the next agent should follow>
-  - Target: <file and section, global file, other repository path, or check/hook/test>
+  - Target: <file and section (the repository's own file by default), other repository path, global file only for what no repository needs, or check/hook/test>
+```
+
+The imported file carries only the rule and its target: it loads in every session and
+counts toward the chain. The evidence goes into `docs/session-learnings/evidence.md`, which
+nothing imports, under the same run heading, one entry per note that starts with the
+note's rule line cut at 60 characters (the key; triage reads and removes both by it):
+
+```markdown
+## <YYYY-MM-DD HH:MM> - <host>
+
+Session: <session id when the host shows one>; started in: <absolute root path>
+
+- <rule line, cut at 60 characters>
   - Rung: <structure | type | check | test | prose> - <why not higher>
   - Confidence: <high | medium> - <what the session evidence rests on, not the Check result>
   - Quote: "<verbatim excerpt>" - <user | command | tool | agent>
   - Check: <environment check and result, or not checkable - why>
 ```
 
-Optional lines: `Conflict: <file and rule>` when it contradicts an existing rule,
-and `Supersedes: <heading and rule of the earlier note>` when it corrects or sharpens
-one. Earlier sections are never edited: a corrected note is appended as a new one, and
+The `Session` line is the local record of the starting root that triage uses to tell a
+wrongly placed folder from another session's own root. Create `evidence.md` on the first
+note, with a one-line header saying that it is not imported. A note written in the old
+form (Rung, Confidence, Quote, and Check inside the imported file) stays valid and is
+read as it is; recording never rewrites it, and a folder with only old-form notes has no
+starting-root record, so its origin stays unknown. Triage removes an applied old-form note
+whole as usual; for an old-form note that stays (a conflict, a `Pending:` line), it
+offers moving the evidence to `evidence.md` as its own approval item, never on its own.
+
+Optional lines in the imported file: `Conflict: <file and rule>` when it contradicts an
+existing rule, `Supersedes: <heading and rule of the earlier note>` when it corrects or
+sharpens one, and `Pending: <PR link>` added by triage while the rule waits for a merge. Earlier sections are never edited: a corrected note is appended as a new one, and
 triage removes the note it supersedes. The date belongs in the heading only; the rule
 line stays free of dates and branch names.
 
@@ -176,12 +205,20 @@ chain size and is never read as a rule; recording and triage search it only to a
 proposing the same note again. New evidence makes a new note in `AGENTS.md` that names the
 declined one.
 
+## Applied notes
+
+When triage removes a note (applied, superseded, or filed as a request), it appends one
+line to `docs/session-learnings/applied.md`: date, the first line of the rule, the target,
+and the place in the target. Nothing imports the file, so it does not count toward the
+chain size and is never read as a rule. A note that vanished while a triage list waited is
+looked up here and in `declined.md`.
+
 ## Counting notes
 
 A note is a top-level item of a run section (`## <YYYY-MM-DD HH:MM> - <host>`), bulleted
 (`- `) or numbered (`1. `), in whatever form the user keeps. Its fields (Target, Rung,
-Confidence, Quote, Check, Supersedes, Conflict) are part of it even when they are numbered
-too. A file with only its header, or a run heading with no notes under it, has 0 notes; a
+Confidence, Quote, Check, Supersedes, Conflict, Pending) are part of it even when they are
+numbered too. A file with only its header, or a run heading with no notes under it, has 0 notes; a
 non-empty file whose structure matches neither form is read by hand and reported as
 `unknown structure`, never as 0.
 
@@ -203,7 +240,8 @@ measure the heaviest Codex chain of the current repository without it, showing t
 next to the home file size in the approval item. The Claude Code import of the notes is a
 separate context cost, not part of the Codex budget. Before recording, measure with the
 draft of this run's notes added, so that a write that crosses the limit is seen before it
-happens: add the bytes of the draft (`len(draft.encode())`), taken before the draft is
+happens: add the bytes of the draft (`len(draft.encode())`; only the part that goes into the
+imported file, the rule and its `Target`), taken before the draft is
 written, to the figure that counts the notes: the project check's number when it counts
 them, else the recipe's `notes`, never the recipe's Codex chain.
 

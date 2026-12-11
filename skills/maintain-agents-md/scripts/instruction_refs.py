@@ -13,8 +13,17 @@ For every backtick span (and every command line in a fenced block) it checks:
   the same list item or paragraph: found is ok, missing is `broken ... in <clone>`; with no
   clone named, a path found in exactly one clone under `repositories/*/*` is
   `skipped (external repo: <clone>)`;
-* `pnpm|npm|yarn run <x>` against `scripts` of the nearest package.json, `make <x>`
-  against the targets of the nearest Makefile.
+* `pnpm|npm|yarn run <x>` against `scripts` of every package.json from the instruction
+  file's folder up to the root, `make <x>` against the targets of the nearest Makefile;
+  when not found there, against the clones named in the same item or sitting next to the
+  file as a symlink to a git checkout (`ok ... - found in <clone>`);
+* a path that is missing at the first look is also tried under a directory named earlier
+  in the same item (`repositories/` then `io-upstars/`);
+* a missing path in a sentence that denies it (`without`, `no`, `немає`, `без`,
+  `відсутн...` before or right after the span) is `skipped (negated)`;
+* Markdown files that a span points to (also a `docs/<name>/x.md` template, expanded
+  against the repo files) are scanned too and reported with `[linked]`, one level deep;
+  `--no-linked` turns that off.
 
 Things that look like paths but are not repo files are reported as `skipped (<class>)`
 instead of `broken`: route, external repo, repo slug, action, gitignored, generated, pattern,
@@ -100,6 +109,23 @@ def instruction_files(root, excludes):
     return found
 
 
+NEGATION_BEFORE = re.compile(
+    r"\b(?:without|no|never|absent|missing|без|немає|нема)\b(?:\s+[^\s.;:,]+){0,4}\s*$", re.I)
+NEGATION_AFTER = re.compile(
+    r"^[\s,)]*(?:(?:is|are)\s+(?:absent|missing)|does(?:\s+not|n't)\s+exist|"
+    r"немає|нема|відсутн\w*|має\s+лишатися\s+відсутн\w*)", re.I)
+
+
+def negated(line, text):
+    """True when the sentence around the span `text` says the thing is absent."""
+    pos = line.find("`%s`" % text)
+    if pos < 0:
+        return False
+    before = re.split(r"[.;:!?]\s", line[:pos])[-1]
+    return bool(NEGATION_BEFORE.search(before)
+                or NEGATION_AFTER.match(line[pos + len(text) + 2:]))
+
+
 def spans(path):
     """Yield (line number, text, in_fence) for backtick spans and fenced lines."""
     fence = None
@@ -178,7 +204,27 @@ def all_clones(root):
     return sorted(d.relative_to(root).as_posix() for d in base.glob("*/*") if d.is_dir())
 
 
-def classify_path(text, folder_rel, index, clones=()):
+def sibling_clones(root, folder):
+    """Symlinks next to an instruction file that point at a git checkout, relative to the root."""
+    found = []
+    for entry in sorted(folder.iterdir()):
+        if entry.is_symlink() and entry.is_dir() and os.path.lexists(entry / ".git"):
+            found.append(entry.relative_to(root).as_posix())
+    return found
+
+
+def earlier_dirs(item, text, index):
+    """Existing directories named in code spans of the item before the span `text`."""
+    pos = item.find("`%s`" % text)
+    found = []
+    for match in SPAN.finditer(item[:pos] if pos > 0 else ""):
+        name = os.path.normpath(match.group(1).strip().rstrip("/"))
+        if name != "." and (index.root / name).is_dir() and name not in found:
+            found.append(name)
+    return found
+
+
+def classify_path(text, folder_rel, index, clones=(), parents=()):
     """Return (status, detail) for one path candidate."""
     root = index.root
     if "://" in text or re.match(r"^[\w.-]+@[\w.-]+:", text):
@@ -200,7 +246,7 @@ def classify_path(text, folder_rel, index, clones=()):
             return "skipped", "absolute"
         return "skipped", "route"
     path = os.path.normpath(path).replace("\\", "/")
-    for base in (folder_rel, ""):
+    for base in (folder_rel, "", *parents):
         joined = os.path.normpath(os.path.join(base, path)).replace("\\", "/")
         if not joined.startswith("..") and index.exists(joined):
             return "ok", None
@@ -256,16 +302,25 @@ def nearest(root, folder, name):
 
 
 def check_package_script(root, folder, script):
-    package = nearest(root, folder, "package.json")
-    if package is None:
+    """Look for the script in every package.json from the folder up to the root."""
+    current, first, failure = folder, None, None
+    while True:
+        package = current / "package.json"
+        if package.is_file():
+            first = first or package
+            try:
+                if script in json.loads(package.read_text(encoding="utf-8")).get("scripts", {}):
+                    return "ok", None
+            except (ValueError, OSError):
+                failure = failure or "cannot parse %s" % package.relative_to(root).as_posix()
+        if current == root or root not in current.parents:
+            break
+        current = current.parent
+    if first is None:
         return "broken", "no package.json up to the root"
-    try:
-        scripts = json.loads(package.read_text(encoding="utf-8")).get("scripts", {})
-    except (ValueError, OSError):
-        return "broken", "cannot parse %s" % package.relative_to(root).as_posix()
-    if script in scripts:
-        return "ok", None
-    return "broken", "no script %r in %s" % (script, package.relative_to(root).as_posix())
+    if failure:
+        return "broken", failure
+    return "broken", "no script %r in %s" % (script, first.relative_to(root).as_posix())
 
 
 def check_make_target(root, folder, rest):
@@ -293,7 +348,17 @@ def check_make_target(root, folder, rest):
     return "broken", "no target %r in %s" % (target, makefile.relative_to(root).as_posix())
 
 
-def check_span(text, in_fence, folder, index, clones=()):
+def in_clones(root, clones, result, check):
+    """Keep a broken result unless a clone named for the command has the script or target."""
+    if result[0] != "broken":
+        return result
+    for clone in clones:
+        if (root / clone).is_dir() and check(root / clone)[0] == "ok":
+            return "ok", "found in %s" % clone
+    return result
+
+
+def check_span(text, in_fence, folder, index, clones=(), parents=()):
     """Return (status, detail), or None when the span is neither a path nor a command."""
     root = index.root
     package = PACKAGE_RUN.match(text)
@@ -302,16 +367,44 @@ def check_span(text, in_fence, folder, index, clones=()):
             return "skipped", "workspace filter"
         if PATTERN_CHARS.search(package.group(3)):
             return "skipped", "pattern"
-        return check_package_script(root, folder, package.group(3))
+        return in_clones(root, clones, check_package_script(root, folder, package.group(3)),
+                         lambda base: check_package_script(base, base, package.group(3)))
     make = MAKE_RUN.match(text)
     if make:
-        return check_make_target(root, folder, make.group(1))
+        return in_clones(root, clones, check_make_target(root, folder, make.group(1)),
+                         lambda base: check_make_target(base, base, make.group(1)))
     if in_fence:
         return None
     path = candidate(text)
     if path is None:
         return None
-    return classify_path(path, folder.relative_to(root).as_posix(), index, clones)
+    return classify_path(path, folder.relative_to(root).as_posix(), index, clones, parents)
+
+
+def linked_files(root, files, index, excludes):
+    """Markdown files that code spans of the instruction files point at (one level)."""
+    known = {f.relative_to(root).as_posix() for f in files}
+    found = {}
+    for file in files:
+        folder = file.parent.relative_to(root).as_posix()
+        for _, text, in_fence in spans(file):
+            path = None if in_fence else candidate(text)
+            if not path or "://" in path or not re.search(r"\.md$", path.rstrip("/")):
+                continue
+            path = path[1:] if path.startswith("@") else path
+            if re.search(r"[<*]", path):
+                regex = re.compile(re.sub(r"\\\*", "[^/]*", re.sub(r"<[^>]*>", "[^/]+",
+                                          re.escape(path).replace("\\<", "<").replace("\\>", ">")))
+                                   + "$")
+                hits = [f for f in index.files if regex.fullmatch(f)]
+            else:
+                hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
+                                    for b in (folder, "")) if h in index.file_set][:1]
+            for hit in hits:
+                if hit not in known and hit not in found and not excluded(hit, excludes) \
+                        and not set(hit.split("/")) & SKIPPED_DIRS:
+                    found[hit] = file.relative_to(root).as_posix()
+    return found
 
 
 def main(argv=None):
@@ -319,6 +412,8 @@ def main(argv=None):
     parser.add_argument("root", type=Path, help="repository root")
     parser.add_argument("--exclude", action="append", default=[],
                         help="path relative to the root to skip; repeatable")
+    parser.add_argument("--no-linked", action="store_true",
+                        help="do not scan Markdown files that the instruction files point at")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if not root.is_dir():
@@ -329,21 +424,32 @@ def main(argv=None):
     counts = Counter()
     lines = []
     files = instruction_files(root, excludes)
-    for file in files:
+    linked = {} if args.no_linked else linked_files(root, files, index, excludes)
+    linked_counts = Counter()
+    for file, origin in [(f, None) for f in files] + [(root / l, o) for l, o in linked.items()]:
         rel_file = file.relative_to(root).as_posix()
         source = file.read_text(encoding="utf-8", errors="replace").splitlines()
         for number, text, in_fence in spans(file):
-            result = check_span(text, in_fence, file.parent, index,
-                                named_clones(root, source, number))
+            named = named_clones(root, source, number)
+            clones = named + [c for c in sibling_clones(root, file.parent) if c not in named]
+            item = item_text(source, number)
+            result = check_span(text, in_fence, file.parent, index, clones,
+                                earlier_dirs(item, text, index))
             if result is None:
                 continue
             status, detail = result
+            if status in ("broken", "ambiguous") and not in_fence and negated(
+                    source[number - 1], text):
+                status, detail = "skipped", "negated"
             key = "skipped (%s)" % detail if status == "skipped" else status
             counts[key] += 1
-            if status != "ok":
-                lines.append("%s %s:%d  `%s`%s" % (
+            linked_counts[key] += origin is not None
+            if status != "ok" or (detail and not detail.startswith("external")
+                                  and status == "ok"):
+                lines.append("%s %s:%d  `%s`%s%s" % (
                     key, rel_file, number, text,
-                    "  - %s" % detail if status != "skipped" and detail else ""))
+                    "  - %s" % detail if status != "skipped" and detail else "",
+                    "  [linked]" if origin else ""))
     for line in sorted(lines, key=lambda l: (not l.startswith("broken"),
                                              not l.startswith("ambiguous"))):
         print(line)
@@ -351,6 +457,11 @@ def main(argv=None):
     summary = ", ".join("%s %d" % (k, counts[k]) for k in sorted(counts))
     print("%d instruction file(s); checked %d reference(s)%s"
           % (len(files), total, ": " + summary if summary else ""))
+    if linked:
+        for name, origin in sorted(linked.items()):
+            print("linked: %s (from %s)" % (name, origin))
+        print("linked: %d file(s), %d reference(s) of the total above"
+              % (len(linked), sum(linked_counts.values())))
     return 1 if counts["broken"] else 0
 
 

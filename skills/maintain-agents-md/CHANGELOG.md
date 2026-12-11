@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.31] - 2026-12-11 - [0.0.124]
+
+### Changed
+
+1. `instruction_refs.py` checks `pnpm|npm|yarn run <x>` against every `package.json` from the file's folder up to the root, and `npm run`/`make` also in the clones named in the same item or symlinked next to the file, printing `ok ... - found in <clone>` (ihororlovskyi/skills-aiassist#107).
+2. `instruction_refs.py` tries a missing path under a directory named earlier in the same item, and reports a denied mention (`without`, `no`, `немає`, `без`, `відсутн...`) as `skipped (negated)` (ihororlovskyi/skills-aiassist#107).
+3. `instruction_refs.py` also scans, one level deep, the Markdown files that code spans of the instruction files point at (a `docs/<name>/x.md` template is expanded), marks them `[linked]`, prints `linked:` lines and takes `--no-linked` (ihororlovskyi/skills-aiassist#194).
+4. Phase 3 and `assessment-criteria.md`: when global files are in scope, a "fresh clone without global settings" check lists conventions the repository needs but only global files state, proposes moving them into the repository (chain measured before and after) and then removing them from the global file or leaving a pointer, and the report gets a "Dependencies on global settings" section with a count; the eval checkbox is not in this repository (ihororlovskyi/skills-aiassist#352).
+
 ## [0.0.30] - 2026-12-08 - [0.0.122]
 
 ### Changed

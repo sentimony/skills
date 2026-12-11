@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.27] - 2026-12-11 - [0.0.124]
+
+### Added
+
+1. Short path for a diff of at most 20 changed lines in files without code: same runner and report, a short brief, a reviewer limited to the changed files and their direct neighbours, one round, and the report names the path; shortening beyond it is not running the skill (ihororlovskyi/skills-aiassist#336).
+2. `Out-of-tree evidence` field in the implementation brief for text a verdict depends on that lives outside the tree (the PR description), with source, publication state and a coverage gap when it cannot be passed, plus an example (ihororlovskyi/skills-aiassist#307).
+3. `Round scope` field in the implementation brief and a step 8 rule: the automatic round after accepted fixes reviews the delta of the fixes by default, the full target only for a changed contract the delta does not show or on request, and the report lists the range each round covered (ihororlovskyi/skills-aiassist#304).
+4. `run --material <file>` (repeatable) hashes a file outside the tree every round, adds its path and hash to the brief, the fingerprint and the unchanged check, and the template gets a `Proposal (not applied)` block (ihororlovskyi/skills-aiassist#81).
+5. The runner appends the review method (`review-method.md`) and, in `implementation` mode, the four `request-review/reviewer-brief.md` sections that a brief with a `Review mode:` line lacks or holds empty, only from the skill directories next to itself; a missing `request-review` is a named gap in the brief and on stderr. A `plan` brief with an empty required section exits `2` (ihororlovskyi/skills-aiassist#337).
+6. `run --followup` counts rounds in a row with accepted Critical or Important findings per file, prints `round N of M: ... K rounds in a row` on stderr, and exits `2` for a third round on the same file unless `--continue-after-loop` is given; a loop eval case is added (ihororlovskyi/skills-aiassist#335).
+
 ## [0.0.26] - 2026-12-08 - [0.0.122]
 
 ### Changed

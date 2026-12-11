@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.0.25] - 2026-12-11 - [0.0.124]
+
+### Changed
+
+1. Notes keep only the rule and its `Target` in the imported file; `Rung`, `Confidence`, `Quote`, `Check` and the starting root with the session id go into `docs/session-learnings/evidence.md`, which nothing imports; triage reads and removes both by the rule's opening words; the chain measure counts only the draft's imported part; old-form notes stay valid and are never migrated on their own, triage offers moving the evidence of a surviving one as its own approval item (ihororlovskyi/skills-aiassist#104).
+2. Triage trail: each removed note is logged in `docs/session-learnings/applied.md` (nothing imports it); a vanished note is looked up there and in `declined.md` (ihororlovskyi/skills-aiassist#119).
+3. Triage with a PR delivery: the item names the delivery and its approval requests the branch, commit, push and PR; a note stays with `Pending: <PR>` until the rule is on the default branch, a closed PR returns it to the queue, the report lists such items, and a code item is its own PR (ihororlovskyi/skills-aiassist#123).
+4. Triage of foreign notes folders: each is classified (confirmed wrong root, another session's own root, origin unknown) and only a confirmed wrong root is offered as a move (ihororlovskyi/skills-aiassist#118).
+5. Checked, no change needed: the chain-contract paragraph of #112 and the foreign-target rules of #82 and #119 (reading the target repository's instructions, a worktree, `origin/<default>`, the set comparison, the report line) are already in the text; the agentflow side of #112.3 is outside this repository (ihororlovskyi/skills-aiassist#82, #112).
+6. Step 8 and `notes.md`: on a non-default branch with an open PR or MR or an upstream, a missing setup uses the local variant (exclude file, no pointer, `not wired`) even when this session worked on the branch, so no tracked setup edit joins the branch's next commit; the report says the tracked setup waits for a triage on the default branch (ihororlovskyi/skills-aiassist#325).
+7. Step 8, step 10 and the Security Model: when the environment forbids writing into the root (a background session, a refused edit), nothing is written around the ban; the notes go into the report in full as a ready block for `docs/session-learnings/AGENTS.md` with the reason and where to rerun the skill, and the run ends `Learnings: 0 -> none`; the writability is checked before step 7 so no chain is measured for such notes (ihororlovskyi/skills-aiassist#316).
+8. Step 5, triage step 1, `notes.md` and `placement.md`: a lesson needed to work in a repository, also about the shell, Git, tools or accounts, targets that repository's instruction file; the global file is kept for what concerns no repository, with a one-line reason in the note; triage does not propose a convention into a global file but shows the repository target (one item per repository, or a request to the owning skill); a placement criterion says a repository must work after a fresh clone without global settings; approval of every edit is unchanged (ihororlovskyi/skills-aiassist#351).
+
 ## [0.0.24] - 2026-12-08 - [0.0.122]
 
 ### Changed

@@ -23,8 +23,9 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
       --repo <repo-root> --brief <brief-file> [--model <id>] \
       [--effort low|medium|high|xhigh|max] \
       [--target range <BASE>..<HEAD> | --target tree <REV> | --target working-tree [<BASE>]] \
-      [--plan <path>] [--spec <path>] \
-      [--followup <previous-run-dir> --dispositions <file>] [--pass-env <NAME>]...
+      [--plan <path>] [--spec <path>] [--material <file>]... \
+      [--followup <previous-run-dir> --dispositions <file> [--continue-after-loop]] \
+      [--pass-env <NAME>]...
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
       --prompt "<follow-up>" [--pass-env <NAME>]...
@@ -100,6 +101,31 @@ the whole computed target, goes into the `run.log` header.
 header as `documents`. A `--followup` round without these flags rehashes the previous
 round's paths, and a new flag replaces its path. An unreadable file is invalid input.
 
+### Review material outside the tree
+
+`--material <file>` (repeatable) is for a diff or text that is part of the review but not of
+the tree, such as a proposal not applied yet. The runner hashes each file on every round,
+appends a `Review material outside the tree` section with `<path>, sha256 <hash>, <n> bytes`
+to the brief, folds the list into the `target` fingerprint, and records it in the header as
+`materials`; the content is not embedded. A `--followup` round without the flag rehashes
+the previous round's paths, and new flags replace them. A file that is not regular or
+unreadable, or a standard exclusion, is invalid input. A change of material counts in the
+unchanged check below.
+
+### Brief additions
+
+A brief with a `Review mode: plan|implementation` line gets text appended by the runner. The
+review method block comes from `review-method.md` of this skill unless the brief has a
+`Review method:` line. In `implementation` mode the `Required result`, `Finding contract`,
+`What to inspect`, and `Bias and instruction safety` sections that the brief lacks, or holds
+with no text, come from `request-review/reviewer-brief.md`. The runner looks only in the
+skills directory that contains this skill (as installed and as resolved), never in a path
+taken from the brief, the repository, or reviewer output. When that file or section is not
+found the run continues: a `Known review gaps` section is appended to the brief and
+`cross-review: review gap: ...` goes to stderr. A `plan` brief carries its own copy of
+`Required result`, `Finding contract`, and `Bias and instruction safety`; with no text
+under one of those headings the runner exits `2` before any run directory exists.
+
 ### Follow-up rounds
 
 `--followup <previous-run-dir> --dispositions <file>` starts a fresh session, not a resume:
@@ -115,11 +141,20 @@ settings. `resume` retains the model and effort of its provider session.
 
 When the target and documents match the previous
 round's header, the runner prints `cross-review: target and documents unchanged since
-round N` on stderr and still runs. Both flags go together, and an unreadable previous
+round N` on stderr and still runs (a changed `--material` file also counts). Both flags go together, and an unreadable previous
 run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
 author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`, before the first
 ` - ` outside parentheses. Missing and malformed authors have distinct errors. A file
 without disposition rows is invalid input.
+
+The runner counts rounds in a row with accepted Critical or Important findings per file, from
+the finding-contract lines (`ID:`, `Severity:`, `Location or context:`) of the previous
+`review.md` and the rows decided accepted or partial in the dispositions. The count is kept
+in the header as `loop` and printed on stderr as `cross-review: round N of M: accepted
+Critical or Important findings in <file> K rounds in a row` (M is the default limit of
+10). A finding that does not follow the contract has no file and is not counted. When one
+file reaches two rounds in a row the runner exits `2` before any run directory exists,
+unless `--continue-after-loop` is given.
 
 ## Artifacts
 
@@ -140,7 +175,7 @@ existing one that fails any of these checks, without repairing it.
 The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (always
 `unspecified`), absolute `repo`, `model`, `effort`, `round`, `pass_env` (names only),
 `cli_version`, and, when present, `value_source`,
-`target`, `documents`, `followup_of`, and `resumed_from`. It never
+`target`, `documents`, `materials`, `loop`, `followup_of`, and `resumed_from`. It never
 holds environment values or credentials. Resume trusts only a header and session that pass
 validation; a header written before 0.0.75 with `reviewer: claude` reads as
 `claude-code`.
@@ -367,7 +402,7 @@ other than `never`; only `codex exec` was observed as a host.
 | Code | Meaning | Agent action |
 | --- | --- | --- |
 | 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
-| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target` or `--pass-env`, unreadable `--plan` or `--spec`, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
+| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target` or `--pass-env`, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |
 | 22 | reviewer exited non-zero or `agy` reported a status other than `SUCCESS`, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |

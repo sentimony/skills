@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.18] - 2026-12-11 - [0.0.124]
+
+### Added
+
+- `--no-switch --exec -- gh ARGS...` runs `gh` itself with the arguments passed through unparsed (no shell, no re-splitting) and the stored token in the environment of that one process only; it returns the exit code of `gh` and never prints the token. `SKILL.md` prefers it and limits the `eval "$P gh ..."` form to arguments without spaces, quotes or shell syntax. New tests use a fake `gh` on a private `PATH` (ihororlovskyi/skills-aiassist#333).
+- A "GitLab API calls" section names the allowed way to call the API after `--gitlab`: a script file that loads `GITLAB_TOKEN` from the clone's `.env/.env` inside its own process, never exported to the session, never in argv, never printed. The "environment variable" ban now means the session environment, and the Security Model states the two token paths (ihororlovskyi/skills-aiassist#324).
+
 ## [0.0.17] - 2026-12-07 - [0.0.122]
 
 ### Changed
