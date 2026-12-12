@@ -620,6 +620,15 @@ class GhSwitchTest(unittest.TestCase):
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
         self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
 
+    def test_exec_ignores_a_flag_value_that_looks_like_a_repository(self):
+        self.set_acc("octo-home")
+        result = self.run_exec("probe", "pr", "edit", "7", "--body", "-R see docs/x")
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
+        result = self.run_exec("probe", "pr", "edit", "7", "--title", "-Rx/y")
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
+
     def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
         self.set_acc("octo-home")
         result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "probe", "-R", "c/d")

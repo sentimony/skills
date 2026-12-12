@@ -260,7 +260,7 @@ diff (step 5). Wait for both exits before step 7.
 python3 <skill-dir>/scripts/cross_review.py run --agent claude-code|codex|antigravity \
   --repo <repo-root> --brief <brief-file> [--model <id>] [--effort <level>] \
   [--target <kind> [<rev>]] [--plan <path>] [--spec <path>] [--material <file>]... \
-  [--followup <previous-run-dir> --dispositions <file> [--continue-after-loop]]
+  [--followup <previous-run-dir> --dispositions <file> [--continue-after-loop] [--no-material]]
 ```
 
 The reviewer gets an environment allowlist, not the host environment; add a missing

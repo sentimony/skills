@@ -1825,9 +1825,18 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     material_paths = [str(item) for item in materials or ()]
     if drop_materials and material_paths:
         raise CrossReviewError(EXIT_INVALID_INPUT, "--no-material cannot be combined with --material")
+    inherited = False
     if not material_paths and previous_meta is not None and not drop_materials:
         material_paths = _previous_materials(previous_meta)
-    material_list = compute_materials(material_paths)
+        inherited = bool(material_paths)
+    try:
+        material_list = compute_materials(material_paths)
+    except CrossReviewError as exc:
+        if not inherited:
+            raise
+        raise CrossReviewError(exc.code, "%s (inherited from the previous round: pass --material "
+                                         "FILE for a new one or --no-material to drop it)"
+                               % exc.message) from exc
     if material_list:
         extra["materials"] = material_list
     if kind_ref is not None:

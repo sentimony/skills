@@ -58,13 +58,24 @@ WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
 WRITE_PR = ("edit", "ready", "merge")
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
+# Flags whose separate value may look like anything, including "-R x/y": it is no repository.
+VALUE_FLAGS = ("-b", "--body", "-t", "--title", "-f", "-F", "--field", "--raw-field", "--input", "-q", "--jq",
+               "--template", "-m", "--message", "-a", "--assignee", "-l", "--label", "-B", "--base", "-H",
+               "--head", "--milestone", "-p", "--project", "-r", "--reviewer", "--body-file")
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
 
 
 def repo_from_args(gh_args):
     """The OWNER/REPO named by -R, --repo or --repo=... in the gh arguments, else an empty string."""
+    skip = False
     for index, arg in enumerate(gh_args):
+        if skip:
+            skip = False
+            continue
+        if arg in VALUE_FLAGS:
+            skip = True
+            continue
         if arg in ("-R", "--repo"):
             return gh_args[index + 1] if index + 1 < len(gh_args) else ""
         if arg.startswith("--repo="):

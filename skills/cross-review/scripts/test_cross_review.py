@@ -2819,8 +2819,9 @@ class MaterialTests(FakeCliCase):
         dispositions.write_text("F1: accepted (host) - fixed\n", encoding="utf-8")
         first, _ = self.run_codex(target=["working-tree"], materials=[self.material])
         self.material.unlink()
-        with self.assertRaises(cr.CrossReviewError):
+        with self.assertRaises(cr.CrossReviewError) as caught:
             self.run_codex(target=["working-tree"], followup=first, dispositions=dispositions)
+        self.assertIn("--no-material", caught.exception.message)
         dropped, _ = self.run_codex(target=["working-tree"], followup=first,
                                     dispositions=dispositions, drop_materials=True)
         self.assertNotIn("materials", self.header(dropped))
