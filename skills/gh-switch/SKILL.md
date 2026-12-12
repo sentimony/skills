@@ -93,9 +93,11 @@ a write in a project without an `accounts.md` row, run plain `--no-switch --writ
 in the same call, so the table's "tell the user" and "ask first" steps for the no-row, no-project-config
 and legacy lines do not happen before the run. Put `--exec`
 options before `--`; everything after it is `gh`'s.
-The write list is deliberately partial: `pr create`, `pr comment`, `pr close`, `pr review`, `issue ...`
-and `release ...` writes are not detected, so check the account by hand before them.
-An empty prefix before a write command (`pr edit`, `pr ready`, `pr merge`, `api -X
+The write list covers `pr` (`create`, `edit`, `ready`, `merge`, `close`, `reopen`, `comment`, `review`),
+`issue` (`create`, `edit`, `close`, `reopen`, `comment`, `delete`, `transfer`, `lock`, `unlock`) and
+`release` (`create`, `edit`, `delete`, `upload`); it is still partial (`repo`, `label`, `workflow`,
+`secret` and other groups are not detected), so check the account by hand before those.
+An empty prefix before a write command (the ones above, `api -X
 PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no
 method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under
 whatever account is active, so do not run it, and do not silence the helper's stderr (no

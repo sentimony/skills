@@ -55,7 +55,9 @@ PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
 WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_PR = ("edit", "ready", "merge")
+WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review")
+WRITE_ISSUE = ("create", "edit", "close", "reopen", "comment", "delete", "transfer", "lock", "unlock")
+WRITE_RELEASE = ("create", "edit", "delete", "upload")
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
 # Flags whose separate value may look like anything, including "-R x/y": it is no repository.
@@ -87,7 +89,7 @@ def repo_from_args(gh_args):
 
 
 def is_write_command(gh_args):
-    """True for the gh calls that change state: pr edit, pr ready, pr merge, api -X PATCH|POST|PUT|DELETE.
+    """True for the gh calls that change state: the `pr`, `issue` and `release` writes above and api -X PATCH|POST|PUT|DELETE.
 
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
@@ -101,8 +103,9 @@ def is_write_command(gh_args):
             skip = True
         elif not arg.startswith("-"):
             words.append(arg)
-    if words[:1] == ["pr"] and words[1:2] and words[1] in WRITE_PR:
-        return True
+    for group, writes in (("pr", WRITE_PR), ("issue", WRITE_ISSUE), ("release", WRITE_RELEASE)):
+        if words[:1] == [group] and words[1:2] and words[1] in writes:
+            return True
     if words[:1] != ["api"]:
         return False
     explicit = False
@@ -833,7 +836,7 @@ def main(argv=None):
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
     parser.add_argument("--write", action="store_true",
-                        help="with --no-switch: the next gh command writes (pr edit, pr ready, pr merge, "
+                        help="with --no-switch: the next gh command writes (pr/issue/release writes, "
                              "api -X PATCH|POST|PUT|DELETE); --exec detects this itself")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
