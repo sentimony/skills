@@ -258,6 +258,13 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn("skipped (negated) 3", out)
         self.assertIn("broken AGENTS.md:4  `docs/real-gone.md`", out)
 
+    def test_never_and_missing_do_not_hide_a_broken_path(self):
+        code, out = self.agents(
+            "Never edit `src/gone-a.ts` by hand.\nReport missing entries in `docs/gone-b.md`.\n")
+        self.assertNotIn("skipped (negated)", out)
+        self.assertIn("AGENTS.md:1  `src/gone-a.ts`", out)
+        self.assertIn("AGENTS.md:2  `docs/gone-b.md`", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")

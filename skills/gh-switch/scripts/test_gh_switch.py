@@ -597,6 +597,8 @@ class GhSwitchTest(unittest.TestCase):
         result = self.run_exec("probe", *awkward)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "probe-out\n")
+        self.assertIn("ran gh as octo-home", result.stderr)
+        self.assertNotIn("prefix the command", result.stderr)
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
         self.assertEqual(seen["args"], awkward)
         self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")

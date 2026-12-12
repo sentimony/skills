@@ -771,7 +771,10 @@ def exec_gh(message, gh_args, environ):
         if not token:
             raise Stop(STATE, f"could not read the stored credentials for {login}; gh not run")
         env["GH_TOKEN"] = token
-    if message:
+    if prefix:
+        # The paste-ready sentence would invite a rerun; the token is already in this process.
+        print(f"gh-switch: ran gh as {login}; account unchanged", file=sys.stderr)
+    elif message:
         print(message, file=sys.stderr)
     sys.stdout.flush()
     sys.stderr.flush()
