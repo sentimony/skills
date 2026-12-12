@@ -648,7 +648,8 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_exec_stops_a_write_command_without_any_account(self):
         # No row, no .env/.env line and nothing to adopt: the command would use the active account.
-        for gh_args in (("pr", "edit", "7"), ("pr", "-R", "o/r", "merge", "7"), ("api", "-X", "PATCH", "x")):
+        for gh_args in (("pr", "edit", "7"), ("pr", "-R", "o/r", "merge", "7"), ("api", "-X", "PATCH", "x"),
+                        ("pr", "create", "--draft"), ("issue", "transfer", "1", "o/r")):
             with self.subTest(gh_args):
                 result = self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args)
                 self.assertEqual(result.returncode, 2, result.stderr)
