@@ -126,6 +126,21 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertIn("<redacted>", out)
 
+    def test_every_github_token_prefix_is_masked(self):
+        for prefix in ("ghp_", "gho_", "ghu_", "ghs_", "ghr_"):
+            with self.subTest(prefix):
+                token = prefix + "B" * 20
+                path = self.transcript([user("bare %s end" % token, "t1")])
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertNotIn(token, out)
+
+    def test_a_transcript_with_invalid_utf8_is_read_not_a_traceback(self):
+        path = self.dir / "bad.jsonl"
+        path.write_bytes(json.dumps(user("fine", "t1")).encode("utf-8") + b"\n\xff\xfe broken\n")
+        code, out, _ = run(["--all", "--transcript", str(path)], self.dir)
+        self.assertEqual(code, 0)
+        self.assertIn("fine", out)
+
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
                    result("c", "Exit code 2\n" + "z" * 3000, "t3")]

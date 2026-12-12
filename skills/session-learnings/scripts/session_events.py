@@ -44,7 +44,7 @@ SECRET_VALUE_RE = re.compile(
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
     r'''([A-Za-z0-9_]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
     re.I)
-TOKEN_VALUE_RE = re.compile(r'''(?:ghp_|github_pat_|glpat-|\bsk-)[^\s"']+''')
+TOKEN_VALUE_RE = re.compile(r'''(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
 
 def _redact(text: str) -> str:
@@ -60,7 +60,7 @@ def _excerpt(text: str, width: int) -> str:
 
 def _load(path: Path) -> List[dict]:
     records = []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
                 record = json.loads(line)

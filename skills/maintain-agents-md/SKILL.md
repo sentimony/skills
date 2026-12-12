@@ -203,7 +203,7 @@ path and command checking is
 resolves paths in backticks against the instruction file's folder, the root and a suffix
 match, checks `pnpm|npm|yarn run <x>` against every `package.json` up to the root (then
 the clones named in the item or symlinked next to the file) and `make <x>` against the
-nearest Makefile, and prints `broken`, `ambiguous` and `skipped (<class>)` (route,
+nearest Makefile (then the same clones), and prints `broken`, `ambiguous` and `skipped (<class>)` (route,
 external repo, repo slug, action, gitignored, generated, pattern, url, home) with file and
 line; a bare `owner/repo` is a `repo slug` (with a dot in the repository part, as in
 `vercel/next.js`, and no such local directory it is `ambiguous`, since it may also be a

@@ -404,8 +404,8 @@ Shell and network: the skill reads instruction files and the session transcript 
 writes nothing; it prints excerpts of at most 300 characters (2000 for the record named by
 `--around`) of typed messages, failed results and the calls that failed or later worked,
 with values masked as `<redacted>`: a
-name holding TOKEN, SECRET, PASSWORD, PASS or KEY with its value, and `ghp_`, `github_pat_`,
-`glpat-` and `sk-` tokens; it makes no network call and starts no process), searches
+name holding TOKEN, SECRET, PASSWORD, PASS or KEY with its value, and `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`,
+`github_pat_`, `glpat-` and `sk-` tokens; it makes no network call and starts no process), searches
 the repositories the session used, and runs read-only commands to check candidates and
 measure instruction size, plus the project's own size-check script after recording, and
 the commands of a recipe note it drafted from this session, where that is local and safe;

@@ -657,7 +657,8 @@ class GhSwitchTest(unittest.TestCase):
         self.assert_silent_noop(self.run_helper())
 
     def test_write_detection(self):
-        for args in (["pr", "edit", "7"], ["pr", "ready", "7", "--undo"], ["pr", "merge", "7", "-R", "o/r"],
+        for args in (["pr", "edit", "7"], ["pr", "ready", "7", "--undo"], ["pr", "merge", "7", "-R", "o/r"], ["pr", "-R", "o/r", "merge", "7"],
+                     ["pr", "--repo", "o/r", "edit", "7"],
                      ["api", "-X", "PATCH", "repos/o/r"], ["api", "--method", "delete", "x"],
                      ["api", "-XPOST", "x"], ["api", "--method=PUT", "x"],
                      ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],
