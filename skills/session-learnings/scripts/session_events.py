@@ -242,7 +242,10 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
                             "ok": None}
                     calls[str(block.get("id"))] = call
                     order.append(call)
-        elif record.get("type") == "user" and isinstance(content, list):
+        # A record may hold typed text next to tool results (an interruption note, say), so the
+        # results are read for every user record with a block list, typed or not.
+        if record.get("type") == "user" and isinstance(content, list) \
+                and not record.get("isCompactSummary"):
             for block in content:
                 if not (isinstance(block, dict) and block.get("type") == "tool_result"):
                     continue
@@ -273,9 +276,7 @@ def find_transcript(home: Path, cwd: str, now: float) -> Tuple[Optional[Path], L
                          (SESSION_ENV, ".claude/projects/*/%s.jsonl")):
         ident = os.environ.get(env, "")
         if re.fullmatch(r"[A-Za-z0-9-]+", ident):
-            found = list(home.glob(pattern % ident))
-            if len(found) == 1:
-                own.append(found[0])
+            own.extend(home.glob(pattern % ident))
     if len(own) == 1:
         return own[0], []
     if own:

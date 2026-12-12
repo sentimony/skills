@@ -290,6 +290,34 @@ class SessionEventsTest(unittest.TestCase):
         _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
         self.assertIn("failed results: 2", out)
 
+    def test_an_id_matching_several_files_is_ambiguous(self):
+        home = self.dir / "home3"
+        for project in ("-a", "-b"):
+            path = home / (".claude/projects/%s/dup-1.jsonl" % project)
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(user("hi", "t1")) + "\n", encoding="utf-8")
+        saved = {k: os.environ.get(k) for k in (se.SESSION_ENV, se.CODEX_ENV)}
+        os.environ[se.SESSION_ENV] = "dup-1"
+        os.environ.pop(se.CODEX_ENV, None)
+        try:
+            code, _, _ = run(["--all"], home)
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        self.assertEqual(code, 3)
+
+    def test_failed_result_next_to_typed_text_is_listed(self):
+        mixed = {"type": "user", "timestamp": "t3", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "m", "content": "Exit code 1\nboom"},
+            {"type": "text", "text": "[Request interrupted by user]"}]}}
+        records = [call("m", "make", "t2"), mixed]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("failed results: 1", out)
+        self.assertIn("typed by the user: 1", out)
+
     def test_codex_shell_wrapper_gives_the_real_program(self):
         payload = {"arguments": json.dumps({"command": ["bash", "-lc", "git status"]})}
         self.assertEqual(se._codex_command(payload), "git status")

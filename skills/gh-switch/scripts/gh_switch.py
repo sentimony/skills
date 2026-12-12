@@ -790,7 +790,10 @@ def exec_gh(message, gh_args, environ):
         if not token:
             raise Stop(STATE, f"could not read the stored credentials for {login}; gh not run")
         env["GH_TOKEN"] = token
-    if message:
+    if prefix:
+        # The prefix sentence is for a caller that builds the command; gh runs here already.
+        print(f"gh-switch: running gh as {login}; token for this command only", file=sys.stderr)
+    elif message:
         print(message, file=sys.stderr)
     sys.stdout.flush()
     sys.stderr.flush()

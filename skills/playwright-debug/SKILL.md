@@ -181,11 +181,13 @@ No Pillow is needed; the browser decodes the PNGs.
     }
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     c.getContext('2d').putImageData(map, 0, 0);
-    return {count: n, rows: [...rows].sort((p, q) => p - q), map: c.toDataURL('image/png')};
+    return {count: n, rows: [...rows].sort((p, q) => p - q), map: c.toDataURL('image/png'),
+            sizes: [A.width, A.height, B.width, B.height]};
   }"""
   result = page.evaluate(js, [data_url_a, data_url_b, 48])  # run on any page, about:blank is enough
   ```
-  Group `rows` into bands before reporting. For a zoomed crop of one region from both
+  Group `rows` into bands before reporting, and report a difference in `sizes` first: only the
+  overlap is compared, so a missing section can read as `count` 0. For a zoomed crop of one region from both
   screenshots in one image, draw `drawImage(img, sx, sy, sw, sh, dx, dy, sw*k, sh*k)` of each onto
   one canvas, side by side.
 - **Coverage.** For parity or regression, shoot at least two window widths (a wide one and one

@@ -75,6 +75,11 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# Real heading", "  - real item", "# Next"])
 
+    def test_a_rule_followed_by_prose_with_a_colon_is_no_front_matter(self):
+        path = self.write("i.md", "---\nNote: read this first.\n\nSome prose here.\n---\n# Next\n")
+        _, out, _ = run([path])
+        self.assertIn("  Note: read this first.", out.splitlines())
+
     def test_skips_fences_and_front_matter(self):
         path = self.write("b.md", "---\nname: x\n---\n# H\n\n```\n# not a heading\n- not an item\n```\n\n- real\n")
         _, out, _ = run([path])

@@ -153,7 +153,11 @@ def negated(line, text):
 def spans(path):
     """Yield (line number, text, in_fence) for backtick spans and fenced lines."""
     fence = None
-    for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    for number, line in enumerate(text.splitlines(), 1):
         marker = re.match(r"^\s*(```|~~~)", line)
         if marker:
             fence = None if fence == marker.group(1) else (fence or marker.group(1))
@@ -526,7 +530,12 @@ def main(argv=None):
     linked_counts = Counter()
     for file, origin in [(f, None) for f in files] + [(root / l, o) for l, o in linked.items()]:
         rel_file = file.relative_to(root).as_posix()
-        source = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        try:
+            source = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            lines.append("broken %s:1  cannot read the file" % rel_file)
+            counts["broken"] += 1
+            continue
         for number, text, in_fence in spans(file):
             named = named_clones(root, source, number)
             clones = named + [c for c in path_clones(root, rel_file) + sibling_clones(

@@ -628,7 +628,10 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_exec_returns_the_exit_code_of_gh(self):
         self.set_acc("octo-home")
-        self.assertEqual(self.run_exec("probe", rc="3").returncode, 3)
+        result = self.run_exec("probe", rc="4")
+        self.assertEqual(result.returncode, 4)
+        self.assertIn("gh-switch: running gh as octo-home", result.stderr)
+        self.assertNotIn("prefix the command", result.stderr)
 
     def test_exec_without_a_row_runs_gh_as_is_without_a_token(self):
         result = self.run_exec("probe", "x")

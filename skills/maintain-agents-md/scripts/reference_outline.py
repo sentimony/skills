@@ -32,11 +32,14 @@ def outline(text):
     lines = text.splitlines()
     out = []
     index = 0
-    first = next((l for l in lines[1:] if l.strip()), "")
-    if lines and lines[0].strip() == "---" and re.match(r"^[\w.-]+\s*:", first):
+    if lines and lines[0].strip() == "---":
         for end in range(1, len(lines)):
-            if lines[end].strip() == "---":
-                index = end + 1
+            if lines[end].strip() in ("---", "..."):
+                inner = [l for l in lines[1:end] if l.strip()]
+                # Front matter holds YAML only: key lines, list items, indented continuations.
+                if inner and all(re.match(r"^(?:[\w.-]+\s*:|\s+\S|-\s|#)", l) for l in inner) \
+                        and re.match(r"^[\w.-]+\s*:", inner[0]):
+                    index = end + 1
                 break
     fence = None
     in_block = False

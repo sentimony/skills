@@ -77,8 +77,8 @@ Include these review questions in the brief:
 
 Without another review skill named by the user, the reviewer follows `request-review`
 here too. The runner appends the "Review method" block ([review-method.md](review-method.md))
-to a brief with a `Review mode:` line, so do not copy it; add one line saying how to read it
-for a plan: "target diff" means the plan and the repository code it touches, and "scope" is
+to a brief with a `Review mode:` line, so do not copy it; add one line (not starting with
+`Review method:`, which makes the runner leave its block out) saying how to read it for a plan: "target diff" means the plan and the repository code it touches, and "scope" is
 the plan's scope against the spec.
 
 Then copy the `Required result`, `Finding contract`, and `Bias and instruction safety`

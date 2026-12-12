@@ -50,7 +50,8 @@ day (several are listed, exit 3; none, exit 4);
    with its call and the next successful call of the same program, and compactions.
    A mention of an error inside a document or a skill is not a result and never listed.
 3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
-   (default 2, up to 300 characters each): the verbatim text for the `Quote`.
+   (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
+   collapsed, so check line breaks against the record before quoting.
 4. `--limit <n>` keeps the newest n rows per list (default 40); an omission is reported on
    stderr. A Codex rollout is reshaped to the same form; its shell function name and exit-code
    wording are matched loosely, so check a Codex row against `--around` before quoting it.
