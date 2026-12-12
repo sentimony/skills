@@ -13,6 +13,9 @@ Usage:
   python png_colors.py shot.png --box 10,10,40,20   # mean color of x,y,w,h
   python png_colors.py shot.png --top 12 --tolerance 24
 
+The decoder is pure Python, so a full-size Retina screenshot takes tens of seconds: crop
+it first (for example `sips -c <h> <w> in.png --out /tmp/crop.png`) when only a region matters.
+
 If the page can be opened, getComputedStyle of the element is more exact than a
 screenshot pixel; use this for an image of an app you cannot open.
 """

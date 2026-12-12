@@ -125,6 +125,30 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertIn("<redacted>", out)
 
+    def test_more_credential_forms_are_masked(self):
+        for raw in ("token gho_abcdef123456", "Authorization: Bearer abc.def-123",
+                    "curl -H 'PRIVATE-TOKEN: abc123'", "tool --token abc123 run",
+                    "ghs_abcdef123456", "ghu_abcdef123456"):
+            masked = se._redact(raw)
+            self.assertIn("<redacted>", masked, raw)
+            for secret in ("abcdef123456", "abc.def-123", "abc123"):
+                self.assertNotIn(secret, masked, raw)
+
+    def test_message_saved_as_blocks_is_typed_and_tool_results_are_not(self):
+        blocks = {"type": "user", "timestamp": "t1", "message": {"content": [
+            {"type": "image", "source": {}}, {"type": "text", "text": "look at this"}]}}
+        tool = {"type": "user", "timestamp": "t2", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "x", "content": "ok"}]}}
+        _, out, _ = run(["--all", "--transcript", self.transcript([blocks, tool])], self.dir)
+        self.assertIn("typed by the user: 1", out)
+
+    def test_invalid_utf8_in_a_transcript_does_not_crash(self):
+        path = self.dir / "bad.jsonl"
+        path.write_bytes(json.dumps(user("hi", "t1")).encode() + b"\n\xff\xfe\n")
+        code, out, _ = run(["--all", "--transcript", str(path)], self.dir)
+        self.assertEqual(code, 0)
+        self.assertIn("typed by the user: 1", out)
+
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
                    result("c", "Exit code 2\n" + "z" * 3000, "t3")]

@@ -37,19 +37,23 @@ CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
 EXIT_CODE_RE = re.compile(
     r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)")
-# Same masking as skills_used.py of the fdb skill.
+# Mask values of secret-looking names, bearer credentials and well-known token prefixes.
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
-    r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
+    r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_-]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
+    r'''([A-Za-z0-9_-]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
     re.I)
-TOKEN_VALUE_RE = re.compile(r'''(?:ghp_|github_pat_|glpat-|\bsk-)[^\s"']+''')
+# A credential after a space: "Bearer <value>" or "--token <value>".
+SPACED_VALUE_RE = re.compile(
+    r'''(\bBearer\s+|--(?:token|password|passwd|secret|api-key|access-token)\s+)([^\s"']+)''', re.I)
+TOKEN_VALUE_RE = re.compile(r'''(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
 
 def _redact(text: str) -> str:
-    return TOKEN_VALUE_RE.sub("<redacted>", SECRET_VALUE_RE.sub(
-        lambda match: match.group(1) + "<redacted>", text))
+    text = SECRET_VALUE_RE.sub(lambda match: match.group(1) + "<redacted>", text)
+    text = SPACED_VALUE_RE.sub(lambda match: match.group(1) + "<redacted>", text)
+    return TOKEN_VALUE_RE.sub("<redacted>", text)
 
 
 def _excerpt(text: str, width: int) -> str:
@@ -60,7 +64,7 @@ def _excerpt(text: str, width: int) -> str:
 
 def _load(path: Path) -> List[dict]:
     records = []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
                 record = json.loads(line)
@@ -146,7 +150,12 @@ def _typed(record: dict) -> bool:
     # Notifications of background agents and system reminders arrive as user records too;
     # they count only when the user's own text remains around them.
     content = _content(record)
-    if record.get("type") != "user" or record.get("isMeta") or not isinstance(content, str):
+    # A message saved as a list of blocks (text plus an image) counts by its text blocks;
+    # a tool result list has none, so it stays out.
+    if record.get("type") != "user" or record.get("isMeta"):
+        return False
+    content = _visible_text(content)
+    if not content:
         return False
     # Claude Code writes the compaction summary as a string user record; it is no typed text.
     if record.get("isCompactSummary"):
@@ -204,7 +213,7 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
                 compactions.append((n, ts, "compaction summary"))
         elif _typed(record):
             if n > start:
-                text = content
+                text = _visible_text(content)
                 if "<command-name>" in text:
                     text = re.sub(r"</?command-[a-z]+>", " ", text)
                 typed.append((n, ts, _excerpt(HARNESS_BLOCK_RE.sub("", text), USER_WIDTH)))
@@ -332,7 +341,11 @@ def main(argv: List[str], home: Optional[Path] = None, now: Optional[float] = No
             return EXIT_IO
         if transcript is None:
             for p in candidates:
-                print("%s\t%s" % (p, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(p.stat().st_mtime))))
+                try:
+                    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(p.stat().st_mtime))
+                except OSError:
+                    stamp = "unknown"
+                print("%s\t%s" % (p, stamp))
             if candidates:
                 return EXIT_AMBIGUOUS
             print("no transcript of this session found", file=sys.stderr)

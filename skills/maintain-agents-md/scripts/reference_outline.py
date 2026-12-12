@@ -52,7 +52,7 @@ def outline(text):
             continue
         if HEADING.match(line):
             out.append(line.strip())
-            in_block = True
+            in_block = False
             continue
         item = ITEM.match(line)
         if item:

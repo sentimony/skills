@@ -2905,6 +2905,8 @@ class ReviewLoopTests(FakeCliCase):
                                   + "ID: F3\nSeverity: Minor\nLocation or context: none\n")
         self.assertEqual(found, [("F1", "Important", "skill/a.py"),
                                  ("F2", "Critical", "skill/a.py"), ("F3", "Minor", None)])
+        dotted = cr.parse_findings("ID: F4\nSeverity: Minor\nLocation: ./.github/workflows/ci.yml:3\n")
+        self.assertEqual(dotted, [("F4", "Minor", ".github/workflows/ci.yml")])
         text = ("F1: accepted (host) - ok\nR2: rejected (host, received-review: ACCEPT) - no\n"
                 "- R3: deferred (owner 2026-12-08: \"accepted later\") - x\n"
                 "R4: partially fixed (host) - y\n")

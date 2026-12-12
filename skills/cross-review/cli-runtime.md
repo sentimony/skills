@@ -141,8 +141,8 @@ settings. `resume` retains the model and effort of its provider session.
 
 When the target and documents match the previous
 round's header, the runner prints `cross-review: target and documents unchanged since
-round N` on stderr and still runs (a changed `--material` file also counts). Both flags go together, and an unreadable previous
-run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
+round N` on stderr and still runs (a changed `--material` file also counts). Both flags go
+together, and an unreadable previous run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
 author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`, before the first
 ` - ` outside parentheses. Missing and malformed authors have distinct errors. A file
 without disposition rows is invalid input.
