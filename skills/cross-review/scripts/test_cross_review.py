@@ -2791,13 +2791,20 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertEqual(self.last_stdin()["stdin"], brief)
 
-    def test_a_fence_in_a_list_item_is_not_recognized(self):
-        # Documented in cli-runtime.md: only top-level fences hide control lines.
+    def test_an_unclosed_fence_runs_to_the_end_of_the_brief(self):
+        # Documented in cli-runtime.md: close the fence; controls after an unclosed one do not count.
+        brief = "1. Evidence\n\n  ~~~text\n  sample\n\nReview mode: implementation\n"
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertEqual(self.last_stdin()["stdin"], brief)
+
+    def test_a_fence_marker_indented_four_spaces_is_text(self):
+        # Documented in cli-runtime.md: a marker indented four spaces or more is plain text.
         brief = "10. Evidence\n\n    ~~~text\n    Review mode: implementation\n    ~~~\n"
         self.write_brief(brief)
         self.run_codex()
         self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
-        brief = "10. Evidence\n\n    ~~~text\n    sample\n\nReview mode: implementation\n"
+        brief = "10. Evidence\n\n    ~~~text\n    sample\n    ~~~\n\nReview mode: implementation\n"
         self.write_brief(brief)
         self.run_codex()
         self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
