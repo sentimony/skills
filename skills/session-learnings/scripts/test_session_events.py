@@ -143,12 +143,18 @@ class SessionEventsTest(unittest.TestCase):
             self.assertIn("<redacted>", out)
 
     def test_triple_quoted_value_with_an_escaped_delimiter_is_masked(self):
-        records = [user('API_KEY = """head \\""" tail-one tail-two""" and PASSWORD = \'\'\'a \\\'\'\' b-tail\'\'\' end', "t1")]
-        path = self.transcript(records)
-        for argv in (["--all"], ["--around", "1"]):
-            _, out, _ = run(argv + ["--transcript", path], self.dir)
-            for leaked in ("head", "tail-one", "tail-two", "b-tail"):
-                self.assertNotIn(leaked, out)
+        for text, leaked in (
+                ('API_KEY = """head \\""" tail-one tail-two""" and PASSWORD = \'\'\'a \\\'\'\' b-tail\'\'\' end',
+                 ("head", "tail-one", "tail-two", "b-tail")),
+                ('API_KEY = """private text\\', ("private", "text")),
+                ("PASSWORD = '''private text\\", ("private", "text"))):
+            path = self.transcript([user(text, "t1")])
+            for argv in (["--all"], ["--around", "1"]):
+                code, out, _ = run(argv + ["--transcript", path], self.dir)
+                self.assertEqual(code, 0)
+                self.assertIn("<redacted>", out)
+                for word in leaked:
+                    self.assertNotIn(word, out)
 
     def test_user_text_in_content_blocks_is_typed(self):
         records = [{"type": "user", "timestamp": "t1", "message": {"content": [

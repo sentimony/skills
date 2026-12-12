@@ -654,7 +654,7 @@ METHOD_FILE = "review-method.md"
 IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspect",
                            "Bias and instruction safety")
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
-_FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # four spaces or more is not a fence
+_FENCE_LINE = re.compile(r"^([ \t]*)(`{3,}|~{3,})(.*)$")
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
 _METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")
@@ -693,20 +693,23 @@ def _read_part(path: Path) -> Optional[str]:
 
 def _scan_fences(text: str):
     """(line, inside) for each line of text; a fence marker line counts as inside. A fence opens
-    with three or more backticks or tildes and closes with the same character at least as long
-    and nothing after it, so a shorter run inside a longer fence stays text."""
+    with three or more backticks or tildes (at any indentation, as in a list item) and closes with
+    the same character at least as long, nothing after it, and an indentation of at most three
+    spaces more than the opener: a shorter run inside a longer fence stays text, and so does a
+    marker indented four spaces further."""
     marker = None
     for line in text.splitlines():
         match = _FENCE_LINE.match(line)
+        indent = len(match.group(1).expandtabs(4)) if match else 0
         if marker is None:
-            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
-                marker = match.group(1)
+            if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
+                marker, opened = match.group(2), indent
                 yield line, True
             else:
                 yield line, False
         else:
-            if (match and match.group(1)[0] == marker[0] and len(match.group(1)) >= len(marker)
-                    and not match.group(2).strip()):
+            if (match and match.group(2)[0] == marker[0] and len(match.group(2)) >= len(marker)
+                    and not match.group(3).strip() and indent <= opened + 3):
                 marker = None
             yield line, True
 
