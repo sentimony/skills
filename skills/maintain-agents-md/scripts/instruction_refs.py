@@ -444,11 +444,14 @@ def check_span(text, in_fence, folder, index, clones=(), parents=()):
     return classify_path(path, folder.relative_to(root).as_posix(), index, clones, parents)
 
 
-def inside_root(root, rel):
-    """True for a regular file whose real path (symlinks followed) stays inside the root."""
+def inside_root(root, rel, excludes=()):
+    """True for a regular file whose real path (symlinks followed) stays inside the root
+    and outside the excluded paths."""
     path = root / rel
     try:
-        return path.is_file() and path.resolve().is_relative_to(root.resolve())
+        real = path.resolve()
+        return (path.is_file() and real.is_relative_to(root.resolve())
+                and not excluded(real.relative_to(root.resolve()).as_posix(), excludes))
     except (OSError, ValueError):
         return False
 
@@ -478,7 +481,7 @@ def linked_files(root, files, index, excludes):
                     hits = [h for h in suffix if h in index.file_set] if len(suffix) == 1 else []
             for hit in hits:
                 if hit not in known and hit not in found and not excluded(hit, excludes) \
-                        and not set(hit.split("/")) & SKIPPED_DIRS and inside_root(root, hit):
+                        and not set(hit.split("/")) & SKIPPED_DIRS and inside_root(root, hit, excludes):
                     found[hit] = file.relative_to(root).as_posix()
     return found
 

@@ -63,12 +63,8 @@ VALUE_FLAGS = ("-R", "--repo", "--hostname", "-H", "--header", "-q", "--jq", "-t
                "-X", "--method") + BODY_FLAGS
 
 
-def is_write_command(gh_args):
-    """True for the gh calls that change state: pr edit, pr ready, pr merge, api -X PATCH|POST|PUT|DELETE.
-
-    `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
-    defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
-    """
+def command_words(gh_args):
+    """The command words of gh arguments: flags and the values of value flags left out."""
     words, skip = [], False
     for arg in gh_args:
         if skip:
@@ -77,6 +73,16 @@ def is_write_command(gh_args):
             skip = True
         elif not arg.startswith("-"):
             words.append(arg)
+    return words
+
+
+def is_write_command(gh_args):
+    """True for the gh calls that change state: pr edit, pr ready, pr merge, api -X PATCH|POST|PUT|DELETE.
+
+    `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
+    defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
+    """
+    words = command_words(gh_args)
     if words[:1] == ["pr"] and words[1:2] and words[1] in WRITE_PR:
         return True
     if words[:1] != ["api"]:
@@ -630,6 +636,11 @@ def ensure(cwd, target, environ, switch=True, write=False):
     if login is not None:
         return select(login, environ, switch)
     if not repos:
+        if write and not switch:
+            raise Stop(CONFIG, "a write command was not run because this clone has no github.com remote, so no "
+                               "account of this project applies; run gh yourself with the account that owns the "
+                               "target, in the form GH_TOKEN=\"$(gh auth token --hostname github.com --user "
+                               "<login>)\" gh ...")
         # With --no-switch an empty stdout would look like a failed read, so say it once on stderr.
         return None if switch else NO_REMOTE.format(cwd=shlex.quote(str(cwd)))
     if has_legacy(root, "GH_ACC"):
@@ -831,6 +842,9 @@ def main(argv=None):
         parser.error("--exec needs --no-switch and cannot be combined with --gitlab or --migrate")
     if args.exec_gh and (not gh_args or gh_args[0] != "gh"):
         parser.error("--exec needs '-- gh ARGS...' after the options")
+    if args.exec_gh and command_words(gh_args[1:])[:1] == ["auth"]:
+        # gh auth token prints the GH_TOKEN it is given, and the account is the helper's job.
+        parser.error("--exec does not run 'gh auth ...': the token would reach the session")
     if gh_args and not args.exec_gh:
         parser.error("arguments after -- need --exec")
     gh_args = gh_args[1:]

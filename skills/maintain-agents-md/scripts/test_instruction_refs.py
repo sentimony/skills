@@ -305,6 +305,17 @@ class InstructionRefsTest(unittest.TestCase):
                 item.unlink()
             outside.rmdir()
 
+    def test_a_linked_symlink_into_an_excluded_path_is_not_read(self):
+        write(self.root / "private" / "guide.md", "Read `docs/hidden-only.md`.\n")
+        (self.root / "docs").mkdir()
+        try:
+            (self.root / "docs" / "guide.md").symlink_to(self.root / "private" / "guide.md")
+        except OSError:
+            self.skipTest("symlinks are not available")
+        write(self.root / "AGENTS.md", "See `docs/guide.md`.\n")
+        code, out = run([str(self.root), "--exclude", "private"])
+        self.assertNotIn("hidden-only", out)
+
     def test_exclude_also_removes_suffix_matches(self):
         write(self.root / "a" / "setup.sh")
         write(self.root / "docs" / "evals" / "fx" / "setup.sh")

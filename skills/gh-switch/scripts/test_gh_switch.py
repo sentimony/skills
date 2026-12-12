@@ -623,6 +623,22 @@ class GhSwitchTest(unittest.TestCase):
         read = self.run_exec("probe", "pr", "view", "7")
         self.assertEqual(read.returncode, 0, read.stderr)
 
+    def test_exec_never_runs_gh_auth(self):
+        self.allow_token = True
+        self.set_acc("octo-home")
+        for gh_args in (("auth", "token"), ("-R", "o/r", "auth", "status", "--show-token")):
+            with self.subTest(gh_args):
+                result = self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn("FAKE-GH-TOKEN", result.stdout + result.stderr)
+
+    def test_exec_stops_a_write_in_a_clone_without_a_github_remote(self):
+        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:io/okr.git")
+        result = self.run_helper("--no-switch", "--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no github.com remote", result.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_exec_runs_gh_in_the_checked_directory(self):
         self.set_acc("octo-home")
         result = self.run_exec("probe", "x")
