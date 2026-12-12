@@ -162,7 +162,7 @@ Arguments:
    step 3 (fourth stop).
    Then run `git status --short` (counts instead when the repository's rules restrict file
    names: `restricted-names.md`), `git diff --stat`,
-   `git diff --staged --stat`, and `git log --oneline -10` for the branch's message
+   `git diff --staged --stat` (`--shortstat` instead under that rule), and `git log --oneline -10` for the branch's message
    conventions, and note `git rev-parse HEAD` for the step 7 check. A clean tree ends the run with "no changes to commit" and nothing else
    only when no repository in scope has changes; a clean current repository never ends
    the commit in another one (step 0). Exception: with `push`, `pr` or `pr-draft` a clean
