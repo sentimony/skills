@@ -156,6 +156,17 @@ class SessionEventsTest(unittest.TestCase):
                 for word in leaked:
                     self.assertNotIn(word, out)
 
+    def test_invalid_utf8_and_odd_tool_input_do_not_crash(self):
+        path = self.dir / "bad.jsonl"
+        good = json.dumps(user("use pnpm here", "t1")).encode()
+        odd = json.dumps({"type": "assistant", "timestamp": "t2", "message": {"content": [
+            {"type": "tool_use", "id": "c9", "name": "Bash", "input": "not a dict"}]}}).encode()
+        path.write_bytes(good + b"\n" + b"\xff\xfe broken\n" + odd + b"\n")
+        for argv in (["--all"], ["--around", "2"]):
+            code, out, _ = run(argv + ["--transcript", str(path)], self.dir)
+            self.assertEqual(code, 0)
+            self.assertTrue(out)
+
     def test_user_text_in_content_blocks_is_typed(self):
         records = [{"type": "user", "timestamp": "t1", "message": {"content": [
             {"type": "image", "source": {}}, {"type": "text", "text": "this layout is wrong"}]}}]

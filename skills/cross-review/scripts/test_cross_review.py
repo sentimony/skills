@@ -2840,7 +2840,8 @@ class BriefAdditionTests(FakeCliCase):
     def test_finding_location_names_files_without_an_extension(self):
         for location, expected in (("Dockerfile:12", "Dockerfile"), ("ops/Makefile:3", "ops/Makefile"),
                                    ("src/a.py:1", "src/a.py"), ("ops.v1/Makefile:3", "ops.v1/Makefile"),
-                                   ("ops.v1/Dockerfile:8", "ops.v1/Dockerfile"), ("a.py.", "a.py")):
+                                   ("ops.v1/Dockerfile:8", "ops.v1/Dockerfile"), (".github/workflows/ci.yml:4", ".github/workflows/ci.yml"),
+                                   ("./src/a.py:2", "src/a.py"), ("a.py.", "a.py")):
             found = cr.parse_findings("ID: R1-F1\nSeverity: Important\nLocation: %s\n" % location)
             self.assertEqual(found, [("R1-F1", "Important", expected)])
 

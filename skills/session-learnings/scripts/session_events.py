@@ -65,7 +65,7 @@ def _excerpt(text: str, width: int) -> str:
 
 def _load(path: Path) -> List[dict]:
     records = []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
                 record = json.loads(line)
@@ -229,7 +229,7 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
         elif record.get("type") == "assistant" and isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    inp = block.get("input") or {}
+                    inp = block.get("input") if isinstance(block.get("input"), dict) else {}
                     call = {"n": n, "ts": ts, "name": str(block.get("name", "")),
                             "cmd": str(inp.get("command") or inp.get("file_path") or ""),
                             "ok": None}
@@ -290,7 +290,7 @@ def print_around(records: List[dict], target: int, context: int) -> None:
                 if block.get("type") == "text":
                     parts.append("%s: %s" % (record.get("type"), block.get("text", "")))
                 elif block.get("type") == "tool_use":
-                    inp = block.get("input") or {}
+                    inp = block.get("input") if isinstance(block.get("input"), dict) else {}
                     parts.append("tool_use %s: %s" % (block.get("name"), inp.get("command")
                                                       or inp.get("file_path") or ""))
                 elif block.get("type") == "tool_result":

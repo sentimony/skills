@@ -844,7 +844,7 @@ def _previous_materials(meta: Mapping) -> list:
 _FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
 _FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
 _FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
-_LOCATION_TOKEN = re.compile(r"[\w@+~-][\w@+~./-]*")
+_LOCATION_TOKEN = re.compile(r"(?:\.{1,2}/)*\.?[\w@+~-][\w@+~./-]*")
 _EXTENSION = re.compile(r"\.[A-Za-z0-9]+$")
 # Well-known files with no extension.
 _EXTENSIONLESS = frozenset((
@@ -888,7 +888,7 @@ def parse_findings(review: str) -> list:
         if match and current["file"] is None:
             path = _location_file(match.group(1))
             if path:
-                current["file"] = path.lstrip("./") or None
+                current["file"] = (path[2:] if path.startswith("./") else path) or None
     return [(item["id"], item["severity"], item["file"]) for item in found]
 
 
