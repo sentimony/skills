@@ -55,8 +55,10 @@ PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
 WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review")
-WRITE_ISSUE = ("create", "edit", "close", "reopen", "comment", "delete", "transfer", "lock", "unlock")
+WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review",
+            "update-branch", "lock", "unlock")
+WRITE_ISSUE = ("create", "edit", "close", "reopen", "comment", "delete", "transfer", "lock", "unlock",
+               "pin", "unpin", "develop")
 WRITE_RELEASE = ("create", "edit", "delete", "upload")
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")

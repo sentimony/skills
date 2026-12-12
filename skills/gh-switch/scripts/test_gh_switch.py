@@ -687,7 +687,8 @@ class GhSwitchTest(unittest.TestCase):
                      ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"],
                      ["pr", "create", "--title", "t"], ["pr", "close", "7"], ["pr", "comment", "7", "-b", "x"],
                      ["pr", "review", "7", "--approve"], ["issue", "create", "-R", "o/r"], ["issue", "edit", "1"],
-                     ["issue", "comment", "1"], ["release", "create", "v1"], ["release", "upload", "v1", "f"]):
+                     ["issue", "comment", "1"], ["pr", "update-branch", "7"], ["pr", "lock", "7"], ["issue", "pin", "1"],
+                     ["issue", "develop", "1"], ["issue", "unpin", "1"], ["pr", "unlock", "7"], ["release", "create", "v1"], ["release", "upload", "v1", "f"]):
             with self.subTest(args):
                 self.assertTrue(gh_switch.is_write_command(args))
         for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "view", "1"], ["release", "list"], ["pr", "list"],
