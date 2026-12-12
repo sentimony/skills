@@ -122,7 +122,7 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   `gh pr view <URL>`) are not covered by `--target`, so the helper gives no target-mismatch
   error for them: stay on the project's account from the cwd, or check the exit codes table.
 - `--no-switch`: check without `gh auth switch` and print the per-command token prefix.
-- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself), so a project whose `GH_ACC` is only in `.env/.env` stops with exit 2 instead of an empty prefix.
+- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself), so a project whose `GH_ACC` is only in `.env/.env`, or with no row and no account to choose, stops with exit 2 instead of an empty prefix.
 - `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the GitLab token instead of the gh account; `--target` does not apply.
