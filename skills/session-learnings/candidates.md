@@ -34,12 +34,15 @@ Target: <file and section>
 
 `python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
 transcript, prints bounded excerpts with secret values masked (assignments to names with TOKEN, SECRET, PASSWORD, PASS or KEY,
-quoted values to the closing quote, Authorization header values and Bearer credentials, values of secret-named `--options` (quoted values and the next argument too), and common token prefixes; derived from `fdb`'s
+quoted values to the closing quote, and common token prefixes; derived from `fdb`'s
 `skills_used.py`, not identical to it), makes no network call and writes nothing. It finds the transcript by the
 session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one transcript of
 the working directory touched in the last day (several are listed, exit 3; none, exit 4);
 `--transcript <file>` skips the search. A subagent's transcript is read with
-`--transcript`; the search finds the main session only.
+`--transcript`; the search finds the main session only. The masking is a best-effort filter, not a
+guarantee: a credential passed as a command line argument (`--password x`, an `Authorization:`
+header) or in a form no pattern names is not masked, so a note never quotes a command line or a
+transcript line that carries one, whatever the script printed.
 
 1. Default: the events after the previous `Learnings: <n> -> <file>` line of an assistant
    message (the whole session when there is none); `--all` takes the whole session.

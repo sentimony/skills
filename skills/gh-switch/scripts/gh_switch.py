@@ -87,8 +87,7 @@ def is_write_command(gh_args):
         elif not arg.startswith("-"):
             words.append(arg)
     if words[:1] and words[0] in WRITE_COMMANDS and words[1:2] and words[1] in WRITE_COMMANDS[words[0]]:
-        # `gh issue develop --list` only reads; without it the command creates a linked branch.
-        return not (words[:2] == ["issue", "develop"] and any(a in ("-l", "--list") for a in gh_args))
+        return True
     if words[:1] != ["api"]:
         return False
     explicit = False

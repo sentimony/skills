@@ -6,7 +6,6 @@ import json
 import os
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -134,28 +133,6 @@ class SessionEventsTest(unittest.TestCase):
             _, out, _ = run(argv + ["--transcript", path], self.dir)
             for leaked in ("two words secret", "words", "x y z", "gho_B", "xoxb-1", "AKIACCC"):
                 self.assertNotIn(leaked, out)
-
-    def test_authorization_headers_and_secret_options_are_masked(self):
-        records = [user('curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload" -H "Authorization: Basic dTpw" '
-                        'tool --password hunter2 --api-key=abc123xyz --token  tok-9876 '
-                        "--secret 'first second' --passwd \"third fourth\" --no-secret-here", "t1")]
-        path = self.transcript(records)
-        for argv in (["--all"], ["--around", "1"]):
-            _, out, _ = run(argv + ["--transcript", path], self.dir)
-            for leaked in ("eyJhbGci", "dTpw", "hunter2", "abc123xyz", "tok-9876", "first", "second", "third",
-                           "fourth"):
-                self.assertNotIn(leaked, out)
-            self.assertIn("--no-secret-here", out)
-
-    def test_ordinary_words_around_credentials_stay_readable(self):
-        text = "Set the token lifetime to one hour, use Basic auth later, the Bearer scheme and Bearer authentication"
-        _, out, _ = run(["--all", "--transcript", self.transcript([user(text, "t1")])], self.dir)
-        self.assertIn(text, out)
-
-    def test_a_long_run_of_hyphens_is_redacted_in_linear_time(self):
-        started = time.time()
-        _, out, _ = run(["--all", "--transcript", self.transcript([user("-" * 200000 + " tail", "t1")])], self.dir)
-        self.assertLess(time.time() - started, 5)
 
     def test_triple_quoted_values_are_masked(self):
         records = [user('config API_KEY = """line one secret\nline two secret""" done', "t1")]

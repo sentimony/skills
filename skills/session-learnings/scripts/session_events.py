@@ -53,24 +53,9 @@ TOKEN_VALUE_RE = re.compile(
     r'''(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|\bsk-|\bAKIA)[^\s"']+''')
 
 
-# Credentials that follow no `name=value` shape: the value of an Authorization header, a Bearer
-# credential, and the value of a secret-named command line option (also quoted, or the next
-# argument). An option starts only after a non-option character, so a run of hyphens is scanned once.
-AUTH_HEADER_RE = re.compile(
-    r"""(\bAuthorization["']?\s*[:=]\s*["']?)(?:(?:Bearer|Basic|Token|Digest)\s+)?[^\s"']+""", re.I)
-# A token has at least one character that is not a letter, so "Bearer authentication" stays readable.
-BEARER_RE = re.compile(r"\bBearer\s+(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}")
-OPTION_VALUE_RE = re.compile(
-    r"""(?<![A-Za-z0-9-])(--[A-Za-z0-9-]*(?:token|secret|password|passwd|pass|key)[A-Za-z0-9-]*)([ =]+)"""
-    r"""("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|(?!--)[^\s"']+)""", re.I)
-
-
 def _redact(text: str) -> str:
-    text = SECRET_VALUE_RE.sub(lambda match: match.group(1) + "<redacted>", text)
-    text = AUTH_HEADER_RE.sub(lambda match: match.group(1) + "<redacted>", text)
-    text = BEARER_RE.sub("Bearer <redacted>", text)
-    text = OPTION_VALUE_RE.sub(lambda match: match.group(1) + match.group(2) + "<redacted>", text)
-    return TOKEN_VALUE_RE.sub("<redacted>", text)
+    return TOKEN_VALUE_RE.sub("<redacted>", SECRET_VALUE_RE.sub(
+        lambda match: match.group(1) + "<redacted>", text))
 
 
 def _excerpt(text: str, width: int) -> str:

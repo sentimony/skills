@@ -67,6 +67,12 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "# Real heading"])
 
+    def test_an_indented_marker_does_not_close_a_fence(self):
+        text = "# H\n\n~~~text\n    ~~~\n# Sample heading\n~~~\n# Real heading\n"
+        path = self.write("f.md", text)
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# H", "# Real heading"])
+
     def test_long_line_is_cut(self):
         path = self.write("c.md", "- " + "word " * 60 + "\n")
         _, out, _ = run([path])
