@@ -223,11 +223,11 @@ For GitLab this means a 401 or 403 from the API.
   `--no-switch` alone it only prints the command substitution, never a token value. For GitLab it sends one HTTPS `GET /api/v4/user` to the single non-GitHub host of
   the project's remotes, with `<GITLAB_TOKEN>` in a `PRIVATE-TOKEN` header; it follows no
   redirect, prints no response body, and masks the token in every message, raw,
-  URL-encoded, and Base64. The token stays inside the helper process: not in its argv,
-  not in the environment of the commands it starts, with one exception: `--no-switch --exec`
-  runs `gh auth token --hostname github.com --user <login>` (argument list, no shell), keeps
-  the output in memory, passes it as `GH_TOKEN` to the single `gh <args>` child it then runs
-  with the arguments untouched, and never prints it. The helper itself makes no GitLab call
+  URL-encoded, and Base64. The GitLab token stays inside the helper process: not in its argv,
+  not in the environment of the commands it starts. The gh token is separate: only
+  `--no-switch --exec` reads it. It runs `gh auth token --hostname github.com --user <login>`
+  (argument list, no shell), keeps the output in memory, passes it as `GH_TOKEN` to the
+  single `gh <args>` child it then runs with the arguments untouched, and never prints it. The helper itself makes no GitLab call
   beyond the owner check; a later API call is made by a script the agent runs, which loads
   the token inside its own process (see "GitLab API calls") and keeps it out of the session
   environment, argv, and output. A switch changes the active account

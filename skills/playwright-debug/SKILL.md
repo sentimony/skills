@@ -198,7 +198,7 @@ No Pillow is needed; the browser decodes the PNGs.
   opened, take the element's `getComputedStyle` value. For an image of something you cannot
   open, run `python <skill>/examples/png_colors.py shot.png` (most frequent colors, close shades
   grouped), with `--at x,y` for a pixel or `--box x,y,w,h` for a mean; JPEG and other
-  formats first via `sips -s format png`. When the owner names a color in words, match it to
+  formats first via `sips -s format png` (macOS) or any converter you have, such as `magick in.jpg out.png`. When the owner names a color in words, match it to
   these colors and state the chosen hex in the reply instead of pasting it silently.
 
 ## Interpreting Failures
