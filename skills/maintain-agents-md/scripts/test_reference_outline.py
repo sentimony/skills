@@ -50,6 +50,11 @@ class ReferenceOutlineTest(unittest.TestCase):
             "  Tail paragraph.",
         ])
 
+    def test_paragraph_right_under_a_heading_or_a_fence_is_listed(self):
+        path = self.write("c.md", "# Title\nFirst line\nsecond line\n```\ncode\n```\nAfter the fence\n")
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# Title", "  First line", "  After the fence"])
+
     def test_skips_fences_and_front_matter(self):
         path = self.write("b.md", "---\nname: x\n---\n# H\n\n```\n# not a heading\n- not an item\n```\n\n- real\n")
         _, out, _ = run([path])

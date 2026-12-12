@@ -43,6 +43,7 @@ def outline(text):
         if fence:
             if marker and marker.group(1) == fence:
                 fence = None
+                in_block = False
             continue
         if marker:
             fence = marker.group(1)
@@ -53,7 +54,7 @@ def outline(text):
             continue
         if HEADING.match(line):
             out.append(line.strip())
-            in_block = True
+            in_block = False
             continue
         item = ITEM.match(line)
         if item:
