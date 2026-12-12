@@ -797,8 +797,10 @@ def exec_gh(message, gh_args, environ):
     if prefix:
         # The prefix sentence is for a caller that builds the command; gh runs here already.
         print(f"gh-switch: running gh as {login}; token for this command only", file=sys.stderr)
-    elif message:
-        print(message, file=sys.stderr)
+    else:
+        if message:
+            print(message, file=sys.stderr)
+        print("gh-switch: running gh under the active account", file=sys.stderr)
     sys.stdout.flush()
     sys.stderr.flush()
     try:

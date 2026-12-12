@@ -308,6 +308,12 @@ class InstructionRefsTest(unittest.TestCase):
         code, out = self.agents("Run `make -j 4 test`.\n")
         self.assertEqual(code, 0, out)
 
+    def test_ukrainian_absent_word_before_the_span_is_negated(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("Файл відсутній `docs/gone.md`.\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipped (negated) 1", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")

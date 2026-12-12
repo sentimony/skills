@@ -757,6 +757,9 @@ def reviewer_brief_additions(brief_text: str):
         else:
             gaps.append("the review method block (%s of cross-review) could not be read"
                         % METHOD_FILE)
+    else:
+        print("cross-review: the brief has a 'Review method:' line; the method block is not added",
+              file=sys.stderr)
     text = ""
     if parts:
         text += ("\n## Review method and result format (added by the cross-review runner)\n\n"
