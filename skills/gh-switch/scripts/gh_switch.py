@@ -784,12 +784,16 @@ def exec_gh(message, gh_args, environ):
     if prefix:
         login = re.search(r"--user (\S+?)\)", prefix.group(0)).group(1)
         try:
-            token = run(["gh", "auth", "token", "--hostname", HOST, "--user", login]).stdout.strip()
+            done = run(["gh", "auth", "token", "--hostname", HOST, "--user", login])
+            token = done.stdout.strip() if done.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
             token = ""
         if not token:
             raise Stop(STATE, f"could not read the stored credentials for {login}; gh not run")
         env["GH_TOKEN"] = token
+    if message and message.startswith("gh-switch: added to accounts.md:"):
+        # The caller must still see the row the helper added, as with the other modes.
+        print(message.split("; ", 1)[0], file=sys.stderr)
     if prefix:
         # The prefix sentence is for a caller that builds the command; gh runs here already.
         print(f"gh-switch: running gh as {login}; token for this command only", file=sys.stderr)

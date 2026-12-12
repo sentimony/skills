@@ -46,7 +46,7 @@ day (several are listed, exit 3; none, exit 4);
    message (the whole session when there is none); `--all` takes the whole session.
 2. Three lists, each row `#<record> <time> <excerpt>`: messages the user typed (no skill
    bodies, compaction summaries, system reminders or notifications), failed tool results (a
-   shell exit code other than 0, `is_error`, or a result that begins with `<error>`), each
+   shell exit code other than 0, `is_error`, or a result that begins with `<error>` or `<tool_use_error>`), each
    with its call and the next successful call of the same program, and compactions.
    A mention of an error inside a document or a skill is not a result and never listed.
 3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
