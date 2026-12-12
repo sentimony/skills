@@ -205,8 +205,9 @@ Arguments:
    are: the upstream is gone (`[gone]`) or not set, `origin/<default>..HEAD` holds at least
    one commit, and the tree of `git merge-tree --write-tree origin/<default> HEAD` equals
    `origin/<default>^{tree}`. A `merge-tree` conflict or error means not merged.
-   On a clean tree the step 1 rule decides instead (nothing to deliver, or the branch as it
-   is) and nothing below runs, since there are no session changes to move.
+   On a clean tree the step 1 rule decides instead (nothing to deliver, the branch as it
+   is, or the session's commits moved as the commits section of `branch-transfer.md` says)
+   and the rest of this step does not run, since there are no uncommitted changes to move.
    Otherwise ask with 1) a new branch from `origin/<default>` named by the project's rule that receives
    the session's changes (recommended); 2) commit on the current branch. With `push`, `pr` or `pr-draft`
    take option 1 without the question. Option 1 runs as option 2 of `branch-transfer.md` says
