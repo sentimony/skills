@@ -133,8 +133,9 @@ def _codex_records(records: List[dict]) -> Iterator[dict]:
 
 def records_of(path: Path) -> List[dict]:
     records = _load(path)
-    # The header line of a rollout may be among the skipped lines, so any Codex-only record type counts.
-    if records and records[0].get("type") in CODEX_TYPES:
+    # The header line of a rollout may be among the skipped lines, so any record of a Codex-only
+    # type marks the file; Claude Code transcripts have none of these types.
+    if any(r.get("type") in CODEX_TYPES for r in records):
         return list(_codex_records(records))
     # A subagent transcript holds only its own records, all marked as a sidechain; in a
     # main transcript a sidechain record belongs to someone else.
