@@ -211,7 +211,7 @@ missing file) and `owner/name@ref` an `action`, while a real relative path such 
 `docs/x.md` is still checked. A path that a sibling clone holds
 (`repositories/<owner>/<repo>` named in the same list item or paragraph) is looked up
 there, so it is not reported as `broken` from the root. A denied mention (`without`, `no`, `absent`, `missing`,
-`без`, `немає`, `нема`; a ban such as `never` is not one) is `skipped (negated)`. Markdown files the instruction files point at are scanned
+`без`, `немає`, `нема` before the span; `is absent`, `does not exist`, `відсутн...` right after it; a ban such as `never` is not one) is `skipped (negated)`. Markdown files the instruction files point at are scanned
 too and marked `[linked]` (`--no-linked` stops it). `--exclude` also removes the excluded
 tree from suffix matches. A file whose own path holds `repositories/<owner>/<repo>` (such
 as `docs/repositories/<owner>/<repo>/README.md`) has that clone searched for its paths.

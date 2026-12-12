@@ -19,8 +19,8 @@ For every backtick span (and every command line in a fenced block) it checks:
   file as a symlink to a git checkout (`ok ... - found in <clone>`);
 * a path that is missing at the first look is also tried under a directory named earlier
   in the same item (`repositories/` then `io-upstars/`);
-* a missing path in a sentence that denies it (`without`, `no`, `немає`, `без`,
-  `відсутн...` before or right after the span) is `skipped (negated)`;
+* a missing path in a sentence that denies it (`without`, `no`, `absent`, `missing`, `без`, `немає`, `нема` before the span; `is absent`, `does not exist`,
+  `немає`, `нема`, `відсутн...` right after it) is `skipped (negated)`;
 * Markdown files that a span points to (also a `docs/<name>/x.md` template, expanded
   against the repo files) are scanned too and reported with `[linked]`, one level deep;
   `--no-linked` turns that off;

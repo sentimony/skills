@@ -36,7 +36,10 @@ as it is.
    patch `origin/<default>` lacks. A squash changes patch ids, so skip commits at or before
    the merged pull request's `headRefOid` and commits this session did not make (by the
    record of its own commands).
-2. Create the worktree as step 3 above does, from `origin/<default>`.
+2. Create the worktree as step 3 above does, from `origin/<default>`. When the session's
+   uncommitted changes move too (step 2 option 1 with both), make one worktree: pick the commits
+   first, then run the patch check and the copy of the procedure above against that worktree's
+   `HEAD` instead of `origin/<default>`.
 3. Run `git -C <clone>-<topic> cherry-pick <commits>`, oldest first, only in that worktree.
    A conflict or an empty pick is a stop: run `git -C <clone>-<topic> cherry-pick --abort`, change
    nothing in the original checkout and report.
