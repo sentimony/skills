@@ -7,7 +7,8 @@ first line (cut to 160 characters) of each top-level list item or paragraph. Fen
 nested list items and continuation lines are skipped.
 
 Usage: python3 reference_outline.py FILE.md [FILE.md ...]
-Exit code: 0 when every path was read, 1 when a path is missing or not a regular file.
+Exit code: 0 when every path was read, 1 when a path is missing or not a regular file, 2 when no
+path is given.
 """
 
 import re
@@ -40,7 +41,8 @@ def outline(text):
     for line in lines[index:]:
         marker = FENCE.match(line)
         if fence:
-            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence):
+            if marker and line.strip() == marker.group(1) and marker.group(1)[0] == fence[0] \
+                    and len(marker.group(1)) >= len(fence):
                 fence = None
                 in_block = False
             continue

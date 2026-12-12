@@ -603,6 +603,22 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(self.switch_calls(), [])
         self.assertNotIn("FAKE-GH-TOKEN", result.stdout + result.stderr)
 
+    def test_exec_takes_the_repository_from_the_gh_arguments(self):
+        self.set_acc("octo-home")
+        for gh_args in (("probe", "-R", "other/repo"), ("probe", "--repo=other/repo"), ("probe", "-Rother/repo")):
+            with self.subTest(gh_args):
+                result = self.run_exec(*gh_args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                seen = json.loads(self.probe.read_text(encoding="utf-8"))
+                self.assertIsNone(seen["token"])
+                self.assertIn("no project config for this target", result.stderr)
+
+    def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
+        self.set_acc("octo-home")
+        result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "probe", "-R", "c/d")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("differs", result.stderr)
+
     def test_exec_returns_the_exit_code_of_gh(self):
         self.set_acc("octo-home")
         self.assertEqual(self.run_exec("probe", rc="3").returncode, 3)

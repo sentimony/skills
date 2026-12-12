@@ -148,6 +148,11 @@ class SessionEventsTest(unittest.TestCase):
         code, _, _ = run(["--all", "--transcript", self.transcript([odd])], self.dir)
         self.assertEqual(code, 0)
 
+    def test_codex_record_with_a_non_object_payload_is_skipped(self):
+        records = [{"timestamp": "t1", "payload": ["x"]}, {"timestamp": "t2", "payload": "y"}]
+        code, _, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertEqual(code, 0)
+
     def test_invalid_utf8_in_a_transcript_does_not_crash(self):
         path = self.dir / "bad.jsonl"
         path.write_bytes(json.dumps(user("hi", "t1")).encode() + b"\n\xff\xfe\n")

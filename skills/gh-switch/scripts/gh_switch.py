@@ -62,6 +62,18 @@ BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
 
 
+def repo_from_args(gh_args):
+    """The OWNER/REPO named by -R, --repo or --repo=... in the gh arguments, else an empty string."""
+    for index, arg in enumerate(gh_args):
+        if arg in ("-R", "--repo"):
+            return gh_args[index + 1] if index + 1 < len(gh_args) else ""
+        if arg.startswith("--repo="):
+            return arg[len("--repo="):]
+        if arg.startswith("-R") and len(arg) > 2 and not arg.startswith("--"):
+            return arg[2:]
+    return ""
+
+
 def is_write_command(gh_args):
     """True for the gh calls that change state: pr edit, pr ready, pr merge, api -X PATCH|POST|PUT|DELETE.
 
@@ -830,7 +842,10 @@ def main(argv=None):
         elif args.gitlab:
             ensure_gitlab(args.cwd, os.environ)
         elif args.exec_gh:
-            message = ensure(args.cwd, args.target, os.environ, switch=False,
+            named = repo_from_args(gh_args)
+            if args.target and named and normalize_target(args.target) != normalize_target(named):
+                parser.error("--target %s differs from the repository %s named in the gh arguments" % (args.target, named))
+            message = ensure(args.cwd, args.target or named, os.environ, switch=False,
                              write=args.write or is_write_command(gh_args))
             return exec_gh(message, gh_args, os.environ)
         else:

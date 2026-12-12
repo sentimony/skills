@@ -115,6 +115,8 @@ class PngColorsTest(unittest.TestCase):
         self.assertIn("sips", str(cm.exception))
         with self.assertRaises(ValueError):
             png_colors.read_png(make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))], interlace=1))
+        with self.assertRaises(ValueError):
+            png_colors.read_png(png_colors.SIGNATURE + b"\x00\x00\x00\x05IHDRabcde\x00\x00\x00\x00")
         path = self.write("d.png", make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))]))
         with self.assertRaises(SystemExit):
             self.run_cli(path, "--at", "5,5")

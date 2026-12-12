@@ -74,7 +74,11 @@ per-command `GH_TOKEN`, run the helper with `--no-switch`. It checks GH_ACC the 
 but leaves the shared active account alone and prints the prefix for the next command on stdout,
 alone on one line (the explanation goes to stderr): `GH_TOKEN="$(gh auth token --hostname github.com --user <login>)"`.
 It is a shell expression, not a token value. When there is no prefix (no row, no project
-config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is, except before a write command (below). In a clone with no github.com remote the helper prints one stderr line, `gh-switch: no github.com remote in <dir>; nothing to check (GitLab: run with --gitlab)`, with stdout empty and exit 0, so an empty result is never a failed read. Put it on that one command only, never `export`
+config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is, except
+before a write command (below). In a clone with no github.com remote the helper prints one stderr
+line, `gh-switch: no github.com remote in <dir>; nothing to check (GitLab: run with --gitlab)`, with
+stdout empty and exit 0, so an empty result is never a failed read. Put it on that one command only,
+never `export`
 it, and run the helper again before the next `gh` command:
 `P=$(python3 <skill>/scripts/gh_switch.py --no-switch --cwd <dir>) && eval "$P gh ..."`.
 That `eval` form re-parses the whole line, so use it only for arguments without spaces, quotes,
@@ -83,8 +87,18 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `gh` process only; it exits with the exit code of `gh`:
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
-GH_ACC row it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2, nothing run); with no row and no such line a write command also runs under the active account, so read the stderr line first and stop a write that the project's account should not do. Put `--exec` options before `--`; everything after it is `gh`'s.
-An empty prefix before a write command (`pr edit`, `pr ready`, `pr merge`, `api -X PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under whatever account is active, so do not run it, and do not silence the helper's stderr (no `2>/dev/null`), which holds the reason. When `accounts.md` has no row for the project but its `.env/.env` has a `GH_ACC` line, the helper stops by itself with exit 2 and a line pointing at `--migrate`, before such a command: `--exec` recognizes the write command from its arguments, plain `--no-switch` needs `--write`.
+GH_ACC row it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2,
+nothing run); with no row and no such line a write command also runs under the active account, so
+read the stderr line first and stop a write that the project's account should not do. Put `--exec`
+options before `--`; everything after it is `gh`'s.
+An empty prefix before a write command (`pr edit`, `pr ready`, `pr merge`, `api -X
+PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no
+method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under
+whatever account is active, so do not run it, and do not silence the helper's stderr (no
+`2>/dev/null`), which holds the reason. When `accounts.md` has no row for the project but its
+`.env/.env` has a `GH_ACC` line, the helper stops by itself with exit 2 and a line pointing at
+`--migrate`, before such a command: `--exec` recognizes the write command from its arguments, plain
+`--no-switch` needs `--write`.
 
 For GitLab, run the helper with `--gitlab` before the first project-scoped GitLab API or
 `glab` call in the session for that project, and again after a 401 or 403. Other sessions
@@ -117,13 +131,15 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
 - `--cwd`: the directory the `gh` command runs in; defaults to the current one. The helper
   resolves that directory's Git root. A worktree maps to its main checkout, and a clone reached
   through a symlink uses the clone's root.
-- `--target`: pass the value of `--repo` or `-R` when the `gh` command names a repository.
+- `--target`: pass the value of `--repo` or `-R` when the `gh` command names a repository (`--exec`
+  reads it from the `gh` arguments itself and exits 2 when `--target` names another repository).
   Without it the helper checks `GH_REPO`. A target that matches none of the project's
   github.com remotes gets no switch. Commands without `-R`/`--repo` (`gh api repos/O/R/...`,
   `gh pr view <URL>`) are not covered by `--target`, so the helper gives no target-mismatch
   error for them: stay on the project's account from the cwd, or check the exit codes table.
 - `--no-switch`: check without `gh auth switch` and print the per-command token prefix.
-- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself), so a project whose `GH_ACC` is only in `.env/.env` stops with exit 2 instead of an empty prefix.
+- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself),
+  so a project whose `GH_ACC` is only in `.env/.env` stops with exit 2 instead of an empty prefix.
 - `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the GitLab token instead of the gh account; `--target` does not apply.

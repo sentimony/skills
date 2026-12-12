@@ -60,6 +60,11 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "  After fence"])
 
+    def test_a_fence_line_with_text_does_not_close_the_fence(self):
+        path = self.write("f.md", "# H\n```\n```text\n# inside\n```\n- after\n")
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# H", "  - after"])
+
     def test_skips_fences_and_front_matter(self):
         path = self.write("b.md", "---\nname: x\n---\n# H\n\n```\n# not a heading\n- not an item\n```\n\n- real\n")
         _, out, _ = run([path])
