@@ -45,7 +45,9 @@ as it is.
    that holds only session changes, a diff of the session's version of a file with foreign hunks
    (built as in step 4 above) against `HEAD`, and `git diff --binary --no-index -- /dev/null <path>`
    for a new session file, which leaves the original index alone; a new session file that also holds
-   another session's lines is left out and named in the report. Apply it with
+   another session's lines is left out and reported (by name unless the repository's rules
+   restrict names, then by count as `restricted-names.md` says); when nothing is left to apply,
+   skip the apply and the commit of this item. Apply it with
    `git -C <clone>-<topic> apply --3way <patch>`. A failed apply is a stop: change nothing in the
    original checkout and report. Otherwise stage the result, run the snapshot check and commit it
    there on top of the picked commits, before verifying.
