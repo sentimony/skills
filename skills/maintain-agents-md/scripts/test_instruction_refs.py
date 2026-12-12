@@ -253,10 +253,11 @@ class InstructionRefsTest(unittest.TestCase):
         write(self.root / "docs" / "x.md")
         code, out = self.agents(
             "Release without tags and `skills.sh.json`.\nThe `plugin.json` does not exist.\n"
-            "Тек `gone/` немає.\nRead `docs/real-gone.md`.\n")
+            "Тек `gone/` немає.\nRead `docs/real-gone.md`.\nNever edit `docs/banned-gone.md`.\n")
         self.assertEqual(code, 1, out)
         self.assertIn("skipped (negated) 3", out)
         self.assertIn("broken AGENTS.md:4  `docs/real-gone.md`", out)
+        self.assertIn("broken AGENTS.md:5  `docs/banned-gone.md`", out)
 
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
