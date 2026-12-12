@@ -2757,6 +2757,12 @@ class BriefAdditionTests(FakeCliCase):
         self.assertEqual(sections["C"], "body")
         self.assertIn("## B", sections["A"])
 
+    def test_a_quoted_method_line_in_a_fence_does_not_count(self):
+        fence = "\x60" * 3
+        text, _ = cr.reviewer_brief_additions(
+            "Review mode: implementation\n" + fence + "\nReview method:\n" + fence + "\n")
+        self.assertIn("FIXTURE-METHOD", text)
+
     def test_an_embedded_diff_does_not_change_the_brief_parts(self):
         fence = "\x60" * 3
         diff = " " + fence + "\n context\n+## Added\n Review method:\n"

@@ -713,6 +713,17 @@ def _sections(text: str) -> dict:
     return found
 
 
+def _without_fences(text: str) -> str:
+    """text with the fenced code blocks (fences at column 0) left out."""
+    kept, fence = [], False
+    for line in text.splitlines():
+        if line.startswith(("```", "~~~")):
+            fence = not fence
+        elif not fence:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def reviewer_brief_additions(brief_text: str):
     """Return (text to append to the brief, named gaps) for a brief with a Review mode line.
 
@@ -752,7 +763,7 @@ def reviewer_brief_additions(brief_text: str):
                     gaps.append("the %s section of %s/%s is missing from this brief and the "
                                 "runner could not read it from the installed %s skill"
                                 % (name, SIBLING_SKILL, SIBLING_BRIEF, SIBLING_SKILL))
-    if not _METHOD_RE.search(brief_text):
+    if not _METHOD_RE.search(_without_fences(brief_text)):
         method = _read_part(_own_dir() / METHOD_FILE)
         if method is not None and method.strip():
             parts.insert(0, method.strip())

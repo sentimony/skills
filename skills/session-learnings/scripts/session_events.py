@@ -42,7 +42,7 @@ SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|"(?s:.*)|'(?s:.*)|[^\s"']+)''',
+    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|"(?s:.*)|'(?s:.*)|(?:\\[\s\S]|[^\s"'\\])+)''',
     re.I)
 TOKEN_VALUE_RE = re.compile(r'''(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
@@ -52,9 +52,10 @@ def _redact(text: str) -> str:
         lambda match: match.group(1) + "<redacted>", text))
 
 
-def _excerpt(text: str, width: int) -> str:
-    # Mask the whole value before trimming, so a cut never splits a secret.
-    text = " ".join(_redact(text).split())
+def _excerpt(text: str, width: int, verbatim: bool = False) -> str:
+    # Mask the whole value before trimming, so a cut never splits a secret. Whitespace is
+    # collapsed unless the text is meant as a verbatim quote.
+    text = _redact(text) if verbatim else " ".join(_redact(text).split())
     return text[:width] + ("..." if len(text) > width else "")
 
 
@@ -287,7 +288,8 @@ def print_around(records: List[dict], target: int, context: int) -> None:
             parts.append("system: %s" % (record.get("subtype") or ""))
         mark = ">>" if n == target else "  "
         print("%s #%d %s %s" % (mark, n, record.get("timestamp") or "",
-                                _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width)))
+                                _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width,
+                                         verbatim=n == target)))
 
 
 def print_events(events: Dict[str, list], limit: int) -> None:

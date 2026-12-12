@@ -164,7 +164,7 @@ No Pillow is needed; the browser decodes the PNGs.
 
 - **Pixel diff.** Screenshot both pages with the same viewport, pass the PNGs into a page as
   data URLs (`"data:image/png;base64," + base64.b64encode(png).decode()`), draw both on canvases
-  and compare `getImageData` with a threshold on the channel sum. Report the count of differing
+  and compare `getImageData` with a threshold on the sum of the four channels (alpha included). Report the count of differing
   pixels, the row bands that contain them, and a PNG map of the differences:
   ```python
   js = """async ([a, b, t]) => {
@@ -175,7 +175,8 @@ No Pillow is needed; the browser decodes the PNGs.
       const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, w, h).data; };
     const da = px(A), db = px(B), map = new ImageData(w, h); let n = 0; const rows = new Set();
     for (let i = 0; i < da.length; i += 4) {
-      const d = Math.abs(da[i]-db[i]) + Math.abs(da[i+1]-db[i+1]) + Math.abs(da[i+2]-db[i+2]);
+      const d = Math.abs(da[i]-db[i]) + Math.abs(da[i+1]-db[i+1]) + Math.abs(da[i+2]-db[i+2])
+        + Math.abs(da[i+3]-db[i+3]);
       const bad = d > t; if (bad) { n++; rows.add(Math.floor(i / 4 / w)); }
       map.data.set(bad ? [255, 0, 0, 255] : [da[i], da[i+1], da[i+2], 80], i);
     }

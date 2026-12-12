@@ -691,10 +691,13 @@ class GhSwitchTest(unittest.TestCase):
                      ["api", "repos/o/r", "--input", "body.json"], ["api", "repos/o/r", "-fbody=hi"],
                      ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"],
                      ["pr", "-R", "o/r", "merge", "7"], ["pr", "--repo", "o/r", "edit", "7"],
-                     ["-R", "o/r", "pr", "ready", "7"], ["api", "x", "-H", "Accept: x", "-X", "DELETE"]):
+                     ["-R", "o/r", "pr", "ready", "7"], ["pr", "create", "--draft"], ["issue", "edit", "1"],
+                     ["issue", "comment", "1", "-b", "x"], ["pr", "-R", "o/r", "close", "7"],
+                     ["api", "x", "-H", "Accept: x", "-X", "DELETE"]):
             with self.subTest(args):
                 self.assertTrue(gh_switch.is_write_command(args))
-        for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "edit", "1"],
+        for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"],
+                     ["issue", "view", "1"], ["pr", "checks", "7"],
                      ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
                      ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"],
                      ["pr"], [], ["pr", "-R", "o/r", "view", "7"], ["api", "x", "-f", "-X", "-X", "GET"],

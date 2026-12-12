@@ -140,6 +140,12 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn("word", out)
             self.assertNotIn("second", out)
 
+    def test_a_shell_value_with_an_escaped_space_is_masked_whole(self):
+        records = [user("run PASSWORD=first\\ second then keep this", "t1")]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertNotIn("second", out)
+        self.assertIn("keep this", out)
+
     def test_a_backslash_before_a_line_break_keeps_the_text_after_the_value(self):
         records = [user('PASSWORD="first\\\nsecond" then keep this', "t1")]
         _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
@@ -158,9 +164,14 @@ class SessionEventsTest(unittest.TestCase):
         _, out, _ = run(["--around", "3", "--context", "1", "--transcript",
                          self.transcript(BASE)], self.dir)
         lines = out.splitlines()
-        self.assertEqual(len(lines), 3)
+        self.assertEqual(len(lines), 4)  # the target record keeps its own line break
         self.assertTrue(lines[1].startswith(">> #3"))
-        self.assertIn("npm ERR! use pnpm", lines[1])
+        self.assertIn("Exit code 1\nnpm ERR! use pnpm", out)
+
+    def test_around_keeps_the_whitespace_of_the_target_record(self):
+        records = [user("line one\n  indented   two", "t1")]
+        _, out, _ = run(["--around", "1", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("line one\n  indented   two", out)
 
     def test_around_out_of_range_exits_2(self):
         code, _, err = run(["--around", "99", "--transcript", self.transcript(BASE)], self.dir)
