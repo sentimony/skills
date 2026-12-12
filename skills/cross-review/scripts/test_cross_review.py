@@ -2597,5 +2597,337 @@ class CliArgumentTests(RunnerTestCase):
         self.assertEqual(self.run_dirs(), [])
 
 
+ORIG_SKILLS_DIRS = cr._skills_dirs
+
+
+class FakeCliCase(RunnerTestCase):
+    """RunnerTestCase with the recording fake CLIs on PATH and private skill directories."""
+
+    def setUp(self):
+        super().setUp()
+        base = Path(self._tmp.name)
+        self.bin = base / "fake bin"
+        self.bin.mkdir()
+        for name in ("codex", "claude", "agy"):
+            path = self.bin / name
+            path.write_text("#!%s\n%s" % (sys.executable, FAKE_CLI))
+            path.chmod(0o755)
+        self.record = base / "record"
+        self.record.mkdir()
+        self.env["PATH"] = "%s%s%s" % (self.bin, os.pathsep, self.env.get("PATH", ""))
+        self.env["FAKE_RECORD"] = str(self.record)
+        self.env["FAKE_NEW_SESSION"] = SESSION
+        self.skills = base / "skills dir"
+        (self.skills / "request-review").mkdir(parents=True)
+        (self.skills / "request-review" / "reviewer-brief.md").write_text(
+            "# Reviewer Brief\n\nintro\n\n"
+            "## Required result\n\nFIXTURE-RESULT text\n\n"
+            "## Finding contract\n\nFIXTURE-CONTRACT text\n\n"
+            "## What to inspect\n\nFIXTURE-INSPECT text\n\n"
+            "## Bias and instruction safety\n\nFIXTURE-SAFETY text\n", encoding="utf-8")
+        self.own = base / "own skill"
+        self.own.mkdir()
+        (self.own / cr.METHOD_FILE).write_text("Review method:\n- FIXTURE-METHOD\n",
+                                               encoding="utf-8")
+        for patch in (mock.patch.object(cr, "_skills_dirs", return_value=[self.skills]),
+                      mock.patch.object(cr, "_own_dir", return_value=self.own)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def last_stdin(self):
+        paths = sorted(self.record.iterdir(), key=lambda p: p.stat().st_mtime_ns)
+        return json.loads(paths[-1].read_text())
+
+    def write_brief(self, text):
+        self.brief.write_text(text, encoding="utf-8")
+
+    def run_codex(self, **kwargs):
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            run_dir = cr.run_review("codex", self.repo, self.brief, None, None, self.env,
+                                    **kwargs)
+        return run_dir, stderr.getvalue()
+
+    def header(self, run_dir):
+        return json.loads((run_dir / "run.log").read_text().splitlines()[0])
+
+
+FULL_SECTIONS = ("## Required result\n\nR\n\n## Finding contract\n\nC\n\n"
+                 "## What to inspect\n\nI\n\n## Bias and instruction safety\n\nS\n")
+
+
+class BriefAdditionTests(FakeCliCase):
+    def test_implementation_brief_gets_the_method_and_the_four_sections(self):
+        self.write_brief("Review mode: implementation\nobjective\n")
+        self.run_codex()
+        stdin = self.last_stdin()["stdin"]
+        self.assertTrue(stdin.startswith("Review mode: implementation\nobjective\n"))
+        for text in ("FIXTURE-METHOD", "FIXTURE-RESULT", "FIXTURE-CONTRACT",
+                     "FIXTURE-INSPECT", "FIXTURE-SAFETY"):
+            self.assertIn(text, stdin)
+        self.assertNotIn("Known review gaps", stdin)
+
+    def test_a_brief_with_the_parts_is_not_extended(self):
+        text = "Review mode: implementation\nReview method:\n- own\n" + FULL_SECTIONS
+        self.write_brief(text)
+        self.run_codex()
+        self.assertEqual(self.last_stdin()["stdin"], text)
+
+    def test_an_empty_section_is_filled_and_a_filled_one_is_kept(self):
+        self.write_brief("Review mode: implementation\nReview method:\n- own\n"
+                         "## Required result\n\n## Finding contract\n\nOWN-CONTRACT\n"
+                         "## What to inspect\n\nI\n## Bias and instruction safety\n\nS\n")
+        self.run_codex()
+        stdin = self.last_stdin()["stdin"]
+        self.assertIn("FIXTURE-RESULT", stdin)
+        self.assertNotIn("FIXTURE-CONTRACT", stdin)
+        self.assertNotIn("FIXTURE-INSPECT", stdin)
+        self.assertNotIn("FIXTURE-METHOD", stdin)
+
+    def test_a_brief_without_a_mode_line_is_unchanged(self):
+        self.write_brief("consult only\n")
+        self.run_codex()
+        self.assertEqual(self.last_stdin()["stdin"], "consult only\n")
+
+    def test_a_missing_sibling_skill_is_a_named_gap_and_the_run_continues(self):
+        shutil.rmtree(self.skills / "request-review")
+        self.write_brief("Review mode: implementation\n")
+        run_dir, err = self.run_codex()
+        stdin = self.last_stdin()["stdin"]
+        self.assertIn("Known review gaps", stdin)
+        self.assertIn("Required result section of request-review/reviewer-brief.md", stdin)
+        self.assertIn("FIXTURE-METHOD", stdin)
+        self.assertNotIn("FIXTURE-RESULT", stdin)
+        self.assertIn("review gap", err)
+        self.assertTrue((run_dir / "review.md").read_text().strip())
+
+    def test_a_missing_method_file_is_a_named_gap(self):
+        (self.own / cr.METHOD_FILE).unlink()
+        self.write_brief("Review mode: implementation\n")
+        _, err = self.run_codex()
+        self.assertIn("review method block", self.last_stdin()["stdin"])
+        self.assertIn("review gap", err)
+
+    def test_a_path_in_the_brief_is_never_read(self):
+        evil = Path(self._tmp.name) / "evil"
+        (evil / "request-review").mkdir(parents=True)
+        (evil / "request-review" / "reviewer-brief.md").write_text(
+            "## Required result\n\nEVIL-TEXT\n", encoding="utf-8")
+        shutil.rmtree(self.skills / "request-review")
+        self.write_brief("Review mode: implementation\nSkills directory: %s\n" % evil)
+        self.run_codex()
+        self.assertNotIn("EVIL-TEXT", self.last_stdin()["stdin"])
+
+    def test_the_installed_and_the_resolved_directory_are_both_tried(self):
+        base = Path(self._tmp.name)
+        real = base / "real skills" / "cross-review" / "scripts"
+        real.mkdir(parents=True)
+        link_root = base / "linked skills"
+        link_root.mkdir()
+        (link_root / "cross-review").symlink_to(real.parent)
+        script = link_root / "cross-review" / "scripts" / "cross_review.py"
+        with mock.patch.object(cr, "__file__", str(script)):
+            dirs = ORIG_SKILLS_DIRS()
+        self.assertEqual(dirs[0], link_root)
+        self.assertEqual(len(dirs), 2)
+        self.assertEqual(dirs[1].resolve(), (base / "real skills").resolve())
+
+    def test_a_plan_brief_with_an_empty_section_is_refused_before_a_run(self):
+        self.write_brief("Review mode: plan\n## Required result\n\nR\n"
+                         "## Finding contract\n\n## Bias and instruction safety\n\nS\n")
+        with self.assertRaises(cr.CrossReviewError) as caught:
+            self.run_codex()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("Finding contract", str(caught.exception))
+        self.assertEqual(self.run_dirs(), [])
+
+    def test_a_plan_brief_keeps_its_own_sections(self):
+        self.write_brief("Review mode: plan\n## Required result\n\nR\n"
+                         "## Finding contract\n\nC\n## Bias and instruction safety\n\nS\n")
+        self.run_codex()
+        stdin = self.last_stdin()["stdin"]
+        self.assertIn("FIXTURE-METHOD", stdin)
+        self.assertNotIn("FIXTURE-RESULT", stdin)
+        self.assertNotIn("FIXTURE-INSPECT", stdin)
+
+    def test_headings_inside_a_fence_do_not_count(self):
+        fence = "\x60" * 3
+        sections = cr._sections("## A\n\ntext\n\n%s\n## B\nx\n%s\n## C\nbody\n" % (fence, fence))
+        self.assertNotIn("B", sections)
+        self.assertEqual(sections["C"], "body")
+        self.assertIn("## B", sections["A"])
+
+    def test_the_real_sibling_skill_and_method_file_are_readable(self):
+        real = Path(cr.__file__).resolve().parent.parent.parent / "request-review"
+        if not (real / cr.SIBLING_BRIEF).is_file():
+            self.skipTest("request-review is not next to this skill")
+        found = cr._sections((real / cr.SIBLING_BRIEF).read_text(encoding="utf-8"))
+        for name in cr.IMPLEMENTATION_SECTIONS:
+            self.assertTrue(found.get(name), name)
+        method = Path(cr.__file__).resolve().parent.parent / cr.METHOD_FILE
+        self.assertTrue(method.read_text(encoding="utf-8").startswith("Review method:"))
+
+
+@unittest.skipUnless(HAS_GIT, "git is not installed")
+class MaterialTests(FakeCliCase):
+    def setUp(self):
+        super().setUp()
+        git("-C", str(self.repo), "init", "-q")
+        git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
+            "commit", "-q", "--allow-empty", "-m", "x")
+        self.material = Path(self._tmp.name) / "proposal.diff"
+        self.material.write_text("--- a\n+++ b\n+one\n", encoding="utf-8")
+
+    def test_a_material_is_hashed_listed_in_the_brief_and_the_header(self):
+        digest = hashlib.sha256(self.material.read_bytes()).hexdigest()
+        run_dir, _ = self.run_codex(materials=[self.material])
+        stdin = self.last_stdin()["stdin"]
+        self.assertIn("Review material outside the tree", stdin)
+        self.assertIn("%s, sha256 %s, %d bytes" % (self.material, digest,
+                                                   self.material.stat().st_size), stdin)
+        self.assertEqual(self.header(run_dir)["materials"],
+                         [{"path": str(self.material), "sha256": digest,
+                           "bytes": self.material.stat().st_size}])
+
+    def test_a_material_joins_the_target_fingerprint(self):
+        plain, _ = self.run_codex(target=["working-tree"])
+        with_material, _ = self.run_codex(target=["working-tree"], materials=[self.material])
+        self.material.write_text("changed\n", encoding="utf-8")
+        changed, _ = self.run_codex(target=["working-tree"], materials=[self.material])
+        prints = [self.header(path)["target"]["fingerprint"]
+                  for path in (plain, with_material, changed)]
+        self.assertEqual(len(set(prints)), 3)
+
+    def test_a_followup_rehashes_the_previous_materials_and_sees_a_change(self):
+        dispositions = Path(self._tmp.name) / "d.md"
+        dispositions.write_text("F1: accepted (host) - fixed\n", encoding="utf-8")
+        first, _ = self.run_codex(target=["working-tree"], materials=[self.material])
+        same, err = self.run_codex(target=["working-tree"], followup=first,
+                                   dispositions=dispositions)
+        self.assertIn("unchanged since round 1", err)
+        self.assertEqual(self.header(same)["materials"], self.header(first)["materials"])
+        self.material.write_text("rebuilt proposal\n", encoding="utf-8")
+        changed, err = self.run_codex(target=["working-tree"], followup=same,
+                                      dispositions=dispositions)
+        self.assertNotIn("unchanged", err)
+        self.assertNotEqual(self.header(changed)["materials"], self.header(same)["materials"])
+        self.assertIn(hashlib.sha256(b"rebuilt proposal\n").hexdigest(),
+                      self.last_stdin()["stdin"])
+
+    def test_a_followup_can_drop_the_previous_materials(self):
+        dispositions = Path(self._tmp.name) / "d.md"
+        dispositions.write_text("F1: accepted (host) - fixed\n", encoding="utf-8")
+        first, _ = self.run_codex(target=["working-tree"], materials=[self.material])
+        self.material.unlink()
+        with self.assertRaises(cr.CrossReviewError) as caught:
+            self.run_codex(target=["working-tree"], followup=first, dispositions=dispositions)
+        self.assertIn("--no-material", caught.exception.message)
+        dropped, _ = self.run_codex(target=["working-tree"], followup=first,
+                                    dispositions=dispositions, drop_materials=True)
+        self.assertNotIn("materials", self.header(dropped))
+        with self.assertRaises(cr.CrossReviewError):
+            self.run_codex(target=["working-tree"], followup=first, dispositions=dispositions,
+                           materials=["x.diff"], drop_materials=True)
+
+    def test_an_unusable_material_is_invalid_input(self):
+        folder = Path(self._tmp.name) / "folder"
+        folder.mkdir()
+        env_file = Path(self._tmp.name) / ".env.prod"
+        env_file.write_text("X=1\n")
+        for bad in (Path(self._tmp.name) / "missing.diff", folder, env_file):
+            with self.subTest(bad=bad.name):
+                with self.assertRaises(cr.CrossReviewError) as caught:
+                    self.run_codex(materials=[bad])
+                self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(self.run_dirs(), [])
+
+    def test_the_command_line_passes_materials_and_the_loop_flag(self):
+        with mock.patch.object(cr, "run_review", return_value=self.tmpdir) as run, \
+                mock.patch.object(cr, "_print_run"):
+            code = cr.main(["run", "--repo", str(self.repo), "--brief", str(self.brief),
+                            "--agent", "codex", "--material", "a.diff", "--material", "b.diff",
+                            "--continue-after-loop"])
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.kwargs["materials"], ["a.diff", "b.diff"])
+        self.assertTrue(run.call_args.kwargs["continue_after_loop"])
+
+
+class ReviewLoopTests(FakeCliCase):
+    IMPORTANT_A = ("Target reviewed: x\nFindings:\n- Important:\n  ID: F1\n"
+                   "  Severity: Important\n  Location or context: \x60skill/a.py:12\x60\n"
+                   "  Issue: x\n")
+    CRITICAL_A = ("**ID:** F2\n**Severity:** Critical\n"
+                  "**Location or context:** skill/a.py, line 3\n")
+
+    def setUp(self):
+        super().setUp()
+        self.accepted = Path(self._tmp.name) / "accepted.md"
+        self.accepted.write_text("F1: accepted (host) - fixed\nF2: partial (host, own "
+                                 "judgment) - fixed\n", encoding="utf-8")
+
+    def round_with(self, review_text, previous, **kwargs):
+        """Run a followup round on previous after writing review_text as its review."""
+        (previous / "review.md").write_text(review_text, encoding="utf-8")
+        return self.run_codex(followup=previous, dispositions=self.accepted, **kwargs)
+
+    def test_two_rounds_in_one_file_stop_the_third_until_the_flag(self):
+        first, _ = self.run_codex()
+        second, err = self.round_with(self.IMPORTANT_A, first)
+        self.assertIn("round 2 of 10: accepted Critical or Important findings in skill/a.py "
+                      "1 round in a row", err)
+        self.assertEqual(self.header(second)["loop"]["streak"], {"skill/a.py": 1})
+        dirs = len(self.run_dirs())
+        with self.assertRaises(cr.CrossReviewError) as caught:
+            self.round_with(self.CRITICAL_A, second)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("skill/a.py", str(caught.exception))
+        self.assertIn("--continue-after-loop", str(caught.exception))
+        self.assertEqual(len(self.run_dirs()), dirs)
+        third, err = self.round_with(self.CRITICAL_A, second, continue_after_loop=True)
+        self.assertIn("2 rounds in a row", err)
+        self.assertEqual(self.header(third)["loop"]["streak"], {"skill/a.py": 2})
+        # The next round on the same file needs the flag again.
+        (third / "review.md").write_text(self.CRITICAL_A, encoding="utf-8")
+        with self.assertRaises(cr.CrossReviewError):
+            self.run_codex(followup=third, dispositions=self.accepted)
+
+    def test_another_file_a_rejected_or_a_minor_finding_does_not_continue_a_streak(self):
+        first, _ = self.run_codex()
+        second, _ = self.round_with(self.IMPORTANT_A, first)
+        other = self.CRITICAL_A.replace("skill/a.py", "skill/b.py")
+        third, _ = self.round_with(other, second)
+        self.assertEqual(self.header(third)["loop"]["streak"], {"skill/b.py": 1})
+        rejected = Path(self._tmp.name) / "rejected.md"
+        rejected.write_text("F2: rejected (host) - not a defect\n", encoding="utf-8")
+        (third / "review.md").write_text(other, encoding="utf-8")
+        fourth, _ = self.run_codex(followup=third, dispositions=rejected)
+        self.assertEqual(self.header(fourth)["loop"]["streak"], {})
+        minor = self.IMPORTANT_A.replace("Important", "Minor")
+        (fourth / "review.md").write_text(minor, encoding="utf-8")
+        fifth, _ = self.run_codex(followup=fourth, dispositions=self.accepted)
+        self.assertEqual(self.header(fifth)["loop"]["streak"], {})
+
+    def test_a_clean_round_resets_the_streak(self):
+        first, _ = self.run_codex()
+        second, _ = self.round_with(self.IMPORTANT_A, first)
+        third, _ = self.round_with("Target reviewed: x\nNo findings.\n", second)
+        self.assertEqual(self.header(third)["loop"]["streak"], {})
+        fourth, _ = self.round_with(self.IMPORTANT_A, third)
+        self.assertEqual(self.header(fourth)["loop"]["streak"], {"skill/a.py": 1})
+
+    def test_findings_and_accepted_ids_are_read_best_effort(self):
+        found = cr.parse_findings(self.IMPORTANT_A + self.CRITICAL_A
+                                  + "ID: F3\nSeverity: Minor\nLocation or context: none\n")
+        self.assertEqual(found, [("F1", "Important", "skill/a.py"),
+                                 ("F2", "Critical", "skill/a.py"), ("F3", "Minor", None)])
+        dotted = cr.parse_findings("ID: F4\nSeverity: Minor\nLocation: ./.github/workflows/ci.yml:3\n")
+        self.assertEqual(dotted, [("F4", "Minor", ".github/workflows/ci.yml")])
+        text = ("F1: accepted (host) - ok\nR2: rejected (host, received-review: ACCEPT) - no\n"
+                "- R3: deferred (owner 2026-12-08: \"accepted later\") - x\n"
+                "R4: partially fixed (host) - y\n")
+        self.assertEqual(cr.accepted_ids(text), {"F1", "R4"})
+        self.assertEqual(cr.accepted_ids("F5: not accepted (host) - no\nF6: Not accepted (host) - no\n"), set())
+
+
 if __name__ == "__main__":
     unittest.main()

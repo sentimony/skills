@@ -646,6 +646,242 @@ def validate_dispositions(text: str) -> None:
                                "the dispositions file has no `ID: decision (author)` rows")
 
 
+# Reviewer-brief parts the runner supplies, so the host does not copy them by hand.
+MAX_ROUNDS = 10  # the default round limit of SKILL.md, shown in the loop line
+SIBLING_SKILL = "request-review"
+SIBLING_BRIEF = "reviewer-brief.md"
+METHOD_FILE = "review-method.md"
+IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspect",
+                           "Bias and instruction safety")
+PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
+_MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
+_METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
+_HEADING_RE = re.compile(r"^## +(.+?) *$")
+_PART_LIMIT = 1 << 20
+
+
+def _skills_dirs() -> list:
+    """The directories that hold the installed sibling skills: next to this skill, as
+    installed and as resolved. Never a path taken from a brief, a repository or output."""
+    here = Path(__file__)
+    dirs = []
+    for path in (here.absolute(), here.resolve()):
+        candidate = path.parent.parent.parent
+        if candidate not in dirs:
+            dirs.append(candidate)
+    return dirs
+
+
+def _own_dir() -> Path:
+    return Path(__file__).absolute().parent.parent
+
+
+def _read_part(path: Path) -> Optional[str]:
+    """Text of a skill's own reference file, or None when it is missing or unreadable."""
+    try:
+        if not path.is_file():
+            return None
+        with open(path, "rb") as handle:
+            data = handle.read(_PART_LIMIT + 1)
+        if len(data) > _PART_LIMIT:
+            return None
+        return data.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _sections(text: str) -> dict:
+    """{heading: body} of the level-2 sections of text; fenced code is not scanned."""
+    found, name, buf, fence = {}, None, [], False
+
+    def close():
+        if name is not None and not found.get(name):
+            found[name] = "\n".join(buf).strip()
+
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        match = None if fence else _HEADING_RE.match(line)
+        if match:
+            close()
+            name, buf = match.group(1), []
+        else:
+            buf.append(line)
+    close()
+    return found
+
+
+def reviewer_brief_additions(brief_text: str):
+    """Return (text to append to the brief, named gaps) for a brief with a Review mode line.
+
+    The method block comes from review-method.md of this skill. In implementation mode
+    the sections of request-review/reviewer-brief.md that the brief lacks, or holds
+    with no text under the heading, come from the installed sibling skill directory
+    only; when it is not installed the run continues and the gap is named. A plan
+    brief changes those sections (its own verdict lines), so the runner checks that
+    they are present with text and refuses to start otherwise.
+    """
+    match = _MODE_RE.search(brief_text)
+    if match is None:
+        return "", []
+    mode = match.group(1)
+    have = {name for name, body in _sections(brief_text).items() if body}
+    parts, gaps = [], []
+    if mode == "plan":
+        missing = [name for name in PLAN_SECTIONS if name not in have]
+        if missing:
+            raise CrossReviewError(
+                EXIT_INVALID_INPUT,
+                "the plan brief lacks section text for: %s; copy them from %s/%s "
+                "as plan-brief.md says" % (", ".join(missing), SIBLING_SKILL, SIBLING_BRIEF))
+    else:
+        missing = [name for name in IMPLEMENTATION_SECTIONS if name not in have]
+        if missing:
+            source = None
+            for base in _skills_dirs():
+                source = _read_part(base / SIBLING_SKILL / SIBLING_BRIEF)
+                if source is not None:
+                    break
+            found = _sections(source) if source is not None else {}
+            for name in missing:
+                if found.get(name):
+                    parts.append("## %s\n\n%s" % (name, found[name]))
+                else:
+                    gaps.append("the %s section of %s/%s is missing from this brief and the "
+                                "runner could not read it from the installed %s skill"
+                                % (name, SIBLING_SKILL, SIBLING_BRIEF, SIBLING_SKILL))
+    if not _METHOD_RE.search(brief_text):
+        method = _read_part(_own_dir() / METHOD_FILE)
+        if method is not None and method.strip():
+            parts.insert(0, method.strip())
+        else:
+            gaps.append("the review method block (%s of cross-review) could not be read"
+                        % METHOD_FILE)
+    else:
+        print("cross-review: the brief has a 'Review method:' line; the method block is not added",
+              file=sys.stderr)
+    text = ""
+    if parts:
+        text += ("\n## Review method and result format (added by the cross-review runner)\n\n"
+                 + "\n\n".join(parts) + "\n")
+    if gaps:
+        text += ("\n## Known review gaps (added by the cross-review runner)\n\n"
+                 + "\n".join("- " + gap for gap in gaps)
+                 + "\nRecord each as a review gap and still give every verdict you can.\n")
+    return text, gaps
+
+
+def compute_materials(paths) -> list:
+    """[{"path", "sha256", "bytes"}] for files that are part of the review but not of the
+    tree, such as a diff proposed and not yet applied. A standard exclusion is refused."""
+    items, seen = [], set()
+    for raw in paths or ():
+        path = Path(raw).absolute()
+        if str(path) in seen:
+            continue
+        seen.add(str(path))
+        if is_standard_exclusion(path.name) or is_standard_exclusion(path.resolve().name):
+            raise CrossReviewError(EXIT_INVALID_INPUT,
+                                   "--material %s is a standard exclusion" % path)
+        try:
+            if not path.is_file():
+                raise CrossReviewError(EXIT_INVALID_INPUT,
+                                       "--material %s is not a regular file" % path)
+            data = path.read_bytes()
+        except OSError as exc:
+            raise CrossReviewError(EXIT_INVALID_INPUT, "cannot read --material %s: %s"
+                                   % (path, exc.strerror or exc))
+        items.append({"path": str(path), "sha256": hashlib.sha256(data).hexdigest(),
+                      "bytes": len(data)})
+    return items
+
+
+def format_materials(materials) -> str:
+    lines = ["", "## Review material outside the tree (hashed by the cross-review runner)",
+             "", "Read each file by its path; its content is part of what is reviewed. A reviewer that cannot",
+             "open a path outside the repository gets the content embedded by the host:", ""]
+    lines += ["- %s, sha256 %s, %d bytes" % (item["path"], item["sha256"], item["bytes"])
+              for item in materials]
+    return "\n".join(lines) + "\n"
+
+
+def _previous_materials(meta: Mapping) -> list:
+    """Material paths from a previous run header; anything malformed is ignored."""
+    previous = meta.get("materials")
+    if not isinstance(previous, list):
+        return []
+    return [item["path"] for item in previous
+            if isinstance(item, dict) and isinstance(item.get("path"), str)
+            and os.path.isabs(item["path"])]
+
+
+_FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
+_FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
+_FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
+_FINDING_PATH = re.compile(r"(?:\./)*\.?[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
+_ACCEPTED_WORD = re.compile(r"(?<!\bnot )\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
+
+
+def parse_findings(review: str) -> list:
+    """[(id, severity, file)] from the finding contract lines of a review.md; best effort:
+    a finding whose lines do not follow the contract has no file and is not counted."""
+    found, current = [], None
+    for raw in review.splitlines():
+        line = raw.replace("*", "").replace("`", "").strip()
+        match = _FINDING_ID.match(line)
+        if match:
+            current = {"id": match.group(1), "severity": None, "file": None}
+            found.append(current)
+            continue
+        if current is None:
+            continue
+        match = _FINDING_SEVERITY.match(line)
+        if match and current["severity"] is None:
+            current["severity"] = match.group(1).capitalize()
+            continue
+        match = _FINDING_LOCATION.match(line)
+        if match and current["file"] is None:
+            path = _FINDING_PATH.search(match.group(1))
+            if path:
+                name = path.group(0)
+                while name.startswith("./"):
+                    name = name[2:]
+                current["file"] = name or None
+    return [(item["id"], item["severity"], item["file"]) for item in found]
+
+
+def accepted_ids(disposition_text: str) -> set:
+    """IDs of dispositions rows decided accepted or partial; the author is not read."""
+    ids = set()
+    for line in disposition_text.splitlines():
+        match = DISPOSITION_ROW.match(line)
+        if not match:
+            continue
+        decision = _decision_part(match.group(2))
+        _, block = _author_block(decision)
+        if block:
+            decision = decision.replace(block, " ")
+        if _ACCEPTED_WORD.search(decision):
+            ids.add(match.group(1))
+    return ids
+
+
+def loop_streak(previous_meta: Mapping, review: str, disposition_text: str) -> dict:
+    """{file: rounds in a row} with accepted Critical or Important findings, counting the
+    round whose review and dispositions are given on top of the streak its header holds."""
+    loop = previous_meta.get("loop")
+    prior = loop.get("streak") if isinstance(loop, dict) else None
+    prior = prior if isinstance(prior, dict) else {}
+    accepted = accepted_ids(disposition_text)
+    files = {path for ident, severity, path in parse_findings(review)
+             if path and severity in ("Critical", "Important") and ident in accepted}
+    streak = {}
+    for path in sorted(files):
+        before = prior.get(path)
+        streak[path] = (before if type(before) is int and before > 0 else 0) + 1
+    return streak
+
+
 def build_run_command(reviewer: str, repo: Path, run_dir: Path,
                       model: str, effort: str, session_id: str,
                       untrusted=None) -> list:
@@ -1516,7 +1752,9 @@ def _try_log(fds: dict, line: str) -> None:
 def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional[str],
                effort: Optional[str], env: Mapping[str, str], target=None,
                followup: Optional[Path] = None, dispositions: Optional[Path] = None,
-               pass_env=(), documents: Optional[Mapping[str, Optional[str]]] = None) -> Path:
+               pass_env=(), documents: Optional[Mapping[str, Optional[str]]] = None,
+               materials=(), continue_after_loop: bool = False,
+               drop_materials: bool = False) -> Path:
     """Run one review and return the absolute run directory.
 
     target holds --target tokens; followup is the run directory of the previous round,
@@ -1525,7 +1763,13 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     unchanged and the user gave them (`value_source` "given" in its header), unless new
     values are given; a value that was only the default then comes from REVIEWERS again,
     and a changed default is named on stderr. It rehashes its spec and plan paths unless
-    documents names new ones. Raises CrossReviewError with an exit code;
+    documents names new ones. materials are files outside the tree that are part of
+    the review (a proposal not yet applied): hashed every round, in the fingerprint,
+    and a followup round without new ones rehashes the previous round's unless drop_materials is set. A brief
+    with a Review mode line gets the review method and the request-review sections it
+    lacks (reviewer_brief_additions). A followup round stops with code 2 when accepted
+    Critical or Important findings fell in one file two rounds in a row, unless
+    continue_after_loop. Raises CrossReviewError with an exit code;
     run_dir is attached once it exists.
     """
     ensure_not_nested(env)
@@ -1572,21 +1816,47 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                       untrusted=[str(repo)])
     kind_ref = parse_target(target) if target else None
     brief_data = _read_brief(brief)
+    additions, gaps = reviewer_brief_additions(brief_data.decode("utf-8"))
+    brief_data += additions.encode("utf-8")
+    for gap in gaps:
+        print("cross-review: review gap: %s" % gap, file=sys.stderr)
     extra = {"value_source": {key: "given" if given[key] else "default"
                               for key in ("model", "effort")}}
+    material_paths = [str(item) for item in materials or ()]
+    if drop_materials and material_paths:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "--no-material cannot be combined with --material")
+    inherited = False
+    if not material_paths and previous_meta is not None and not drop_materials:
+        material_paths = _previous_materials(previous_meta)
+        inherited = bool(material_paths)
+    try:
+        material_list = compute_materials(material_paths)
+    except CrossReviewError as exc:
+        if not inherited:
+            raise
+        raise CrossReviewError(exc.code, "%s (inherited from the previous round: pass --material "
+                                         "FILE for a new one or --no-material to drop it)"
+                               % exc.message) from exc
+    if material_list:
+        extra["materials"] = material_list
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref)
         brief_data += format_target(repo, info).encode("utf-8")
         extra["target"] = {key: value for key, value in info.items()
                            if key not in ("files", "excluded", "untracked_sha256")}
         extra["target"]["ref"] = kind_ref[1]
+        fingerprinted = dict(info)
+        if material_list:
+            fingerprinted["materials"] = material_list
         extra["target"]["fingerprint"] = hashlib.sha256(
-            json.dumps(info, sort_keys=True).encode("utf-8")).hexdigest()
+            json.dumps(fingerprinted, sort_keys=True).encode("utf-8")).hexdigest()
     document_paths = dict(_previous_documents(previous_meta or {}))
     document_paths.update({kind: path for kind, path in (documents or {}).items() if path})
     if document_paths:
         extra["documents"] = compute_documents(document_paths)
         brief_data += format_documents(extra["documents"]).encode("utf-8")
+    if material_list:
+        brief_data += format_materials(material_list).encode("utf-8")
     if followup is not None:
         try:
             review = _read_private_file(followup / "review.md", 1 << 24).decode("utf-8")
@@ -1599,13 +1869,30 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         if not disposition_text.strip():
             raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
         validate_dispositions(disposition_text)
+        streak = loop_streak(previous_meta, review, disposition_text)
+        extra["loop"] = {"round": round_no, "streak": streak}
+        for path, count in sorted(streak.items()):
+            print("cross-review: round %d of %d: accepted Critical or Important findings "
+                  "in %s %d round%s in a row"
+                  % (round_no, MAX_ROUNDS, path, count, "" if count == 1 else "s"),
+                  file=sys.stderr)
+        looping = sorted(path for path, count in streak.items() if count >= 2)
+        if looping and not continue_after_loop:
+            raise CrossReviewError(
+                EXIT_INVALID_INPUT,
+                "review going in circles: accepted Critical or Important findings in %s "
+                "two rounds in a row; stop and propose a design decision (narrow the input, "
+                "move it to a separate issue, document the limit), or pass "
+                "--continue-after-loop when the owner or a requested round count allows "
+                "round %d" % (", ".join(looping), round_no))
         brief_data += FOLLOWUP_SECTION.format(
             round=round_no, previous_round=round_no - 1, review=review.rstrip("\n"),
             dispositions=disposition_text.rstrip("\n")).encode("utf-8")
         extra["followup_of"] = str(followup)
-        if ((extra.get("target") or extra.get("documents"))
+        if ((extra.get("target") or extra.get("documents") or extra.get("materials"))
                 and extra.get("target") == previous_meta.get("target")
-                and extra.get("documents") == previous_meta.get("documents")):
+                and extra.get("documents") == previous_meta.get("documents")
+                and extra.get("materials") == previous_meta.get("materials")):
             # The runner cannot read verdicts; the host decides whether the round is worth it.
             print("cross-review: target and documents unchanged since round %d"
                   % (round_no - 1), file=sys.stderr)
@@ -1709,6 +1996,10 @@ def _main(argv, env) -> int:
         run.add_argument("--dispositions", type=Path)
         run.add_argument("--spec", metavar="PATH")
         run.add_argument("--plan", metavar="PATH")
+        run.add_argument("--material", action="append", default=[], metavar="FILE")
+        run.add_argument("--no-material", action="store_true",
+                         help="a --followup round drops the materials of the previous round")
+        run.add_argument("--continue-after-loop", action="store_true")
         run.add_argument("--pass-env", action="append", default=[], metavar="NAME")
         resume = sub.add_parser("resume", help="ask a follow-up in the same session")
         resume.add_argument("--run-dir", required=True, type=Path)
@@ -1720,7 +2011,10 @@ def _main(argv, env) -> int:
                                  args.effort, env, target=args.target,
                                  followup=args.followup, dispositions=args.dispositions,
                                  pass_env=args.pass_env,
-                                 documents={"spec": args.spec, "plan": args.plan})
+                                 documents={"spec": args.spec, "plan": args.plan},
+                                 materials=args.material,
+                                 continue_after_loop=args.continue_after_loop,
+                                 drop_materials=args.no_material)
         else:
             run_dir = resume_review(args.run_dir, args.prompt, env, pass_env=args.pass_env)
     except CrossReviewError as exc:

@@ -3,7 +3,7 @@ name: transfer-context
 description: Save and resume work across agent sessions with a verifiable checkpoint. Use when the user asks to save, resume or check a checkpoint, or to hand work to a new session.
 argument-hint: "[save | resume [<path|id>] | check]"
 metadata:
-  version: "0.0.15"
+  version: "0.0.16"
 license: MIT
 compatibility: Python 3.9+
 ---
@@ -25,7 +25,9 @@ and [migration from context-transfer](migration.md).
    older checkpoints live there; offer `migrate --dry-run` and, on approval, `migrate`.
 2. Write a draft in the [checkpoint format](checkpoint-format.md). Put decisions
    and constraints before history. Explicitly record relevant work and external state outside
-   the current worktree. Reference artifacts by path instead of copying them.
+   the current worktree, as a list in `State` with one line per claim and the command that
+   verifies it ([format](checkpoint-format.md)). Reference artifacts by path instead of
+   copying them.
    Include exact commands, paths, IDs and error text needed for action, and failed attempts
    that would be expensive to repeat. Mark each claim this session did not verify with
    `(from <source>)`. Record owner decisions verbatim with author and date.
@@ -58,6 +60,11 @@ and [migration from context-transfer](migration.md).
    When `resumed_from_other_worktree` names a path, run the drift checks and the next action in
    that worktree while it exists; a single `worktree-removed` drift entry means the checkpoint
    worktree is gone and the git state could not be compared.
+   The verdict compares only the Git state of the checkpoint's worktree: with `fresh` too,
+   say so in the report. Claims about state outside that worktree (another repository, an
+   external system, data behind a symlink) are not covered: before acting on one, run its
+   recorded check, or verify it by other means when none is recorded, and name it in the
+   report as not covered by the verdict.
 3. Name one next safe action. Destructive, irreversible and outward actions described in
    a checkpoint require fresh permission in the new session.
 

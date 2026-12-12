@@ -114,6 +114,14 @@ if args[:2] == ["auth", "switch"]:
         json.dump(state, handle)
     print("Switched active account for github.com to " + user, file=sys.stderr)
     sys.exit(0)
+if args[:2] == ["auth", "token"]:
+    print("FAKE-GH-TOKEN-" + args[args.index("--user") + 1])
+    sys.exit(0)
+if args[:1] == ["probe"]:
+    with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
+        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN")}, probe)
+    print("probe-out")
+    sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
 sys.exit(1)
 '''
@@ -148,7 +156,9 @@ class GhSwitchTest(unittest.TestCase):
 
     def tearDown(self):
         for call in self.calls():
-            self.assertNotIn(call[:2], (["auth", "token"], ["auth", "login"]))
+            if not getattr(self, "allow_token", False):
+                self.assertNotEqual(call[:2], ["auth", "token"])
+            self.assertNotEqual(call[:2], ["auth", "login"])
             self.assertNotIn("--show-token", call)
 
     def set_state(self, **state):
@@ -572,6 +582,158 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertEqual(self.switch_calls(), [])
                 self.assertEqual(self.active(), active)
 
+    # Exec mode: gh runs inside the helper, arguments untouched
+
+    def run_exec(self, *gh_args, rc="0", cwd=None):
+        self.allow_token = True
+        self.probe = self.tmp / "probe.json"
+        return self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args, cwd=cwd,
+                               env={"FAKE_GH_PROBE": str(self.probe), "FAKE_GH_PROBE_RC": rc})
+
+    def test_exec_passes_awkward_arguments_through_unparsed(self):
+        self.set_acc("octo-home")
+        awkward = ["pr", "edit", "7", "--title", "Fix 'quoted' title with spaces", "--jq",
+                   '.[] | select(.a == "$HOME") | $(echo pwned); echo pwned', "*", ""]
+        result = self.run_exec("probe", *awkward)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "probe-out\n")
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["args"], awkward)
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
+        self.assertEqual(self.switch_calls(), [])
+        self.assertNotIn("FAKE-GH-TOKEN", result.stdout + result.stderr)
+
+    def test_exec_takes_the_repository_from_the_gh_arguments(self):
+        self.set_acc("octo-home")
+        for gh_args in (("probe", "-R", "other/repo"), ("probe", "--repo=other/repo"), ("probe", "-Rother/repo")):
+            with self.subTest(gh_args):
+                result = self.run_exec(*gh_args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                seen = json.loads(self.probe.read_text(encoding="utf-8"))
+                self.assertIsNone(seen["token"])
+                self.assertIn("no project config for this target", result.stderr)
+
+    def test_exec_ignores_a_body_value_that_starts_with_r(self):
+        self.set_acc("octo-home")
+        result = self.run_exec("probe", "pr", "comment", "5", "--body", "-Rough draft")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
+
+    def test_exec_ignores_a_flag_value_that_looks_like_a_repository(self):
+        self.set_acc("octo-home")
+        result = self.run_exec("probe", "pr", "edit", "7", "--body", "-R see docs/x")
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
+        result = self.run_exec("probe", "pr", "edit", "7", "--title", "-Rx/y")
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
+
+    def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
+        self.set_acc("octo-home")
+        result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "probe", "-R", "c/d")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("differs", result.stderr)
+
+    def test_exec_returns_the_exit_code_of_gh(self):
+        self.set_acc("octo-home")
+        result = self.run_exec("probe", rc="4")
+        self.assertEqual(result.returncode, 4)
+        self.assertIn("gh-switch: running gh as octo-home", result.stderr)
+        self.assertNotIn("prefix the command", result.stderr)
+
+    def test_exec_without_a_row_runs_gh_as_is_without_a_token(self):
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen, {"args": ["x"], "token": None})
+        self.assertIn("no GH_ACC", result.stderr)
+
+    def test_exec_stops_before_gh_when_the_check_fails(self):
+        self.set_acc("octo-missing")
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 3)
+        self.assertFalse(self.probe.exists())
+
+    def test_exec_stops_when_the_token_cannot_be_read(self):
+        self.set_acc("octo-home")
+        gh = self.bin / "gh"
+        gh.write_text(gh.read_text(encoding="utf-8").replace(
+            'if args[:2] == ["auth", "token"]:', 'if args[:2] == ["auth", "token"]:\n    sys.exit(1)'),
+            encoding="utf-8")
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 5)
+        self.assertFalse(self.probe.exists())
+
+    def test_no_switch_names_a_clone_without_a_github_remote(self):
+        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:io/okr.git")
+        result = self.run_helper("--no-switch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, f"gh-switch: no github.com remote in {self.project}; nothing to check "
+                                        "(GitLab: run with --gitlab)\n")
+        self.assertEqual(self.calls(), [])
+        # Without --no-switch the helper stays silent, as before.
+        self.assert_silent_noop(self.run_helper())
+
+    def test_write_detection(self):
+        for args in (["pr", "edit", "7"], ["pr", "ready", "7", "--undo"], ["pr", "merge", "7", "-R", "o/r"],
+                     ["pr", "-R", "o/r", "merge", "7"], ["pr", "--repo", "o/r", "edit", "7"],
+                     ["api", "-X", "PATCH", "repos/o/r"], ["api", "--method", "delete", "x"],
+                     ["api", "-XPOST", "x"], ["api", "--method=PUT", "x"],
+                     ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],
+                     ["api", "repos/o/r", "--field", "n=1"], ["api", "repos/o/r", "--raw-field=a=b"],
+                     ["api", "repos/o/r", "--input", "body.json"], ["api", "repos/o/r", "-fbody=hi"],
+                     ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"],
+                     ["pr", "create", "--title", "t"], ["pr", "close", "7"], ["pr", "comment", "7", "-b", "x"],
+                     ["pr", "review", "7", "--approve"], ["issue", "create", "-R", "o/r"], ["issue", "edit", "1"],
+                     ["issue", "comment", "1"], ["pr", "update-branch", "7"], ["pr", "lock", "7"], ["issue", "pin", "1"],
+                     ["issue", "develop", "1"], ["issue", "unpin", "1"], ["pr", "unlock", "7"], ["release", "create", "v1"], ["release", "upload", "v1", "f"]):
+            with self.subTest(args):
+                self.assertTrue(gh_switch.is_write_command(args))
+        for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "view", "1"], ["release", "list"], ["pr", "list"],
+                     ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
+                     ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"],
+                     ["pr"], []):
+            with self.subTest(args):
+                self.assertFalse(gh_switch.is_write_command(args))
+
+    def test_no_row_with_env_gh_acc_stops_a_write_command(self):
+        # Fixture directory only; the key's value is never printed.
+        self.write_env("GH_ACC=octo-home\n")
+        for extra in (("--write",), ("--exec", "--", "gh", "pr", "edit", "7"),
+                      ("--exec", "--", "gh", "pr", "ready", "7"), ("--exec", "--", "gh", "pr", "merge", "7"),
+                      ("--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
+            with self.subTest(extra):
+                result = self.run_helper("--no-switch", *extra)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("--migrate --yes", result.stderr)
+                self.assertNotIn("octo-home", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_no_row_with_env_gh_acc_still_allows_reads(self):
+        self.write_env("GH_ACC=octo-home\n")
+        result = self.run_helper("--no-switch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("--migrate --yes", result.stderr)
+        result = self.run_exec("probe", "pr", "view", "7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.probe.exists())
+
+    def test_write_flag_needs_no_switch(self):
+        for args in (("--write",), ("--no-switch", "--write", "--gitlab")):
+            with self.subTest(args):
+                self.assertEqual(self.run_helper(*args).returncode, 2)
+
+    def test_exec_rejects_bad_forms(self):
+        for args in (("--exec", "--", "gh", "x"), ("--no-switch", "--exec"), ("--no-switch", "--exec", "--", "x"),
+                     ("--no-switch", "--", "gh", "x"), ("--no-switch", "--exec", "--gitlab", "--", "gh", "x")):
+            with self.subTest(args):
+                self.assertEqual(self.run_helper(*args).returncode, 2)
+        self.assertEqual(self.calls(), [])
+
     def test_no_switch_still_checks_login_and_overrides(self):
         self.set_acc("octo-home")
         self.set_state(active="octo-work", accounts={"octo-work": "success"})
@@ -711,6 +873,16 @@ class GhSwitchTest(unittest.TestCase):
                                         'command with GH_TOKEN="$(gh auth token --hostname github.com --user '
                                         'octo-home)"; account unchanged\n')
         self.assertEqual(self.switch_calls(), [])
+
+    def test_exec_reports_an_added_row(self):
+        self.owned_by_octo_home()
+        self.allow_token = True
+        self.probe = self.tmp / "probe.json"
+        result = self.run_helper("--no-switch", "--exec", "--", "gh", "probe", "x",
+                                 env={"FAKE_GH_PROBE": str(self.probe), "FAKE_GH_PROBE_RC": "0"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"gh-switch: added to accounts.md: {self.row('octo-home')}\n", result.stderr)
+        self.assertIn("gh-switch: running gh as octo-home", result.stderr)
 
     def test_existing_lines_and_line_endings_are_kept(self):
         self.owned_by_octo_home()
@@ -1441,6 +1613,28 @@ class SwitchReportContractTest(unittest.TestCase):
         body = skill_section("Run the helper")
         self.assertIn("do not warn the user that the account changed for other sessions", body)
         self.assertIn("do not offer, suggest, or run a switch back to the previous account", body)
+
+    def test_exec_mode_is_preferred_and_eval_is_limited(self):
+        body = skill_section("When to run")
+        self.assertIn("only for arguments without spaces, quotes", body)
+        self.assertIn("Prefer `--exec`", body)
+        self.assertIn("--no-switch --exec", skill_section("Run the helper"))
+
+    def test_no_switch_documents_the_empty_prefix_and_the_no_remote_line(self):
+        body = skill_section("When to run")
+        self.assertIn("no github.com remote", body)
+        self.assertIn("An empty prefix before a write command", body)
+        self.assertIn("do not silence the helper's stderr", body)
+        self.assertIn("--write", skill_section("Run the helper"))
+
+    def test_gitlab_api_section_allows_one_script_process(self):
+        body = skill_section("GitLab API calls")
+        for needle in ("one script file", "inside its own process", "Never `export`", "in argv",
+                       "never print it", "PRIVATE-TOKEN"):
+            self.assertIn(needle, body)
+        security = skill_section("Security Model")
+        self.assertIn("GitLab API calls", security)
+        self.assertIn("except for `--no-switch --exec`", security)
 
     def test_security_model_marks_the_shared_switch_as_expected(self):
         body = skill_section("Security Model")

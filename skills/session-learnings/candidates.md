@@ -27,8 +27,37 @@ Target: <file and section>
   user messages and tool results in the Claude Code JSONL
   (`~/.claude/projects/<slug>/<session-id>.jsonl`, a subagent's under
   `<session-id>/subagents/`) or the Codex thread under `~/.codex/sessions/`. Read it with
-  a short Python script, not grep: the lines are long JSON. Only when the transcript lacks
+  `scripts/session_events.py` (below), not grep: the lines are long JSON. Only when the transcript lacks
   it, quote the summary with author `agent` and confidence no higher than `medium`.
+
+## The session events script
+
+`python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
+transcript, prints bounded excerpts with secret values masked (names holding a secret
+word, `Bearer` and `--token` values, known token prefixes), makes no network call and
+writes nothing. It finds the transcript by the
+session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (both resolving is ambiguous: both
+are listed, exit 3), else by the one transcript of the working directory touched in the last
+day (several are listed, exit 3; none, exit 4);
+`--transcript <file>` skips the search. A subagent's transcript is read with
+`--transcript`; the search finds the main session only.
+
+1. Default: the events after the previous `Learnings: <n> -> <file>` line of an assistant
+   message (the whole session when there is none); `--all` takes the whole session.
+2. Three lists, each row `#<record> <time> <excerpt>`: messages the user typed (no skill
+   bodies, compaction summaries, system reminders or notifications), failed tool results (a
+   shell exit code other than 0, `is_error`, or a result that begins with `<error>` or `<tool_use_error>`), each
+   with its call and the next successful call of the same program, and compactions.
+   A mention of an error inside a document or a skill is not a result and never listed.
+3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
+   (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
+   collapsed, so check line breaks against the record before quoting.
+4. `--limit <n>` keeps the newest n rows per list (default 40); an omission is reported on
+   stderr. A Codex rollout is reshaped to the same form; its shell function name and exit-code
+   wording are matched loosely, so check a Codex row against `--around` before quoting it.
+
+An event listed here is a lead, not a candidate: it still needs a `Quote` from the record,
+the checks of step 3 and a user-typed author for a correction.
 
 ## Who said it
 

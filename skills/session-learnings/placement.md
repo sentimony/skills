@@ -59,6 +59,10 @@ belong in:
 - **A "why" comment beside the code** - when the rule is about one place in the code and
   a reader there is the one who needs it.
 
+A repository must work after a fresh clone without global settings: a rule the work in it
+needs goes into the repository (instruction file, check, glossary, comment), never only into
+a user's global file; that file takes only what concerns no repository.
+
 Prefer the surface the next agent will read at the moment it needs the rule. A rule in
 the root instruction file is paid for on every session; a comment beside the code is
 read only where it applies.

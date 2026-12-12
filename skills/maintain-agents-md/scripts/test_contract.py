@@ -261,6 +261,17 @@ class TestBudgetRemediation(unittest.TestCase):
         self.assertIn("for a verbatim move, the target named in the report",
                       proposed)
 
+    def test_short_content_changes_are_shown_in_the_report(self):
+        report = subsection("Phase 4: Quality report")
+        for phrase in ("was / becomes fragment", "covers it like a verbatim move"):
+            self.assertIn(phrase, " ".join(report.split()))
+        proposed = " ".join(subsection("Phase 5: Proposed changes").split())
+        for phrase in ("whose was / becomes fragment the report showed",
+                       "the last line of the reply says in one sentence",
+                       "which word closes it"):
+            self.assertIn(phrase, proposed)
+        self.assertIn("was / becomes fragment", " ".join(section("Security Model").split()))
+
     def test_phase_two_uses_the_reference_script(self):
         body = subsection("Phase 2: Project verification")
         for phrase in ("scripts/instruction_refs.py", "broken", "ambiguous",
@@ -268,6 +279,13 @@ class TestBudgetRemediation(unittest.TestCase):
             self.assertIn(phrase, body)
         self.assertTrue((SKILL_DIR / "scripts/instruction_refs.py").is_file())
         self.assertIn("scripts/instruction_refs.py", section("Security Model"))
+
+    def test_phase_three_outlines_global_references_with_the_script(self):
+        body = subsection("Phase 3: Context architecture analysis")
+        self.assertIn("scripts/reference_outline.py", body)
+        self.assertTrue((SKILL_DIR / "scripts/reference_outline.py").is_file())
+        self.assertIn("scripts/reference_outline.py", section("Security Model"))
+        self.assertIn("scripts/reference_outline.py", section("Reference Files"))
 
     def test_personal_repository_declaration_is_read_and_proposed(self):
         body = subsection("Phase 3: Context architecture analysis")

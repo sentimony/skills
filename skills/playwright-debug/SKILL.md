@@ -2,7 +2,7 @@
 name: playwright-debug
 description: Python Playwright testing of local web apps. Use when verifying frontend functionality, debugging UI behavior, capturing browser screenshots, or viewing browser console logs.
 metadata:
-  version: "0.0.22"
+  version: "0.0.23"
 license: Apache-2.0
 compatibility: Requires Python and Playwright
 ---
@@ -157,6 +157,52 @@ Playwright tries routes in reverse registration order: the last registered match
   or `ffmpeg`), a manifest with `#EXTINF` lines up to the needed duration, and launch Chromium with
   `args=["--autoplay-policy=no-user-gesture-required"]`.
 
+## Visual comparison and colors
+
+Two pages that must match (redesign, library migration, regression): compare pixels, then numbers.
+No Pillow is needed; the browser decodes the PNGs.
+
+- **Pixel diff.** Screenshot both pages with the same viewport, pass the PNGs into a page as
+  data URLs (`"data:image/png;base64," + base64.b64encode(png).decode()`), draw both on canvases
+  and compare `getImageData` with a threshold on the channel sum. Report the count of differing
+  pixels, the row bands that contain them, and a PNG map of the differences:
+  ```python
+  js = """async ([a, b, t]) => {
+    const load = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = s; });
+    const [A, B] = await Promise.all([load(a), load(b)]);
+    const w = Math.min(A.width, B.width), h = Math.min(A.height, B.height);
+    const px = i => { const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, w, h).data; };
+    const da = px(A), db = px(B), map = new ImageData(w, h); let n = 0; const rows = new Set();
+    for (let i = 0; i < da.length; i += 4) {
+      const d = Math.abs(da[i]-db[i]) + Math.abs(da[i+1]-db[i+1]) + Math.abs(da[i+2]-db[i+2]);
+      const bad = d > t; if (bad) { n++; rows.add(Math.floor(i / 4 / w)); }
+      map.data.set(bad ? [255, 0, 0, 255] : [da[i], da[i+1], da[i+2], 80], i);
+    }
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').putImageData(map, 0, 0);
+    return {count: n, rows: [...rows].sort((p, q) => p - q), map: c.toDataURL('image/png'),
+            sizes: [A.width, A.height, B.width, B.height]};
+  }"""
+  result = page.evaluate(js, [data_url_a, data_url_b, 48])  # run on any page, about:blank is enough
+  ```
+  Group `rows` into bands before reporting, and report a difference in `sizes` first: only the
+  overlap is compared, so a missing section can read as `count` 0. For a zoomed crop of one region from both
+  screenshots in one image, draw `drawImage(img, sx, sy, sw, sh, dx, dy, sw*k, sh*k)` of each onto
+  one canvas, side by side.
+- **Coverage.** For parity or regression, shoot at least two window widths (a wide one and one
+  narrow enough to change the layout) and every theme of the app. Set the theme before the
+  page's first script with `page.add_init_script(...)` (for example a `localStorage` value or
+  `matchMedia` override), not after load.
+- **Numbers beat pictures.** Antialiasing hides small shifts in a screenshot. Compare
+  `getBoundingClientRect()` of the same texts and lines on both pages to 0.1 px.
+- **Color from a screenshot.** A model cannot read an exact hex by eye. When the page can be
+  opened, take the element's `getComputedStyle` value. For an image of something you cannot
+  open, run `python examples/png_colors.py shot.png` (most frequent colors, close shades
+  grouped), with `--at x,y` for a pixel or `--box x,y,w,h` for a mean; JPEG and other
+  formats first via `sips -s format png`. When the owner names a color in words, match it to
+  these colors and state the chosen hex in the reply instead of pasting it silently.
+
 ## Interpreting Failures
 
 Collected signals are not equally trustworthy. `console.error`/`warning` and `pageerror` are
@@ -262,6 +308,7 @@ reliable; `requestfailed` and dev-server noise are hints that need confirmation.
   - `element_discovery.py` - Discovering buttons, links, and inputs on a page
   - `static_html_automation.py` - Using file:// URLs for local HTML
   - `console_logging.py` - Capturing console logs and page errors during automation
+  - `png_colors.py` - Dependency-free PNG color reader (standard library only): most frequent colors, a pixel with `--at`, a box mean with `--box`
   - `console_audit.py` - Multi-page console audit with dedup, noise filtering, an optional login-then-audit step, and the late-binding lambda trap. It is a copy-and-edit template, not a CLI: set the URL list and the login block by editing the constants at the top
 - **attribution.md** - Fork notice (Apache-2.0, upstream `webapp-testing`) and the list of
   changes relative to upstream. Read it only when auditing licensing or provenance; it is not needed for

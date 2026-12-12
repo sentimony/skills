@@ -2,7 +2,7 @@
 name: secret-hygiene
 description: Keeps credential values out of agent output while the work still gets done. Use when calling real services with credentials from env files or config, checking that required keys exist, asked to show credential or environment values, or writing commit, PR, issue, or log text after credentials were used.
 metadata:
-  version: "0.0.11"
+  version: "0.0.12"
 license: MIT
 ---
 
@@ -69,7 +69,8 @@ name, list file names only (`rg -l`, `grep -l`), which cannot carry a value.
 Call the service through a project helper that reads the credential itself and returns
 only the result. The helper requirements are in
 [helper-contract.md](helper-contract.md). If the project already has
-a helper that meets them, use it; if not, write one before the first call.
+a helper that meets them, use it; if not, write one before the first call, except for the
+stored-account `gh` recipe below, which needs none.
 
 - Keep the credential out of argv: never `curl -H "Authorization: Bearer $TOKEN"`, never
   `--password <value>` on the command line. Command lines show up in tool calls, process
@@ -80,6 +81,12 @@ a helper that meets them, use it; if not, write one before the first call.
   unquoted variable) then prints it. Let the helper read it; the only other form is an
   environment prefix on a single command that a skill documents, such as the
   `GH_TOKEN="$(gh auth token ...)"` prefix of `gh-switch`, never a substitution into argv.
+- `gh` with an account stored in the keyring: the one-command prefix above is enough, and no
+  helper is added to the project. Select fields with `--json <fields> --jq '<filter>'` and
+  send stdout and stderr of the call to two files made by `mktemp` outside the project:
+  `GH_TOKEN="$(gh auth token ...)" gh pr view <n> --json reviews --jq '<filter>' >"$out" 2>"$err"`.
+  A project helper is still needed when the call is not a `gh` read with selectable fields,
+  when the credential comes from an env file, or when the filter cannot cut the output down.
 - Keep verbose and trace modes off while credentials are loaded: no `curl -v`,
   `--trace`, HTTP client debug logging, or shell tracing (`set -x`).
 - Handle redirects yourself instead of letting the client follow them. A change of scheme,
@@ -90,6 +97,11 @@ a helper that meets them, use it; if not, write one before the first call.
 ### 3. Control what the output carries
 
 - Print defined fields only: status code, a count, a marker, an ID the user asked for.
+- For the `gh` recipe, check both files before showing anything, with a command that prints
+  nothing: `grep -Eq 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' "$out" "$err"`.
+  A match shows nothing and is handled as a leak. Without one, show only the selected fields
+  of `$out` (free text such as a review body only after this check) and, for `$err`, a
+  short reason, never its content; then delete both files.
 - Report errors by status and a short reason, never the raw body, response headers, or a
   traceback: an API can echo the credential back in its error.
 - Before showing any text that touched a request, check it for the credential in every

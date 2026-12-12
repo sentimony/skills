@@ -119,11 +119,18 @@ class InstructionRefsTest(unittest.TestCase):
     def test_nested_instruction_uses_nested_package_json(self):
         write(self.root / "package.json", json.dumps({"scripts": {"root": "x"}}))
         write(self.root / "app" / "package.json", json.dumps({"scripts": {"dev": "x"}}))
-        write(self.root / "app" / "AGENTS.md", "`yarn run dev` and `yarn run root`\n")
+        write(self.root / "app" / "AGENTS.md", "`yarn run dev` and `yarn run gone`\n")
         code, out = run([str(self.root)])
         self.assertEqual(code, 1)
-        self.assertIn("no script 'root'", out)
+        self.assertIn("no script 'gone' in app/package.json", out)
         self.assertNotIn("'dev'", out)
+
+    def test_script_defined_only_in_an_outer_package_json_is_ok(self):
+        write(self.root / "package.json", json.dumps({"scripts": {"root": "x"}}))
+        write(self.root / "app" / "package.json", json.dumps({"scripts": {"dev": "x"}}))
+        write(self.root / "app" / "AGENTS.md", "`pnpm run root`\n")
+        code, out = run([str(self.root)])
+        self.assertEqual(code, 0, out)
 
     def test_workspace_filter_is_skipped(self):
         code, out = self.agents("`pnpm --filter web run dev`\n")
@@ -204,6 +211,189 @@ class InstructionRefsTest(unittest.TestCase):
         self.clone(repo="two", files=["docs/same.md"])
         code, out = self.agents("Uses `docs/same.md`.\n")
         self.assertEqual(code, 1)
+
+    def test_script_found_in_named_clone_is_ok_and_says_where(self):
+        clone = self.clone(files=["x.md"])
+        write(self.root / clone / "package.json", json.dumps({"scripts": {"dev": "x"}}))
+        write(self.root / clone / "Makefile", "build:\n\techo\n")
+        code, out = self.agents("- `%s`: run `npm run dev`, `make build` and `npm run gone`.\n" % clone)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ok AGENTS.md:1  `npm run dev`  - found in %s" % clone, out)
+        self.assertIn("ok AGENTS.md:1  `make build`  - found in %s" % clone, out)
+        self.assertIn("broken AGENTS.md:1  `npm run gone`", out)
+        code, out = self.agents("- Run `npm run dev`.\n")
+        self.assertEqual(code, 1, out)
+
+    def test_symlinked_sibling_clone_resolves_paths_of_the_clone(self):
+        real = Path(self.tmp.name + "-clone")
+        write(real / "CONTRIBUTING.md")
+        subprocess.run(["git", "-C", str(real), "init", "-q"], check=True)
+        try:
+            write(self.root / "repositories" / "o" / "r" / "AGENTS.md", "Read `CONTRIBUTING.md`.\n")
+            (self.root / "repositories" / "o" / "r" / "repo").symlink_to(real)
+            write(self.root / ".gitignore", "repositories/*/*/repo\n")
+            code, out = run([str(self.root)])
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("broken", out)
+        finally:
+            import shutil
+            shutil.rmtree(real, ignore_errors=True)
+
+    def test_subdirectory_named_after_its_parent_in_the_same_item(self):
+        (self.root / "repositories" / "io-upstars").mkdir(parents=True)
+        write(self.root / ".gitignore", "repositories/\n")
+        code, out = self.agents(
+            "- `repositories/` groups clones: `io-upstars/` and `gone-dir/`.\n- `io-upstars/`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken AGENTS.md:1  `gone-dir/`", out)
+        self.assertIn("broken AGENTS.md:2  `io-upstars/`", out)
+        self.assertNotIn("AGENTS.md:1  `io-upstars/`", out)
+
+    def test_negated_mention_is_skipped_not_broken(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents(
+            "Release without tags and `skills.sh.json`.\nThe `plugin.json` does not exist.\n"
+            "Тек `gone/` немає.\nRead `docs/real-gone.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("skipped (negated) 3", out)
+        self.assertIn("broken AGENTS.md:4  `docs/real-gone.md`", out)
+
+    def test_a_prohibition_is_not_a_denied_mention(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("Never edit `docs/gen.ts`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken AGENTS.md:1  `docs/gen.ts`", out)
+
+    def test_absolute_directory_span_is_no_earlier_directory(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("Under `/etc` read `passwd` and `docs/gone.md`.\n")
+        self.assertNotIn("ok AGENTS.md:1  `passwd`", out)
+
+    def test_package_json_that_is_no_object_is_a_parse_failure(self):
+        write(self.root / "package.json", "[]")
+        code, out = self.agents("Run `pnpm run build`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("cannot parse package.json", out)
+
+    def test_tracked_but_deleted_linked_file_does_not_crash(self):
+        write(self.root / "docs" / "gone.md", "Read `docs/other.md`.\n")
+        subprocess.run(["git", "-C", str(self.root), "add", "docs/gone.md"], check=True)
+        (self.root / "docs" / "gone.md").unlink()
+        code, out = self.agents("Read `docs/gone.md`.\n")
+        self.assertIn(code, (0, 1))
+        self.assertNotIn("Traceback", out)
+
+    def test_make_with_another_directory_or_file_is_not_checked(self):
+        write(self.root / "Makefile", "build:\n\ttrue\n")
+        code, out = self.agents("Run `make -C web deploy` and `make -f other.mk x`.\n")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("broken", out)
+
+    def test_template_hit_on_a_deleted_tracked_file_does_not_crash(self):
+        write(self.root / "docs" / "a" / "x.md", "text\n")
+        write(self.root / "docs" / "b" / "x.md", "text\n")
+        subprocess.run(["git", "-C", str(self.root), "add", "docs"], check=True)
+        (self.root / "docs" / "b" / "x.md").unlink()
+        code, out = self.agents("Read `docs/<name>/x.md`.\n")
+        self.assertNotIn("Traceback", out)
+
+    def test_host_slash_commands_are_no_missing_skills(self):
+        write(self.root / ".claude" / "skills" / "real" / "SKILL.md", "---\nname: real\n---\n")
+        code, out = self.agents("Use the `/compact` slash command and the `/ghost` slash command.\n")
+        self.assertNotIn("missing skill AGENTS.md:1  `/compact`", out)
+        self.assertIn("/ghost", out)
+
+    def test_make_option_values_that_are_numbers_are_no_targets(self):
+        write(self.root / "Makefile", "test:\n\ttrue\n")
+        code, out = self.agents("Run `make -j 4 test`.\n")
+        self.assertEqual(code, 0, out)
+
+    def test_ukrainian_absent_word_before_the_span_is_negated(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("Файл відсутній `docs/gone.md`.\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipped (negated) 1", out)
+
+    def test_linked_markdown_is_scanned_and_marked(self):
+        write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
+        write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")
+        write(self.root / "docs" / "deep.md", "`docs/deeper.md`\n")
+        write(self.root / "docs" / "deeper.md", "`docs/never.md`\n")
+        write(self.root / "package.json", json.dumps({"scripts": {}}))
+        code, out = self.agents(
+            "Read `docs/guide.md`, `docs/<name>/x.md` and `docs/deep.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken docs/guide.md:1  `docs/nope.md`  - no such path  [linked]", out)
+        self.assertIn("broken docs/a/x.md:1  `docs/a/missing.md`", out)
+        self.assertIn("linked: docs/guide.md (from AGENTS.md)", out)
+        self.assertIn("linked: 3 file(s)", out)
+        self.assertNotIn("never.md", out)
+        code, out = run([str(self.root), "--no-linked"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("linked", out)
+
+    def test_exclude_also_removes_suffix_matches(self):
+        write(self.root / "a" / "setup.sh")
+        write(self.root / "docs" / "evals" / "fx" / "setup.sh")
+        code, out = self.agents("Run `setup.sh`.\n")
+        self.assertIn("ambiguous AGENTS.md:1", out)
+        write(self.root / "AGENTS.md", "Run `setup.sh`.\n")
+        code, out = run([str(self.root), "--exclude", "docs/evals"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ambiguous", out)
+
+    def test_doc_under_repositories_owner_repo_searches_that_clone(self):
+        write(self.root / ".gitignore", "/repositories/\n")
+        write(self.root / "repositories" / "o" / "r" / "scripts" / "check.py")
+        write(self.root / "docs" / "repositories" / "o" / "r" / "README.md",
+              "Uses `scripts/check.py` and `scripts/gone.py`.\n")
+        code, out = self.agents("Read `docs/repositories/o/r/README.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no such path in repositories/o/r", out)
+        self.assertIn("docs/repositories/o/r/README.md:1  `scripts/gone.py`", out)
+        self.assertNotIn("scripts/check.py", out)
+
+    def test_gitignored_instruction_files_are_skipped_unless_asked(self):
+        write(self.root / ".gitignore", "notes/\n")
+        write(self.root / "gone" / "y.md")
+        write(self.root / "notes" / "archive" / "AGENTS.md", "See `gone/x.md`.\n")
+        code, out = self.agents("Plain text.\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipped: ignored 1 file(s)", out)
+        code, out = run([str(self.root), "--include-ignored"])
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("skipped: ignored", out)
+
+    def test_linked_doc_in_exclude_is_not_scanned(self):
+        write(self.root / "docs" / "history.md", "Old `docs/gone.md`.\n")
+        write(self.root / "AGENTS.md", "History in `docs/history.md`.\n")
+        code, out = run([str(self.root), "--exclude", "docs/history.md"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("gone.md", out)
+
+    def test_missing_skill_name_is_reported_and_installed_one_is_ok(self):
+        (self.root / ".claude" / "skills" / "tdd").mkdir(parents=True)
+        code, out = self.agents(
+            "Use the skill `tdd` and the skill `ghost`.\nСкіл `ghost-ua` потрібен.\n"
+            "Slash `/ghost-two` is a skill.\nOpen `/login`.\n"
+            "Without the skill `ghost-three`.\nRun `pnpm` for `ghost-four`.\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("missing skill AGENTS.md:1  `ghost`", out)
+        self.assertIn("missing skill AGENTS.md:2  `ghost-ua`", out)
+        self.assertIn("missing skill AGENTS.md:3  `/ghost-two`", out)
+        self.assertIn("missing skill 3", out)
+        self.assertNotIn("`tdd`", out)
+        self.assertIn("skipped (negated) AGENTS.md:5  `ghost-three`", out)
+        self.assertNotIn("ghost-four", out)
+        self.assertIn("skipped (route) 1", out)
+
+    def test_skill_check_needs_skill_dirs_or_skill_sources(self):
+        code, out = self.agents("Use the skill `ghost`.\n")
+        self.assertNotIn("missing skill", out)
+        write(self.root / "skills" / "foo" / "SKILL.md")
+        code, out = self.agents("Use the skill `foo` and the skill `bar`.\n")
+        self.assertIn("missing skill AGENTS.md:1  `bar`", out)
+        self.assertNotIn("`foo`", out)
 
     def test_reads_only(self):
         write(self.root / "AGENTS.md", "`a/b.md`\n")

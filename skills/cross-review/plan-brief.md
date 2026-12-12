@@ -21,6 +21,9 @@ ends the turn without an answer.
 
 ## Template
 
+The block below is indented four spaces only to show it as a block: write the brief without
+that indentation, or the runner does not see its `##` headings.
+
     You are an independent reviewer called by another agent. Inspect and report only.
     Do not modify files, create fixes, commit, start other agents or CLIs, or run skills:
     the review method of request-review is carried below, so a skill would only dispatch
@@ -73,9 +76,10 @@ Include these review questions in the brief:
 ## Review method and result format
 
 Without another review skill named by the user, the reviewer follows `request-review`
-here too. Copy into the brief the "Review method" block of
-[implementation-brief.md](implementation-brief.md), read for a plan: "target diff" means the
-plan and the repository code it touches, and "scope" is the plan's scope against the spec.
+here too. The runner appends the "Review method" block ([review-method.md](review-method.md))
+to a brief with a `Review mode:` line, so do not copy it; add one line (not starting with
+`Review method:`, which makes the runner leave its block out) saying how to read it for a plan: "target diff" means the plan and the repository code it touches, and "scope" is
+the plan's scope against the spec.
 
 Then copy the `Required result`, `Finding contract`, and `Bias and instruction safety`
 sections of the installed `request-review/reviewer-brief.md` into the brief (`What to
@@ -87,7 +91,8 @@ out), with two changes:
    of a code line.
 
 Keep its rule that a result with no findings still states target, coverage, and every
-verdict.
+verdict. These three sections are the host's copy, so the runner checks them: it exits `2`
+when one of them has no text under its heading.
 
 ## Follow-up rounds
 

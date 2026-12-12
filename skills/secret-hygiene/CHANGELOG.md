@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.12] - 2026-12-11 - [0.0.124]
+
+### Changed
+
+1. Steps 2 and 3: a recipe for `gh` with an account stored in the keyring: the one-command prefix needs no project helper, output is cut to selected fields with `--json` and `--jq` into two temporary files, both are checked for token patterns before anything is shown, and a project helper stays required for other calls (ihororlovskyi/skills-aiassist#300).
+
 ## [0.0.11] - 2026-12-07 - [0.0.122]
 
 ### Changed

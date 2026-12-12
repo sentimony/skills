@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.23] - 2026-12-11 - [0.0.124]
+
+### Added
+
+1. A "Visual comparison and colors" section: a canvas pixel-diff recipe for two screenshots (count, row bands, PNG map, zoomed crop), the rule to cover at least two window widths and every theme (set through `add_init_script`), and the advice to compare `getBoundingClientRect` numbers (ihororlovskyi/skills-aiassist#341).
+2. `examples/png_colors.py`, a dependency-free PNG color reader on `zlib` and `struct` (all color types, palette and tRNS, 1-16 bits): grouped most frequent colors, `--at`, `--box`, hex, `rgb()` and alpha, with tests on PNG fixtures built in a temp directory (`scripts/test_png_colors.py`); the section also tells to prefer `getComputedStyle` when the page can be opened and to state the chosen hex to the owner; the docstring warns that a full-size screenshot is slow in pure Python and advises cropping, the pixel-diff recipe returns both image sizes and says to report a size difference first, and the CLI reports a missing file, a damaged header or `--top 0` as an error (ihororlovskyi/skills-aiassist#125).
+
 ## [0.0.22] - 2026-12-08 - [0.0.122]
 
 ### Changed

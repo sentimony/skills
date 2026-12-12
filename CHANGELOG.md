@@ -6,6 +6,27 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.124] - 2026-12-12
+
+### Added
+
+1. `agent-browser-debug` 0.0.13-0.0.14 names its session after the skill and gains an automation profile, visual comparison, clipboard, iframe and tab recipes (sentimony/skills#164 and skills-aiassist#71, #317, #326, #328, #331, #345).
+2. `playwright-debug` 0.0.23 adds a visual comparison and colors section and the dependency-free `png_colors.py` reader (skills-aiassist#125, #341).
+
+### Changed
+
+1. `commit-all` 0.0.30 delivers unpushed commits of the session across repositories, moves post-squash commits to a new branch, stops on foreign changes being written and handles restricted file names (skills-aiassist#203, #215, #217, #229, #289, #299, #319, #323, #354).
+2. `gh-switch` 0.0.18 adds `--exec` for `gh` calls, a GitLab API recipe, stops write commands without a known account and treats more `pr` subcommands as writes (skills-aiassist#324, #333, #355, #360).
+3. `secret-hygiene` 0.0.12 adds a keyring-account recipe for `gh` output (skills-aiassist#300).
+4. `transfer-context` 0.0.16 checks claims about state outside the worktree on resume (skills-aiassist#338).
+5. `cross-review` 0.0.27 adds a short path for tiny diffs, out-of-tree evidence, round scope, `--material`, runner-appended brief sections and a loop stop (skills-aiassist#81, #304, #307, #335, #336, #337).
+6. `maintain-agents-md` 0.0.31 checks `package.json` scripts, linked Markdown files and skill names, adds the global-settings dependency check and `reference_outline.py` (skills-aiassist#107, #194, #352, #358, #364).
+7. `session-learnings` 0.0.25 keeps evidence in a separate file, logs triage in `applied.md`, delivers through pull requests, targets the repository by default and adds `session_events.py` (skills-aiassist#104, #118, #119, #123, #228, #316, #325, #351, #357).
+
+### Fixed
+
+1. README: the Antigravity install command names `v0.0.124`.
+
 ## [0.0.123] - 2026-12-08
 
 ### Added

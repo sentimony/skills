@@ -25,3 +25,19 @@ nothing, and the session's files stay in place in the original checkout.
    tree and report.
 6. Report the new branch, the worktree path and that the original checkout still holds
    the same changes uncommitted; removing them or the worktree is the user's decision.
+
+## Commits (step 1 clean tree and step 2 option 1, with `push`, `pr` or `pr-draft`)
+
+Used when the session's commits sit unpushed on a branch whose pull request was already
+squash-merged. Only commits that `origin/<default>` lacks move; the original branch stays
+as it is.
+
+1. List candidates with `git cherry origin/<default> HEAD`: a `+` line is a commit whose
+   patch `origin/<default>` lacks. A squash changes patch ids, so skip commits at or before
+   the merged pull request's `headRefOid` and commits this session did not make (by the
+   record of its own commands).
+2. Create the worktree as step 3 above does, from `origin/<default>`.
+3. Run `git -C <clone>-<topic> cherry-pick <commits>`, oldest first, only in that worktree.
+   A conflict or an empty pick is a stop: change nothing in the original checkout and report.
+4. Verify as step 5 above does, then deliver from the worktree (step 8). The report names the
+   reason in one line: "commits moved from a branch already merged by squash".

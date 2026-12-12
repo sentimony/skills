@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.30] - 2026-12-11 - [0.0.124]
+
+### Changed
+
+- Step 8 on a host that is not github.com opens or updates the merge request only by the procedure the project's instructions describe, with explicit draft flags (`--draft`, `--ready`, `draft=true`) and no title-prefix side effect; without such a procedure it pushes, names the repository and the push-options command the instructions describe. The Security Model lists these commands as the one exception beside `gh` (ihororlovskyi/skills-aiassist#289, ihororlovskyi/skills-aiassist#299, ihororlovskyi/skills-aiassist#323).
+- The report line for a pull request whose state `pr` or `pr-draft` changed carries the command that reverts it (`gh pr ready <n>` or `--undo`) (ihororlovskyi/skills-aiassist#229, ihororlovskyi/skills-aiassist#299).
+- With `push`, `pr` or `pr-draft` the scope includes other repositories and worktrees where this session made unpushed commits; they go straight to step 8, and `repo` still limits the run (ihororlovskyi/skills-aiassist#323).
+- A branch with session commits made after a squash-merged pull request moves those commits to a new branch with `cherry-pick` (`branch-transfer.md`, "Commits"); `git cherry`, `merge-base --is-ancestor` and `cherry-pick` join the Security Model (ihororlovskyi/skills-aiassist#217).
+- Step 3 gets a fourth stop for foreign changes being written right now (recent modification time or a live neighbor session), with the options session-only, whole tree or wait; the step 7 `HEAD` check is repeated in the snapshot check (ihororlovskyi/skills-aiassist#215).
+- When the repository's rules restrict file names, steps 1, 6 and 7 and the snapshot check show counts per directory and `--shortstat`, in the new `restricted-names.md` (ihororlovskyi/skills-aiassist#319).
+- Mechanics notes that the pull request body follows the same file-instead-of-stdin principle as the commit message (ihororlovskyi/skills-aiassist#203).
+- Confirmed already shipped in 0.0.29: the temporary-file commit form (ihororlovskyi/skills-aiassist#203), the `branch-finish` fallback and its line in the plan (ihororlovskyi/skills-aiassist#292), `pr-draft` turning a ready pull request into a draft (ihororlovskyi/skills-aiassist#229), and `pr` turning a draft ready (ihororlovskyi/skills-aiassist#299).
+- Changes made by subagents this session launched are session changes in steps 0 and 3: their list comes from the subagent reports (the paths they name) checked against `git status`; a path no report names stays a foreign change; a subagent still working in the repository is a background writer of this session in step 1 and the commit waits for it (ihororlovskyi/skills-aiassist#354).
+
 ## [0.0.29] - 2026-12-08 - [0.0.122]
 
 ### Changed
