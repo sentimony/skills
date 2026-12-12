@@ -19,8 +19,9 @@ For every backtick span (and every command line in a fenced block) it checks:
   file as a symlink to a git checkout (`ok ... - found in <clone>`);
 * a path that is missing at the first look is also tried under a directory named earlier
   in the same item (`repositories/` then `io-upstars/`);
-* a missing path in a sentence that denies it (`without`, `no`, `немає`, `без`,
-  `відсутн...` before or right after the span) is `skipped (negated)`;
+* a missing path in a sentence that denies it (`without`, `no`, `absent`, `missing`, `без`,
+  `немає`, `нема`, `відсутн...` before or right after the span; `never` is a prohibition and does
+  not count) is `skipped (negated)`;
 * Markdown files that a span points to (also a `docs/<name>/x.md` template, expanded
   against the repo files) are scanned too and reported with `[linked]`, one level deep;
   `--no-linked` turns that off;
@@ -127,7 +128,7 @@ def instruction_files(root, excludes):
 
 
 NEGATION_BEFORE = re.compile(
-    r"\b(?:without|no|never|absent|missing|без|немає|нема)\b(?:\s+[^\s.;:,]+){0,4}\s*$", re.I)
+    r"\b(?:without|no|absent|missing|без|немає|нема)\b(?:\s+[^\s.;:,]+){0,4}\s*$", re.I)
 NEGATION_AFTER = re.compile(
     r"^[\s,)]*(?:(?:is|are)\s+(?:absent|missing)|does(?:\s+not|n't)\s+exist|"
     r"немає|нема|відсутн\w*|має\s+лишатися\s+відсутн\w*)", re.I)

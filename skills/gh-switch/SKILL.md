@@ -83,7 +83,7 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `gh` process only; it exits with the exit code of `gh`:
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
-GH_ACC row it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2, nothing run). Put `--exec` options before `--`; everything after it is `gh`'s.
+GH_ACC row it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2, nothing run); with no row and no such line a write command also runs under the active account, so read the stderr line first and stop a write that the project's account should not do. Put `--exec` options before `--`; everything after it is `gh`'s.
 An empty prefix before a write command (`pr edit`, `pr ready`, `pr merge`, `api -X PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under whatever account is active, so do not run it, and do not silence the helper's stderr (no `2>/dev/null`), which holds the reason. When `accounts.md` has no row for the project but its `.env/.env` has a `GH_ACC` line, the helper stops by itself with exit 2 and a line pointing at `--migrate`, before such a command: `--exec` recognizes the write command from its arguments, plain `--no-switch` needs `--write`.
 
 For GitLab, run the helper with `--gitlab` before the first project-scoped GitLab API or
@@ -98,7 +98,8 @@ never blocks commands on the other.
 The helper only checks the token; it makes no API call for you. After a passing `--gitlab`
 check, call the API from one script file (not an inline command) that loads the token inside
 its own process by reading the clone's `.env/.env` (for example `set -a; . <clone>/.env/.env;
-set +a` at the top of that script, or a parser in the script's language) and sends it in the
+set +a` at the top of that script, which runs the file as shell code and so suits only the clone's
+own trusted file, or a parser in the script's language that reads the one line) and sends it in the
 `PRIVATE-TOKEN` header. The token then exists only in that script's process and the
 processes it starts. Never `export` or assign it in the agent's shell session, never put it
 in argv or a URL, never print it, and print only the response fields you need (not the raw

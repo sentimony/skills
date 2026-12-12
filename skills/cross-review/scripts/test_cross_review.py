@@ -2911,6 +2911,7 @@ class ReviewLoopTests(FakeCliCase):
                 "- R3: deferred (owner 2026-12-08: \"accepted later\") - x\n"
                 "R4: partially fixed (host) - y\n")
         self.assertEqual(cr.accepted_ids(text), {"F1", "R4"})
+        self.assertEqual(cr.accepted_ids("F5: not accepted (host) - no\nF6: Not accepted (host) - no\n"), set())
 
 
 if __name__ == "__main__":

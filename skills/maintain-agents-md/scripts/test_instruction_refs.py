@@ -258,6 +258,12 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn("skipped (negated) 3", out)
         self.assertIn("broken AGENTS.md:4  `docs/real-gone.md`", out)
 
+    def test_a_prohibition_is_not_a_denied_mention(self):
+        write(self.root / "docs" / "x.md")
+        code, out = self.agents("Never edit `docs/gen.ts`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken AGENTS.md:1  `docs/gen.ts`", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")

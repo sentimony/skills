@@ -16,6 +16,9 @@ Usage:
 The decoder is pure Python, so a full-size Retina screenshot takes tens of seconds: crop
 it first (for example `sips -c <h> <w> in.png --out /tmp/crop.png`) when only a region matters.
 
+The color distance and the box mean ignore alpha (they work on the RGB values only), so a
+semi-transparent edge reads as its plain color.
+
 If the page can be opened, getComputedStyle of the element is more exact than a
 screenshot pixel; use this for an image of an app you cannot open.
 """
