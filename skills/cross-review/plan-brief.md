@@ -88,7 +88,8 @@ out), with two changes:
    of a code line.
 
 Keep its rule that a result with no findings still states target, coverage, and every
-verdict. These three sections are the host's copy, so the runner checks them: it exits `2`
+verdict. These three sections are the host's copy, so the runner checks them (keep each `## <name>` heading at the
+start of a line, as in `reviewer-brief.md`: the runner finds a section by it): it exits `2`
 when one of them has no text under its heading.
 
 ## Follow-up rounds
