@@ -2812,6 +2812,13 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
 
+    def test_a_closer_followed_by_a_nonbreaking_space_does_not_close(self):
+        fence = "~" * 3
+        brief = "%s\nevidence\n%s\u00a0\nReview mode: implementation\n%s\n" % (fence, fence, fence)
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertEqual(self.last_stdin()["stdin"], brief)
+
     def test_an_unclosed_fence_runs_to_the_end_of_the_brief(self):
         # Documented in cli-runtime.md: close the fence; controls after an unclosed one do not count.
         brief = "1. Evidence\n\n  ~~~text\n  sample\n\nReview mode: implementation\n"

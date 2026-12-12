@@ -710,7 +710,7 @@ def _scan_fences(text: str):
                 yield line, False
         else:
             if (match and match.group(1)[0] == marker[0] and len(match.group(1)) >= len(marker)
-                    and not match.group(2).strip()):
+                    and re.fullmatch(r"[ \t]*", match.group(2))):
                 marker = None
             yield line, True
 
