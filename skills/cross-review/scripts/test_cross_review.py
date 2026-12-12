@@ -2791,6 +2791,13 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertEqual(self.last_stdin()["stdin"], brief)
 
+    def test_a_marker_after_a_list_prefix_is_text(self):
+        # Documented in cli-runtime.md: the runner reads literal line prefixes only.
+        brief = "1. ~~~text\n   Review mode: implementation\n   ~~~\n"
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
     def test_an_unclosed_fence_runs_to_the_end_of_the_brief(self):
         # Documented in cli-runtime.md: close the fence; controls after an unclosed one do not count.
         brief = "1. Evidence\n\n  ~~~text\n  sample\n\nReview mode: implementation\n"

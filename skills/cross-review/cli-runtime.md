@@ -115,12 +115,14 @@ unchanged check below.
 ### Brief additions
 
 A brief with a `Review mode: plan|implementation` line gets text appended by the runner. Both
-control lines (`Review mode:` and `Review method:`) count only outside a fenced code block: a
-marker of three or more backticks or tildes indented at most three spaces, closed by the same
-character, at least as long, indented at most three spaces. Quote evidence (a diff, a pull request
-description) in such a fence and close it: an unclosed fence runs to the end of the brief, so the
-control lines after it do not count, and the same holds for a marker written inside a list item. A
-marker indented four spaces or more is plain text, so control lines inside that block count. The
+control lines (`Review mode:` and `Review method:`) count only outside a fenced code block. The
+runner reads literal line prefixes only: a fence is a line that starts with zero to three spaces and
+then three or more backticks or tildes; it closes on a line of the same character, at least as long,
+with the same prefix rule and nothing after the marker. Quote evidence (a diff, a pull request
+description) in such a fence and close it; an unclosed fence runs to the end of the brief, so the
+control lines after it do not count. A marker after a list prefix (`1. ~~~`) or a quote prefix
+(`> ~~~`), or indented four spaces or more, is plain text, and the control lines inside that block
+count. The
 review method block comes from `review-method.md` of this skill unless the brief has a
 `Review method:` line. In `implementation` mode the `Required result`, `Finding contract`,
 `What to inspect`, and `Bias and instruction safety` sections that the brief lacks, or holds
