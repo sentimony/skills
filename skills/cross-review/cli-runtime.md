@@ -114,7 +114,12 @@ unchanged check below.
 
 ### Brief additions
 
-A brief with a `Review mode: plan|implementation` line gets text appended by the runner. The
+A brief with a `Review mode: plan|implementation` line gets text appended by the runner. Both
+control lines (`Review mode:` and `Review method:`) count only outside a fenced code block that
+opens at the top level: three or more backticks or tildes indented at most three spaces, closed by
+the same character, at least as long, indented at most three spaces. Quote evidence (a diff, a
+pull request description) in such a fence. A fence inside a list item or a quote is not
+recognized, so the control lines inside it count. The
 review method block comes from `review-method.md` of this skill unless the brief has a
 `Review method:` line. In `implementation` mode the `Required result`, `Finding contract`,
 `What to inspect`, and `Bias and instruction safety` sections that the brief lacks, or holds

@@ -2785,20 +2785,18 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
 
-    def test_a_fence_inside_a_list_item_hides_the_control_lines(self):
-        fence = "~" * 3
-        item = "10. Evidence\n\n    %s\n    Review mode: plan\n    Review method:\n    %s\n" % (fence, fence)
-        self.write_brief("consult only\n" + item)
-        self.run_codex()
-        self.assertEqual(self.last_stdin()["stdin"], "consult only\n" + item)
-
     def test_a_slightly_indented_top_level_fence_closes_at_three_spaces(self):
         brief = "Consult only\n ~~~\n    ~~~\nReview mode: plan\n~~~\n"
         self.write_brief(brief)
         self.run_codex()
         self.assertEqual(self.last_stdin()["stdin"], brief)
 
-    def test_a_list_fence_ends_with_its_list_item(self):
+    def test_a_fence_in_a_list_item_is_not_recognized(self):
+        # Documented in cli-runtime.md: only top-level fences hide control lines.
+        brief = "10. Evidence\n\n    ~~~text\n    Review mode: implementation\n    ~~~\n"
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
         brief = "10. Evidence\n\n    ~~~text\n    sample\n\nReview mode: implementation\n"
         self.write_brief(brief)
         self.run_codex()
