@@ -73,6 +73,12 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "# Real heading"])
 
+    def test_a_fence_in_a_list_item_closes_at_its_own_indentation(self):
+        text = "# Guide\n\n1. Step\n\n    ~~~sh\n    run\n    ~~~\n\n# Policy\n"
+        path = self.write("g.md", text)
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# Guide", "  1. Step", "# Policy"])
+
     def test_long_line_is_cut(self):
         path = self.write("c.md", "- " + "word " * 60 + "\n")
         _, out, _ = run([path])

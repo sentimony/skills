@@ -41,14 +41,16 @@ def outline(text):
         marker = FENCE.match(line)
         if fence:
             # A closer is the same character, at least as long as the opener, indented at most three
-            # spaces, with nothing after it.
+            # spaces more than the opener (a block in a list item is indented as a whole), with
+            # nothing after it.
             run = line.strip()
             indent = len(line) - len(line.lstrip(" "))
-            if run and set(run) == {fence[0]} and len(run) >= len(fence) and indent <= 3:
+            if run and set(run) == {fence[0]} and len(run) >= len(fence) and indent <= fence_indent + 3:
                 fence = None
             continue
         if marker:
             fence = marker.group(1)
+            fence_indent = len(line) - len(line.lstrip(" "))
             in_block = True
             continue
         if not line.strip():

@@ -40,9 +40,9 @@ session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one tra
 the working directory touched in the last day (several are listed, exit 3; none, exit 4);
 `--transcript <file>` skips the search. A subagent's transcript is read with
 `--transcript`; the search finds the main session only. The masking is a best-effort filter, not a
-guarantee: a credential passed as a command line argument (`--password x`, an `Authorization:`
-header) or in a form no pattern names is not masked, so a note never quotes a command line or a
-transcript line that carries one, whatever the script printed.
+guarantee: it matches assignments and the token prefixes above wherever they appear, and has no
+rule of its own for command line options (`--password x`) or headers, so check an excerpt for a
+credential value before quoting it in a note, and drop the value, not the whole command.
 
 1. Default: the events after the previous `Learnings: <n> -> <file>` line of an assistant
    message (the whole session when there is none); `--all` takes the whole session.
