@@ -109,6 +109,11 @@ def _codex_records(records: List[dict]) -> Iterator[dict]:
             text = _codex_text(payload)
             if text.strip() and not text.lstrip().startswith(CODEX_HARNESS_PREFIXES):
                 yield {"type": "user", "timestamp": ts, "message": {"content": text}}
+        elif kind == "message" and payload.get("role") == "assistant":
+            text = _codex_text(payload)
+            if text.strip():
+                yield {"type": "assistant", "timestamp": ts,
+                       "message": {"content": [{"type": "text", "text": text}]}}
         elif kind in ("function_call", "custom_tool_call"):
             yield {"type": "assistant", "timestamp": ts, "message": {"content": [
                 {"type": "tool_use", "id": payload.get("call_id"), "name": "Bash",
@@ -316,8 +321,9 @@ def print_events(events: Dict[str, list], limit: int) -> None:
                                           _excerpt(call["cmd"], COMMAND_WIDTH)))
         if later:
             print("    later #%d succeeded: %s" % (later["n"], _excerpt(later["cmd"], COMMAND_WIDTH)))
+    compactions = cut(events["compactions"], "compactions")
     print("compactions: %d" % len(events["compactions"]))
-    for n, ts, label in events["compactions"]:
+    for n, ts, label in compactions:
         print("#%d %s %s" % (n, ts, label))
 
 

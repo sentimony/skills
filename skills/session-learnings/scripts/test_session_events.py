@@ -160,6 +160,26 @@ class SessionEventsTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("typed by the user: 1", out)
 
+    def test_codex_report_line_is_a_boundary(self):
+        def msg(role, kind, text, ts):
+            return {"type": "response_item", "timestamp": ts, "payload": {
+                "type": "message", "role": role, "content": [{"type": kind, "text": text}]}}
+        records = [{"type": "session_meta", "timestamp": "t0", "payload": {}},
+                   msg("user", "input_text", "before", "t1"),
+                   msg("assistant", "output_text", "Learnings: 1 -> docs/session-learnings/AGENTS.md", "t2"),
+                   msg("user", "input_text", "after", "t3")]
+        _, out, _ = run(["--transcript", self.transcript(records)], self.dir)
+        self.assertIn("typed by the user: 1", out)
+        self.assertIn("after", out)
+        self.assertNotIn("before", out)
+
+    def test_limit_applies_to_compactions_too(self):
+        records = [{"type": "system", "subtype": "compact_boundary", "timestamp": "t%d" % i}
+                   for i in range(4)]
+        _, out, err = run(["--all", "--limit", "2", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("compactions: 4", out)
+        self.assertIn("2 compactions omitted", err)
+
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
                    result("c", "Exit code 2\n" + "z" * 3000, "t3")]

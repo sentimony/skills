@@ -377,7 +377,13 @@ def check_package_script(root, folder, script):
         if package.is_file():
             first = first or package
             try:
-                if script in json.loads(package.read_text(encoding="utf-8")).get("scripts", {}):
+                data = json.loads(package.read_text(encoding="utf-8"))
+                scripts = data.get("scripts") if isinstance(data, dict) else None
+                if not isinstance(scripts, dict):
+                    scripts = {}
+                    if not isinstance(data, dict):
+                        raise ValueError("not an object")
+                if script in scripts:
                     return "ok", None
             except (ValueError, OSError):
                 failure = failure or "cannot parse %s" % package.relative_to(root).as_posix()

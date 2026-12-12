@@ -88,8 +88,9 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
 GH_ACC row it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2,
-nothing run); with no row and no such line a write command also runs under the active account, so
-read the stderr line first and stop a write that the project's account should not do. Put `--exec`
+nothing run); with no row and no such line a write command also runs under the active account: for
+a write in a project without an `accounts.md` row, run plain `--no-switch --write` first and use
+`--exec` only when it prints a non-empty prefix. Put `--exec`
 options before `--`; everything after it is `gh`'s.
 An empty prefix before a write command (`pr edit`, `pr ready`, `pr merge`, `api -X
 PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no

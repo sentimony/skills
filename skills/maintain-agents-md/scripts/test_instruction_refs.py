@@ -269,6 +269,12 @@ class InstructionRefsTest(unittest.TestCase):
         code, out = self.agents("Under `/etc` read `passwd` and `docs/gone.md`.\n")
         self.assertNotIn("ok AGENTS.md:1  `passwd`", out)
 
+    def test_package_json_that_is_no_object_is_a_parse_failure(self):
+        write(self.root / "package.json", "[]")
+        code, out = self.agents("Run `pnpm run build`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("cannot parse package.json", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")
