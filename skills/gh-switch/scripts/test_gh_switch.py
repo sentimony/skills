@@ -850,6 +850,14 @@ class GhSwitchTest(unittest.TestCase):
                                         'octo-home)"; account unchanged\n')
         self.assertEqual(self.switch_calls(), [])
 
+    def test_exec_reports_an_added_row_then_runs_gh(self):
+        self.owned_by_octo_home()
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, f"gh-switch: added to accounts.md: {self.row('octo-home')}\n"
+                                        "gh-switch: ran gh as octo-home; account unchanged\n")
+        self.assertEqual(self.table().read_text(encoding="utf-8"), self.row("octo-home") + "\n")
+
     def test_existing_lines_and_line_endings_are_kept(self):
         self.owned_by_octo_home()
         for before in ("# mine\n/other/p/ | GH_ACC=octo-work\n", "# mine\r\n/other/p/ | GH_ACC=octo-work\r\n",

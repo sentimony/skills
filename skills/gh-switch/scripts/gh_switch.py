@@ -780,6 +780,8 @@ def exec_gh(message, gh_args, environ):
         env["GH_TOKEN"] = token
     if prefix:
         # The paste-ready sentence would invite a rerun; the token is already in this process.
+        if message.startswith("gh-switch: added to accounts.md:"):
+            print(message.split("; prefix the command", 1)[0], file=sys.stderr)
         print(f"gh-switch: ran gh as {login}; account unchanged", file=sys.stderr)
     elif message:
         print(message, file=sys.stderr)
