@@ -25,6 +25,7 @@ from collections import Counter
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+MAX_PIXELS = 25_000_000  # the pure-Python decoder is slow beyond a few 4K screenshots
 
 
 def read_png(data):
@@ -38,6 +39,8 @@ def read_png(data):
         if len(chunk) != length:
             raise ValueError("truncated PNG chunk")
         if kind == b"IHDR":
+            if length != 13:
+                raise ValueError("bad IHDR chunk")
             header = struct.unpack(">IIBBBBB", chunk)
         elif kind == b"PLTE":
             palette = [tuple(chunk[i:i + 3]) for i in range(0, len(chunk) - 2, 3)]
@@ -57,11 +60,14 @@ def read_png(data):
         raise ValueError("unsupported color type %d or bit depth %d" % (ctype, depth))
     if ctype == 3 and palette is None:
         raise ValueError("palette PNG without PLTE")
+    if width < 1 or height < 1 or width * height > MAX_PIXELS:
+        raise ValueError("image is %dx%d; this reader takes at most %d pixels" % (width, height, MAX_PIXELS))
     channels = CHANNELS[ctype]
     bits = channels * depth
     stride = (width * bits + 7) // 8
     bpp = max(1, bits // 8)
-    raw = zlib.decompress(b"".join(idat))
+    # Cap the output at the expected size so a tiny IDAT cannot inflate into gigabytes.
+    raw = zlib.decompressobj().decompress(b"".join(idat), height * (stride + 1))
     if len(raw) < height * (stride + 1):
         raise ValueError("PNG pixel data is too short")
     rows, prev = [], bytearray(stride)

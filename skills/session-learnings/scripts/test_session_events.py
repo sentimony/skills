@@ -126,6 +126,13 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertIn("<redacted>", out)
 
+    def test_quoted_flag_and_bearer_secrets_are_masked(self):
+        records = [user('PASSWORD="my secret phrase" then --token abc999 and Authorization: Bearer xyz777', "t1")]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        for leaked in ("my secret", "phrase", "abc999", "xyz777"):
+            self.assertNotIn(leaked, out)
+        self.assertIn("then", out)
+
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
                    result("c", "Exit code 2\n" + "z" * 3000, "t3")]

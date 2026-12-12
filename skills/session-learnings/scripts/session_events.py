@@ -37,19 +37,27 @@ CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
 EXIT_CODE_RE = re.compile(
     r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)")
-# Masks token-like names and well-known token prefixes before an excerpt is cut.
+# Masks token-like names (also quoted values with spaces), `--token value` flags, bearer values and
+# well-known token prefixes before an excerpt is cut.
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
+    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"']+)''',
     re.I)
+# A flag with a space-separated value (--token abc) and an Authorization bearer value.
+FLAG_VALUE_RE = re.compile(
+    r'''(--[A-Za-z0-9-]*(?:token|secret|password|pass|key)[A-Za-z0-9-]*\s+)("[^"]*"|'[^']*'|[^\s"']+)''',
+    re.I)
+BEARER_RE = re.compile(r'''(\bBearer\s+)[^\s"']+''', re.I)
 TOKEN_VALUE_RE = re.compile(r'''(?:ghp_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
 
 def _redact(text: str) -> str:
-    return TOKEN_VALUE_RE.sub("<redacted>", SECRET_VALUE_RE.sub(
-        lambda match: match.group(1) + "<redacted>", text))
+    text = SECRET_VALUE_RE.sub(lambda match: match.group(1) + "<redacted>", text)
+    text = FLAG_VALUE_RE.sub(lambda match: match.group(1) + "<redacted>", text)
+    text = BEARER_RE.sub(lambda match: match.group(1) + "<redacted>", text)
+    return TOKEN_VALUE_RE.sub("<redacted>", text)
 
 
 def _excerpt(text: str, width: int) -> str:
