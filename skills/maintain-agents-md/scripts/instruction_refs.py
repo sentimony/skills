@@ -449,10 +449,11 @@ def inside_root(root, rel, excludes=()):
     and outside the excluded paths."""
     path = root / rel
     try:
-        real = path.resolve()
-        return (path.is_file() and real.is_relative_to(root.resolve())
-                and not excluded(real.relative_to(root.resolve()).as_posix(), excludes))
-    except (OSError, ValueError):
+        if not path.is_file():
+            return False
+        real, top = path.resolve(), root.resolve()
+        return real.is_relative_to(top) and not excluded(real.relative_to(top).as_posix(), excludes)
+    except (OSError, ValueError, RuntimeError):  # a symlink loop raises RuntimeError before Python 3.13
         return False
 
 

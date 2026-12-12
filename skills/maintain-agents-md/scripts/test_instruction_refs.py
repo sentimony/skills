@@ -305,6 +305,16 @@ class InstructionRefsTest(unittest.TestCase):
                 item.unlink()
             outside.rmdir()
 
+    def test_a_linked_symlink_loop_does_not_stop_the_audit(self):
+        (self.root / "docs").mkdir()
+        try:
+            (self.root / "docs" / "loop.md").symlink_to("loop.md")
+        except OSError:
+            self.skipTest("symlinks are not available")
+        write(self.root / "AGENTS.md", "See `docs/loop.md` and `docs/none.md`.\n")
+        code, out = run([str(self.root)])
+        self.assertNotIn("Traceback", out)
+
     def test_a_linked_symlink_into_an_excluded_path_is_not_read(self):
         write(self.root / "private" / "guide.md", "Read `docs/hidden-only.md`.\n")
         (self.root / "docs").mkdir()

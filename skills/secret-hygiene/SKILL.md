@@ -103,7 +103,7 @@ stored-account `gh` recipe below, which needs none.
   showing; any other exit code means the check itself failed, and nothing is shown. The
   pattern sees the raw token only, so the encoded forms below are not covered by it. Show only the selected fields
   of `$out` (free text such as a review body only when the user asked for it, and then only
-  after this check) and, for `$err`, a
+  after this check and the check of the encoded forms below) and, for `$err`, a
   short reason, never its content; then delete both files.
 - Report errors by status and a short reason, never the raw body, response headers, or a
   traceback: an API can echo the credential back in its error.
