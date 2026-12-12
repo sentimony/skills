@@ -108,8 +108,8 @@ Arguments:
    in it (paths and hunks of your own edits and commands, and the paths the reports of subagents this session
    launched name, as in step 3); never scan for repositories the session did not touch.
    With `push`, `pr` or `pr-draft` also add a repository or worktree where this session made
-   commits that `origin/<default>..HEAD` still holds unpushed (known from the record of your
-   own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
+   commits that are not on the remote yet (`@{upstream}..HEAD`, or `origin/<default>..HEAD` when the
+   branch has no upstream; known from the record of your own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
    goes straight to step 8 (step 1 exception). A repository that holds only changes outside
    this session is not in scope: name it in one progress line ("<repo>: only changes
    outside this session remain; not in scope"). Before counting a checkout, compare your
@@ -205,6 +205,10 @@ Arguments:
    are: the upstream is gone (`[gone]`) or not set, `origin/<default>..HEAD` holds at least
    one commit, and the tree of `git merge-tree --write-tree origin/<default> HEAD` equals
    `origin/<default>^{tree}`. A `merge-tree` conflict or error means not merged.
+   A branch that also holds the session's commits made after the merge matches no tree sign;
+   with `push`, `pr` or `pr-draft` on github.com step 1's lookup decides there: a merged
+   same-repository pull request whose `headRefOid` is an ancestor of `HEAD`
+   (`git merge-base --is-ancestor`) counts as already squash-merged.
    On a clean tree the step 1 rule decides instead (nothing to deliver, or the branch as it
    is) and nothing below runs, since there are no session changes to move.
    Otherwise ask with 1) a new branch from `origin/<default>` named by the project's rule that receives

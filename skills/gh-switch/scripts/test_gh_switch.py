@@ -119,7 +119,7 @@ if args[:2] == ["auth", "token"]:
     sys.exit(0)
 if args[:1] == ["probe"]:
     with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
-        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN")}, probe)
+        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN"), "cwd": os.getcwd()}, probe)
     print("probe-out")
     sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
@@ -611,8 +611,24 @@ class GhSwitchTest(unittest.TestCase):
         result = self.run_exec("probe", "x")
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen, {"args": ["x"], "token": None})
+        self.assertEqual((seen["args"], seen["token"]), (["x"], None))
         self.assertIn("no GH_ACC", result.stderr)
+
+    def test_exec_runs_gh_in_the_checked_directory(self):
+        self.set_acc("octo-home")
+        result = self.run_exec("probe", "x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(os.path.realpath(seen["cwd"]), os.path.realpath(self.project))
+
+    def test_exec_stops_a_write_command_without_any_account(self):
+        # No row, no .env/.env line and nothing to adopt: the command would use the active account.
+        for gh_args in (("pr", "edit", "7"), ("pr", "-R", "o/r", "merge", "7"), ("api", "-X", "PATCH", "x")):
+            with self.subTest(gh_args):
+                result = self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("no account is known", result.stderr)
+                self.assertNotIn(gh_args[0], [call[0] for call in self.calls()])
 
     def test_exec_stops_before_gh_when_the_check_fails(self):
         self.set_acc("octo-missing")
@@ -648,13 +664,16 @@ class GhSwitchTest(unittest.TestCase):
                      ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],
                      ["api", "repos/o/r", "--field", "n=1"], ["api", "repos/o/r", "--raw-field=a=b"],
                      ["api", "repos/o/r", "--input", "body.json"], ["api", "repos/o/r", "-fbody=hi"],
-                     ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"]):
+                     ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"],
+                     ["pr", "-R", "o/r", "merge", "7"], ["pr", "--repo", "o/r", "edit", "7"],
+                     ["-R", "o/r", "pr", "ready", "7"], ["api", "x", "-H", "Accept: x", "-X", "DELETE"]):
             with self.subTest(args):
                 self.assertTrue(gh_switch.is_write_command(args))
         for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "edit", "1"],
                      ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
                      ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"],
-                     ["pr"], []):
+                     ["pr"], [], ["pr", "-R", "o/r", "view", "7"], ["api", "x", "-f", "-X", "-X", "GET"],
+                     ["api", "x", "-H", "-X", "--jq", "-f"]):
             with self.subTest(args):
                 self.assertFalse(gh_switch.is_write_command(args))
 

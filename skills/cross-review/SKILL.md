@@ -108,10 +108,11 @@ settings of the existing provider session.
 
 Locate the installed `request-review` skill next to this one (the same skills directory
 that contains this `SKILL.md`). Without another review skill named by the user, the
-reviewer reviews by `request-review`, and the brief carries its review content (step 5). Both
-modes need its `reviewer-brief.md`; `implementation` also needs `review-boundaries.md` (both
-in that skill's directory). If they are missing, report `dependency unavailable: request-review` and stop; an
-automatic caller applies its fallback.
+reviewer reviews by `request-review`, and the brief carries its review content (step 5).
+`plan` needs its `reviewer-brief.md` and `implementation` needs `review-boundaries.md` (both
+in that skill's directory). If the file the mode needs is missing, report
+`dependency unavailable: request-review` and stop; an automatic caller applies its fallback.
+An `implementation` run without `reviewer-brief.md` goes on: the runner names the gap (step 5).
 
 Capture the target identity: repository root, branch or worktree, `HEAD`, and working-tree
 state. For `plan`, name the plan and spec paths; pass them to the runner as `--plan` and

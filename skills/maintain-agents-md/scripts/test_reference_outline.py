@@ -55,6 +55,11 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "  - real"])
 
+    def test_text_right_after_a_heading_or_a_fence_is_a_new_block(self):
+        path = self.write("d.md", "### Rules\nKeep branches short.\n```\ncode\n```\nAfter the fence.\n")
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["### Rules", "  Keep branches short.", "  After the fence."])
+
     def test_long_line_is_cut(self):
         path = self.write("c.md", "- " + "word " * 60 + "\n")
         _, out, _ = run([path])

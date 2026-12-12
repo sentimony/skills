@@ -182,8 +182,10 @@ user usually names a port (`127.0.0.1:9222`) or asks for `--auto-connect`.
 
 A page behind the user's sign-in (SSO, a dashboard) can be checked in the own browser,
 with no `Allow remote debugging?` prompt, through a dedicated Chrome profile that keeps
-the sign-in between runs. When the own browser lands on a sign-in page, stop, do not
-enter credentials, and offer this mode or "User's browser over CDP". Creating the profile
+the sign-in between runs. When the own browser lands on such a sign-in page, stop, do not
+enter credentials, and offer this mode or "User's browser over CDP". A login form of the app
+under test, for which the user gave an env file with a test account, is filled as in Workflow
+step 6. Creating the profile
 and signing in to it need the user's consent; ask once per profile and site.
 
 1. The profile is a directory outside the repository, by default

@@ -37,14 +37,14 @@ CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
 EXIT_CODE_RE = re.compile(
     r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)")
-# Same masking as skills_used.py of the fdb skill.
+# The masking of skills_used.py of the fdb skill, with every GitHub token prefix (gh[pousr]_).
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
     r'''([A-Za-z0-9_]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
     re.I)
-TOKEN_VALUE_RE = re.compile(r'''(?:ghp_|github_pat_|glpat-|\bsk-)[^\s"']+''')
+TOKEN_VALUE_RE = re.compile(r'''(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
 
 def _redact(text: str) -> str:
@@ -104,6 +104,12 @@ def _codex_records(records: List[dict]) -> Iterator[dict]:
             text = _codex_text(payload)
             if text.strip() and not text.lstrip().startswith(CODEX_HARNESS_PREFIXES):
                 yield {"type": "user", "timestamp": ts, "message": {"content": text}}
+        elif kind == "message" and payload.get("role") == "assistant":
+            # Kept so that boundary_of finds the "Learnings: <n> -> <file>" line of a previous run.
+            text = _codex_text(payload)
+            if text.strip():
+                yield {"type": "assistant", "timestamp": ts, "message": {"content": [
+                    {"type": "text", "text": text}]}}
         elif kind in ("function_call", "custom_tool_call"):
             yield {"type": "assistant", "timestamp": ts, "message": {"content": [
                 {"type": "tool_use", "id": payload.get("call_id"), "name": "Bash",

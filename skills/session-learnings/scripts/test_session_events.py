@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session_events as se  # noqa: E402
 
 FAKE_TOKEN = "ghp_" + "A" * 20
+FAKE_OAUTH = "gho_" + "B" * 20
 
 
 def user(text, ts, **extra):
@@ -117,12 +118,13 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("none (whole session)", out)
 
     def test_secrets_are_masked_in_lists_and_around(self):
-        records = [user("here is TOKEN=abc123 and %s" % FAKE_TOKEN, "t1")]
+        records = [user("here is TOKEN=abc123 and %s and %s" % (FAKE_TOKEN, FAKE_OAUTH), "t1")]
         path = self.transcript(records)
         for argv in (["--all"], ["--around", "1"]):
             _, out, _ = run(argv + ["--transcript", path], self.dir)
             self.assertNotIn("abc123", out)
             self.assertNotIn(FAKE_TOKEN, out)
+            self.assertNotIn(FAKE_OAUTH, out)
             self.assertIn("<redacted>", out)
 
     def test_excerpts_are_bounded(self):
@@ -182,6 +184,19 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("failed results: 1", out)
         self.assertIn("call #2 Bash: grep -r x .", out)
         self.assertIn("compactions: 1", out)
+
+    def test_codex_report_line_is_a_boundary(self):
+        def item(role, text, ts):
+            return {"type": "response_item", "timestamp": ts, "payload": {
+                "type": "message", "role": role,
+                "content": [{"type": "input_text" if role == "user" else "output_text", "text": text}]}}
+        records = [{"type": "session_meta", "timestamp": "t0", "payload": {}},
+                   item("user", "old request", "t1"), item("assistant", "Learnings: 2 -> notes.md", "t2"),
+                   item("user", "new request", "t3")]
+        _, out, _ = run(["--transcript", self.transcript(records)], self.dir)
+        self.assertIn("since previous report: record #2", out)
+        self.assertIn("new request", out)
+        self.assertNotIn("old request", out)
 
     def test_finds_transcript_by_session_id_in_a_fake_home(self):
         home = self.dir / "home"

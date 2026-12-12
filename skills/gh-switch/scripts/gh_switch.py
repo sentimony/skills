@@ -58,6 +58,9 @@ WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
 WRITE_PR = ("edit", "ready", "merge")
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
+# Flags whose next argument is a value, not a command word or a flag.
+VALUE_FLAGS = ("-R", "--repo", "--hostname", "-H", "--header", "-q", "--jq", "-t", "--template", "--cache",
+               "-X", "--method") + BODY_FLAGS
 
 
 def is_write_command(gh_args):
@@ -66,16 +69,29 @@ def is_write_command(gh_args):
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
     """
-    words = [arg for arg in gh_args if not arg.startswith("-")]
+    words, skip = [], False
+    for arg in gh_args:
+        if skip:
+            skip = False
+        elif arg in VALUE_FLAGS:
+            skip = True
+        elif not arg.startswith("-"):
+            words.append(arg)
     if words[:1] == ["pr"] and words[1:2] and words[1] in WRITE_PR:
         return True
     if words[:1] != ["api"]:
         return False
     explicit = False
     has_body = False
+    skip = False
     for index, arg in enumerate(gh_args):
+        if skip:
+            # The value of the previous flag (for example the "-X" in "-f -X") is no flag itself.
+            skip = False
+            continue
         if arg in ("-X", "--method"):
             method = gh_args[index + 1] if index + 1 < len(gh_args) else ""
+            skip = True
         elif arg.startswith("--method="):
             method = arg[len("--method="):]
         elif arg.startswith("-X") and len(arg) > 2:
@@ -84,6 +100,7 @@ def is_write_command(gh_args):
             if arg in BODY_FLAGS or arg.startswith(BODY_PREFIXES) or (
                     arg[:2] in ("-f", "-F") and len(arg) > 2 and not arg.startswith("--")):
                 has_body = True
+            skip = arg in VALUE_FLAGS
             continue
         explicit = True
         if method.upper() in WRITE_METHODS:
@@ -620,6 +637,10 @@ def ensure(cwd, target, environ, switch=True, write=False):
     main = main_checkout(root)
     login = adopt_login(root, main, owners_of({normalize_target(target)} if target else repos), environ)
     if login is None:
+        if write and not switch:
+            # No prefix would be printed, so a write command would run under the active account.
+            raise Stop(CONFIG, "a write command was not run because no account is known for this project; "
+                               "add a '<main checkout>/ | GH_ACC=<login>' row to accounts.md")
         # Silence here used to read as "account matches", and agents then switched by hand.
         return NO_ACC
     message = select(login, environ, switch)
@@ -754,14 +775,15 @@ def migrate(cwd, environ, confirmed):
             for (var, value), new in zip(found, written)]
 
 
-def exec_gh(message, gh_args, environ):
-    """Run gh with the arguments untouched and GH_TOKEN set for that one process only."""
+def exec_gh(message, gh_args, environ, cwd):
+    """Run gh in cwd, the directory that was checked, with the arguments untouched and GH_TOKEN set for it only."""
     prefix = PREFIX.search(message) if message else None
     env = dict(environ)
     if prefix:
         login = re.search(r"--user (\S+?)\)", prefix.group(0)).group(1)
         try:
-            token = run(["gh", "auth", "token", "--hostname", HOST, "--user", login]).stdout.strip()
+            done = run(["gh", "auth", "token", "--hostname", HOST, "--user", login])
+            token = done.stdout.strip() if done.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
             token = ""
         if not token:
@@ -772,7 +794,7 @@ def exec_gh(message, gh_args, environ):
     sys.stdout.flush()
     sys.stderr.flush()
     try:
-        return subprocess.run(["gh", *gh_args], env=env).returncode
+        return subprocess.run(["gh", *gh_args], env=env, cwd=str(cwd)).returncode
     except OSError:
         raise Stop(STATE, "gh could not be started")
 
@@ -822,7 +844,7 @@ def main(argv=None):
         elif args.exec_gh:
             message = ensure(args.cwd, args.target, os.environ, switch=False,
                              write=args.write or is_write_command(gh_args))
-            return exec_gh(message, gh_args, os.environ)
+            return exec_gh(message, gh_args, os.environ, args.cwd)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
             prefix = PREFIX.search(message) if message and args.no_switch else None

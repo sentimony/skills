@@ -2757,6 +2757,14 @@ class BriefAdditionTests(FakeCliCase):
         self.assertEqual(sections["C"], "body")
         self.assertIn("## B", sections["A"])
 
+    def test_an_embedded_diff_does_not_change_the_brief_parts(self):
+        fence = "\x60" * 3
+        diff = " " + fence + "\n context\n+## Added\n Review method:\n"
+        sections = cr._sections("## A\n\ntext\n" + diff + "\n## B\nx\n")
+        self.assertEqual(sections["B"], "x")
+        text, _ = cr.reviewer_brief_additions("Review mode: implementation\n" + diff)
+        self.assertIn("FIXTURE-METHOD", text)
+
     def test_the_real_sibling_skill_and_method_file_are_readable(self):
         real = Path(cr.__file__).resolve().parent.parent.parent / "request-review"
         if not (real / cr.SIBLING_BRIEF).is_file():
@@ -2825,6 +2833,16 @@ class MaterialTests(FakeCliCase):
                     self.run_codex(materials=[bad])
                 self.assertEqual(caught.exception.code, 2)
         self.assertEqual(self.run_dirs(), [])
+
+    def test_a_looping_symlink_material_is_invalid_input(self):
+        loop = Path(self._tmp.name) / "loop.diff"
+        try:
+            loop.symlink_to(loop.name)
+        except OSError:
+            self.skipTest("symlinks are not available")
+        with self.assertRaises(cr.CrossReviewError) as caught:
+            self.run_codex(materials=[loop])
+        self.assertEqual(caught.exception.code, 2)
 
     def test_the_command_line_passes_materials_and_the_loop_flag(self):
         with mock.patch.object(cr, "run_review", return_value=self.tmpdir) as run, \
@@ -2905,6 +2923,10 @@ class ReviewLoopTests(FakeCliCase):
                                   + "ID: F3\nSeverity: Minor\nLocation or context: none\n")
         self.assertEqual(found, [("F1", "Important", "skill/a.py"),
                                  ("F2", "Critical", "skill/a.py"), ("F3", "Minor", None)])
+        numbered = cr.parse_findings("1. **ID:** F1\n   **Severity:** Important\n"
+                                     "   **Location or context:** skill/a.py:3\n"
+                                     "2) ID: F2\nSeverity: Minor\nLocation: skill/b.py\n")
+        self.assertEqual(numbered, [("F1", "Important", "skill/a.py"), ("F2", "Minor", "skill/b.py")])
         text = ("F1: accepted (host) - ok\nR2: rejected (host, received-review: ACCEPT) - no\n"
                 "- R3: deferred (owner 2026-12-08: \"accepted later\") - x\n"
                 "R4: partially fixed (host) - y\n")

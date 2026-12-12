@@ -655,7 +655,8 @@ IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspe
                            "Bias and instruction safety")
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
-_METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
+# Column 0 only: a context line of an embedded diff starts with a space.
+_METHOD_RE = re.compile(r"^Review method:", re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")
 _PART_LIMIT = 1 << 20
 
@@ -699,7 +700,8 @@ def _sections(text: str) -> dict:
             found[name] = "\n".join(buf).strip()
 
     for line in text.splitlines():
-        if line.lstrip().startswith("```"):
+        # A fence at column 0; an embedded diff shows a fence of its file as " ```" or "+```".
+        if line.startswith(("```", "~~~")):
             fence = not fence
         match = None if fence else _HEADING_RE.match(line)
         if match:
@@ -777,7 +779,11 @@ def compute_materials(paths) -> list:
         if str(path) in seen:
             continue
         seen.add(str(path))
-        if is_standard_exclusion(path.name) or is_standard_exclusion(path.resolve().name):
+        try:
+            resolved = path.resolve()
+        except (OSError, RuntimeError) as exc:  # a symlink loop raises RuntimeError before Python 3.13
+            raise CrossReviewError(EXIT_INVALID_INPUT, "cannot resolve --material %s: %s" % (path, exc))
+        if is_standard_exclusion(path.name) or is_standard_exclusion(resolved.name):
             raise CrossReviewError(EXIT_INVALID_INPUT,
                                    "--material %s is a standard exclusion" % path)
         try:
@@ -811,9 +817,10 @@ def _previous_materials(meta: Mapping) -> list:
             and os.path.isabs(item["path"])]
 
 
-_FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
-_FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
-_FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
+_ITEM = r"(?:(?:[-+]|\d+[.)])\s*)?"  # an optional list marker: "-", "+", "1." or "1)"
+_FINDING_ID = re.compile(r"^" + _ITEM + r"ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
+_FINDING_SEVERITY = re.compile(r"^" + _ITEM + r"Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
+_FINDING_LOCATION = re.compile(r"^" + _ITEM + r"Location(?: or context)?\s*:\s*(.*)$", re.I)
 _FINDING_PATH = re.compile(r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
 _ACCEPTED_WORD = re.compile(r"\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 

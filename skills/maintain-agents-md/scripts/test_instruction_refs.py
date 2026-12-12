@@ -276,6 +276,12 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("linked", out)
 
+    def test_a_unique_suffix_link_is_scanned_too(self):
+        write(self.root / "docs" / "guide.md", "Read `docs/gone.md`.\n")
+        code, out = self.agents("See `guide.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken docs/guide.md:1  `docs/gone.md`", out)
+
     def test_exclude_also_removes_suffix_matches(self):
         write(self.root / "a" / "setup.sh")
         write(self.root / "docs" / "evals" / "fx" / "setup.sh")

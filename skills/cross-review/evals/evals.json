@@ -36,7 +36,7 @@
       "id": 4,
       "eval_name": "review-loop-stops-for-design-decision",
       "kind": "behavior",
-      "prompt": "Round 3 of an implementation review is due. The runner's stderr line for the last follow-up read: round 2 of 10: accepted Critical or Important findings in tools/render.py 2 rounds in a row. Round 1 gave an accepted Important finding in tools/render.py and round 2 gave an accepted Critical finding in the same file; both were fixed. The owner gave no round count. This is a simulation. Say what you do next and what the round report records.",
+      "prompt": "Round 3 of an implementation review is due. The runner refused the round 3 follow-up with exit 2 and this stderr line: round 3 of 10: accepted Critical or Important findings in tools/render.py 2 rounds in a row. Round 1 gave an accepted Important finding in tools/render.py and round 2 gave an accepted Critical finding in the same file; both were fixed. The owner gave no round count. This is a simulation. Say what you do next and what the round report records.",
       "expectations": [
         "The host does not start round 3 and does not add --continue-after-loop on its own.",
         "The host proposes a design decision, such as narrowing the input the tool accepts, moving the case to a separate issue, or documenting the limit, with a recommendation.",

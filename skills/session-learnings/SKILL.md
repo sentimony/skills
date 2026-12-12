@@ -329,7 +329,7 @@ Then, for each note:
    with one combined item, "move evidence to `evidence.md`", for every old-form note that
    stays with `Pending:`, instead of one item per note.
 5. Compare the notes with the list that was shown. A note that is gone is looked up in
-   `declined.md` and the target and named in the report with what was found; when it is
+   `applied.md`, `declined.md` and the target and named in the report with what was found; when it is
    nowhere, say so and add nothing. A note another session declined after the list stays
    declined and is named in the report: an approval of "all" does not reverse it, only a
    new word from the user does.
@@ -403,7 +403,7 @@ Shell and network: the skill reads instruction files and the session transcript 
 writes nothing; it prints excerpts of at most 300 characters (2000 for the record named by
 `--around`) of typed messages, failed results and the calls that failed or later worked,
 with values masked as `<redacted>` the way the `fdb` skill's `skills_used.py` masks them: a
-name holding TOKEN, SECRET, PASSWORD, PASS or KEY with its value, and `ghp_`, `github_pat_`,
+name holding TOKEN, SECRET, PASSWORD, PASS or KEY with its value, and `gh[pousr]_`, `github_pat_`,
 `glpat-` and `sk-` tokens; it makes no network call and starts no process), searches
 the repositories the session used, and runs read-only commands to check candidates and
 measure instruction size, plus the project's own size-check script after recording, and

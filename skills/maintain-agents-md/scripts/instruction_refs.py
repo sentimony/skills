@@ -61,7 +61,7 @@ SKILL_NAME = re.compile(r"^/?[a-z0-9][a-z0-9_-]*$")
 SKILL_BEFORE = re.compile(
     SKILL_WORD + r"\b[:\s]*(?:`[^`\n]+`\s*(?:,|and|or|і|та|/)?\s*)*$", re.I)
 SKILL_AFTER = re.compile(r"^\s*" + SKILL_WORD + r"\b", re.I)
-SKILL_LINE = re.compile(r"\b" + SKILL_WORD + r"\b|slash", re.I)
+SKILL_LINE = re.compile(r"\b" + SKILL_WORD + r"\b|\bslash\b", re.I)
 INSTRUCTION_NAMES = ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md")
 FILE_EXTENSIONS = {
     "md", "json", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "sh", "yml", "yaml",
@@ -463,6 +463,10 @@ def linked_files(root, files, index, excludes):
             else:
                 hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
                                     for b in (folder, "")) if h in index.file_set][:1]
+                if not hits:
+                    # The same unique suffix match that classify_path accepts as a valid reference.
+                    suffix = index.suffix_matches(path.rstrip("/"))
+                    hits = [h for h in suffix if h in index.file_set] if len(suffix) == 1 else []
             for hit in hits:
                 if hit not in known and hit not in found and not excluded(hit, excludes) \
                         and not set(hit.split("/")) & SKIPPED_DIRS:
