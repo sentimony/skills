@@ -39,5 +39,8 @@ as it is.
 2. Create the worktree as step 3 above does, from `origin/<default>`.
 3. Run `git -C <clone>-<topic> cherry-pick <commits>`, oldest first, only in that worktree.
    A conflict or an empty pick is a stop: change nothing in the original checkout and report.
+   When the session also has uncommitted changes, use this one worktree for both: pick first,
+   then copy the files and commit (steps 4 and 5 of option 2); the step 2 apply check runs
+   against the tree after the pick, since the session's `HEAD` already holds those commits.
 4. Verify as step 5 above does (for several picked commits use `git -C <clone>-<topic> log --stat --format= origin/<default>..HEAD` instead of `show HEAD`), then deliver from the worktree (step 8). The report names the
    reason in one line: "commits moved from a branch already merged by squash".

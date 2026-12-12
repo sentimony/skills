@@ -148,11 +148,12 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("outside", err)
 
     def test_limit_keeps_newest_and_notes_omission(self):
-        records = [user("m%d" % i, "t%02d" % i) for i in range(5)]
+        records = [user("note-%d-end" % i, "t%02d" % i) for i in range(5)]
         _, out, err = run(["--all", "--limit", "2", "--transcript", self.transcript(records)],
                           self.dir)
-        self.assertIn("m4", out)
-        self.assertNotIn("m0", out)
+        self.assertIn("note-4-end", out)
+        # The transcript path is random, so match a text no temporary name can contain.
+        self.assertNotIn("note-0-end", out)
         self.assertIn("3 typed messages omitted", err)
 
     def test_subagent_records_stay_out_of_main_transcript(self):

@@ -11,6 +11,7 @@ Each heading ends with the repository release that shipped the version.
 ### Changed
 
 - `restricted-names.md` groups the status and snapshot counts by top-level directory only, without the status code (the codes differ between `status` and `diff --name-status`), turns off path quoting in both, covers the step 7 status re-read and the step 1 `--shortstat`, so a restricted second-level name is never printed.
+- `branch-transfer.md` says to use one worktree when the session has both unpushed commits and uncommitted changes (cherry-pick first, then the files, with the apply check on the picked tree).
 - `branch-transfer.md` verifies several cherry-picked commits with `log --stat origin/<default>..HEAD` instead of `show HEAD`, which lists only the last commit.
 - Step 8 on a host that is not github.com opens or updates the merge request only by the procedure the project's instructions describe, with explicit draft flags (`--draft`, `--ready`, `draft=true`) and no title-prefix side effect; without such a procedure it pushes, names the repository and the push-options command the instructions describe. The Security Model lists these commands as the one exception beside `gh` (ihororlovskyi/skills-aiassist#289, ihororlovskyi/skills-aiassist#299, ihororlovskyi/skills-aiassist#323).
 - The report line for a pull request whose state `pr` or `pr-draft` changed carries the command that reverts it (`gh pr ready <n>` or `--undo`) (ihororlovskyi/skills-aiassist#229, ihororlovskyi/skills-aiassist#299).
