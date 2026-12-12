@@ -164,9 +164,9 @@ class SessionEventsTest(unittest.TestCase):
         _, out, _ = run(["--around", "3", "--context", "1", "--transcript",
                          self.transcript(BASE)], self.dir)
         lines = out.splitlines()
-        self.assertEqual(len(lines), 4)  # the target record keeps its own line break
+        self.assertEqual(len(lines), 5)  # the target keeps its line break and ends with "<< #3"
         self.assertTrue(lines[1].startswith(">> #3"))
-        self.assertIn("Exit code 1\nnpm ERR! use pnpm", out)
+        self.assertIn("Exit code 1\nnpm ERR! use pnpm\n<< #3", out)
 
     def test_around_keeps_the_whitespace_of_the_target_record(self):
         records = [user("line one\n  indented   two", "t1")]

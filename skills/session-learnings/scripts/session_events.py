@@ -287,9 +287,10 @@ def print_around(records: List[dict], target: int, context: int) -> None:
         if record.get("type") == "system":
             parts.append("system: %s" % (record.get("subtype") or ""))
         mark = ">>" if n == target else "  "
-        print("%s #%d %s %s" % (mark, n, record.get("timestamp") or "",
-                                _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width,
-                                         verbatim=n == target)))
+        text = _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width, verbatim=n == target)
+        print("%s #%d %s %s" % (mark, n, record.get("timestamp") or "", text))
+        if n == target and "\n" in text:
+            print("<< #%d" % n)  # closes a multi-line target, so its text cannot pass for a record header
 
 
 def print_events(events: Dict[str, list], limit: int) -> None:

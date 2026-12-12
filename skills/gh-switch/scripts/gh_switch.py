@@ -55,9 +55,11 @@ PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
 WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_SUBCOMMANDS = {
-    "pr": ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review"),
-    "issue": ("create", "edit", "close", "reopen", "comment", "delete"),
+# For pr and issue every subcommand writes except these reads (and a bare "gh pr"); a new
+# subcommand therefore counts as a write until it is listed here.
+READ_SUBCOMMANDS = {
+    "pr": ("view", "list", "status", "diff", "checks", "checkout"),
+    "issue": ("view", "list", "status"),
 }
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
@@ -80,14 +82,14 @@ def command_words(gh_args):
 
 
 def is_write_command(gh_args):
-    """True for the gh calls that change state: the pr and issue subcommands of WRITE_SUBCOMMANDS and
+    """True for the gh calls that change state: every pr and issue subcommand that is not a known read, and
     api -X PATCH|POST|PUT|DELETE.
 
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
     """
     words = command_words(gh_args)
-    if words[:1] and words[0] in WRITE_SUBCOMMANDS and words[1:2] and words[1] in WRITE_SUBCOMMANDS[words[0]]:
+    if words[:1] and words[0] in READ_SUBCOMMANDS and words[1:2] and words[1] not in READ_SUBCOMMANDS[words[0]]:
         return True
     if words[:1] != ["api"]:
         return False

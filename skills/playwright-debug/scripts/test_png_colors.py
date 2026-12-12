@@ -115,7 +115,13 @@ class PngColorsTest(unittest.TestCase):
         self.assertIn("sips", str(cm.exception))
         with self.assertRaises(ValueError):
             png_colors.read_png(make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))], interlace=1))
-        path = self.write("d.png", make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))]))
+        good = make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))])
+        # An IHDR chunk of 5 bytes (length field 5, then the type), as a damaged file would have.
+        cut = good[:8] + struct.pack(">I", 5) + good[12:16] + good[16:21] + good[33:]
+        with self.assertRaises(ValueError) as cm:
+            png_colors.read_png(cut)
+        self.assertIn("truncated PNG header", str(cm.exception))
+        path = self.write("d.png", good)
         with self.assertRaises(SystemExit):
             self.run_cli(path, "--at", "5,5")
         with self.assertRaises(SystemExit):

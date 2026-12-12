@@ -691,7 +691,8 @@ class GhSwitchTest(unittest.TestCase):
                      ["api", "repos/o/r", "--input", "body.json"], ["api", "repos/o/r", "-fbody=hi"],
                      ["api", "-X", "GET", "x", "-f", "a=b", "-X", "POST"],
                      ["pr", "-R", "o/r", "merge", "7"], ["pr", "--repo", "o/r", "edit", "7"],
-                     ["-R", "o/r", "pr", "ready", "7"], ["pr", "create", "--draft"], ["issue", "edit", "1"],
+                     ["-R", "o/r", "pr", "ready", "7"], ["pr", "create", "--draft"], ["issue", "edit", "1"], ["issue", "transfer", "1", "o/r"],
+                     ["pr", "update-branch", "7"],
                      ["issue", "comment", "1", "-b", "x"], ["pr", "-R", "o/r", "close", "7"],
                      ["api", "x", "-H", "Accept: x", "-X", "DELETE"]):
             with self.subTest(args):

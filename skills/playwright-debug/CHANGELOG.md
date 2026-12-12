@@ -12,7 +12,7 @@ Each heading ends with the repository release that shipped the version.
 
 1. A "Visual comparison and colors" section: a canvas pixel-diff recipe for two screenshots (count, row bands, PNG map, zoomed crop), the rule to cover at least two window widths and every theme (set through `add_init_script`), and the advice to compare `getBoundingClientRect` numbers (ihororlovskyi/skills-aiassist#341).
 2. `examples/png_colors.py`, a dependency-free PNG color reader on `zlib` and `struct` (all color types, palette and tRNS, 1-16 bits): grouped most frequent colors, `--at`, `--box`, hex, `rgb()` and alpha, with tests on PNG fixtures built in a temp directory (`scripts/test_png_colors.py`); the section also tells to prefer `getComputedStyle` when the page can be opened and to state the chosen hex to the owner (ihororlovskyi/skills-aiassist#125).
-3. The pixel-diff recipe returns both image sizes adds the alpha channel to the difference and says that a zero count over the common area is no match when the sizes differ.
+3. The pixel-diff recipe returns both image sizes adds the alpha channel to the difference, `png_colors.py` reports a truncated IHDR chunk as an error message instead of a traceback, and the recipe says that a zero count over the common area is no match when the sizes differ.
 
 ## [0.0.22] - 2026-12-08 - [0.0.122]
 

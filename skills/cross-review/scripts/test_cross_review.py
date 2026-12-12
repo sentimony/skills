@@ -2757,6 +2757,16 @@ class BriefAdditionTests(FakeCliCase):
         self.assertEqual(sections["C"], "body")
         self.assertIn("## B", sections["A"])
 
+    def test_a_shorter_fence_does_not_close_a_longer_one(self):
+        outer, inner = "\x60" * 4, "\x60" * 3
+        text, _ = cr.reviewer_brief_additions(
+            "Review mode: implementation\n" + outer + "\n" + inner + "\nReview method:\n" + inner
+            + "\nReview method:\n" + outer + "\n")
+        self.assertIn("FIXTURE-METHOD", text)
+        sections = cr._sections("## A\n" + outer + "\n" + inner + "\n## B\n" + outer + "\n## C\nx\n")
+        self.assertNotIn("B", sections)
+        self.assertEqual(sections["C"], "x")
+
     def test_a_quoted_method_line_in_a_fence_does_not_count(self):
         fence = "\x60" * 3
         text, _ = cr.reviewer_brief_additions(

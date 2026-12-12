@@ -691,18 +691,34 @@ def _read_part(path: Path) -> Optional[str]:
         return None
 
 
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+
+
+def _fence_state(line: str, fence):
+    """The fence state after line: None, or the marker that opened the block. Only a fence at
+    column 0 counts (an embedded diff shows a fence of its file as " ```" or "+```"), and a
+    block closes on the same character with at least the same length and no text after it."""
+    match = _FENCE_RE.match(line)
+    if not match:
+        return fence
+    marker = match.group(1)
+    if fence is None:
+        return marker
+    if marker[0] == fence[0] and len(marker) >= len(fence) and not line[len(marker):].strip():
+        return None
+    return fence
+
+
 def _sections(text: str) -> dict:
     """{heading: body} of the level-2 sections of text; fenced code is not scanned."""
-    found, name, buf, fence = {}, None, [], False
+    found, name, buf, fence = {}, None, [], None
 
     def close():
         if name is not None and not found.get(name):
             found[name] = "\n".join(buf).strip()
 
     for line in text.splitlines():
-        # A fence at column 0; an embedded diff shows a fence of its file as " ```" or "+```".
-        if line.startswith(("```", "~~~")):
-            fence = not fence
+        fence = _fence_state(line, fence)
         match = None if fence else _HEADING_RE.match(line)
         if match:
             close()
@@ -715,11 +731,11 @@ def _sections(text: str) -> dict:
 
 def _without_fences(text: str) -> str:
     """text with the fenced code blocks (fences at column 0) left out."""
-    kept, fence = [], False
+    kept, fence = [], None
     for line in text.splitlines():
-        if line.startswith(("```", "~~~")):
-            fence = not fence
-        elif not fence:
+        was_open = fence is not None
+        fence = _fence_state(line, fence)
+        if not was_open and fence is None:
             kept.append(line)
     return "\n".join(kept)
 

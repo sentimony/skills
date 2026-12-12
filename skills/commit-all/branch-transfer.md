@@ -40,10 +40,12 @@ as it is.
 2. Create the worktree as step 3 above does, from `origin/<default>`.
 3. Run `git -C <clone>-<topic> cherry-pick <commits>`, oldest first, only in that worktree.
    A conflict or an empty pick is a stop: change nothing in the original checkout and report.
-4. When the session also has uncommitted changes, apply the patch saved in step 1 above with
-   `git -C <clone>-<topic> apply --3way <patch>` (not a file copy, which would undo what the new
-   base changed in the same file), stage the result, run the snapshot check and commit it there
-   on top of the picked commits, before verifying.
+4. When the session also has uncommitted changes, apply the patch saved in step 1 above (its
+   hunks are the session's only, as in Mechanics, and a new session file is included by
+   `git add -N <path>` before the patch is made) with `git -C <clone>-<topic> apply --3way <patch>`,
+   not a file copy, which would undo what the new base changed in the same file. A failed apply is
+   a stop: change nothing in the original checkout and report. Otherwise stage the result, run
+   the snapshot check and commit it there on top of the picked commits, before verifying.
 5. Verify with `git -C <clone>-<topic> log --name-only --format= origin/<default>..HEAD | sort -u`,
    which lists the files of every picked commit and of the commit from item 4, not the last
    commit alone, even when a later commit reverts an earlier one (`| wc -l` under a restriction
