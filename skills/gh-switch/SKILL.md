@@ -75,11 +75,10 @@ but leaves the shared active account alone and prints the prefix for the next co
 alone on one line (the explanation goes to stderr): `GH_TOKEN="$(gh auth token --hostname github.com --user <login>)"`.
 It is a shell expression, not a token value. When there is no prefix (no row, no project
 config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is, except
-before a write command (below). In a clone with no github.com remote the helper prints one stderr
+before a write command (below). In a clone with no github.com remote and no `accounts.md` row the helper prints one stderr
 line, `gh-switch: no github.com remote in <dir>; nothing to check (GitLab: run with --gitlab)`, with
 stdout empty and exit 0, so an empty result is never a failed read. Put it on that one command only,
-never `export`
-it, and run the helper again before the next `gh` command:
+never `export` it, and run the helper again before the next `gh` command:
 `P=$(python3 <skill>/scripts/gh_switch.py --no-switch --cwd <dir>) && eval "$P gh ..."`.
 That `eval` form re-parses the whole line, so use it only for arguments without spaces, quotes,
 `$` or other shell syntax. Prefer `--exec`, which runs `gh` itself and passes every argument

@@ -36,7 +36,7 @@ CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 # The last line of this skill's report: "Learnings: <n> -> <file>".
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
 EXIT_CODE_RE = re.compile(
-    r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)")
+    r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)", re.M)
 # Mask values of secret-looking names, bearer credentials and well-known token prefixes.
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
@@ -189,7 +189,8 @@ def _failed(name: str, block: dict) -> Optional[str]:
     text = _visible_text(block.get("content")).strip()
     if block.get("is_error"):
         return text
-    head = text[:300]
+    # The exit line may follow a few header lines, and a JSON result carries it after the output.
+    head = text[:300] + "\n" + text[-200:]
     if name == "Bash":
         match = EXIT_CODE_RE.search(head)
         if match and int(match.group(1) or match.group(2)) != 0:

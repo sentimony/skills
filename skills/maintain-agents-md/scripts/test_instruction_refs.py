@@ -275,6 +275,14 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("cannot parse package.json", out)
 
+    def test_tracked_but_deleted_linked_file_does_not_crash(self):
+        write(self.root / "docs" / "gone.md", "Read `docs/other.md`.\n")
+        subprocess.run(["git", "-C", str(self.root), "add", "docs/gone.md"], check=True)
+        (self.root / "docs" / "gone.md").unlink()
+        code, out = self.agents("Read `docs/gone.md`.\n")
+        self.assertIn(code, (0, 1))
+        self.assertNotIn("Traceback", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")

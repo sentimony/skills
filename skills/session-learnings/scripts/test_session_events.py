@@ -277,6 +277,14 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("abc-123.jsonl", out)
         self.assertIn("def-456.jsonl", out)
 
+    def test_exit_code_after_header_lines_and_in_trailing_json_counts(self):
+        records = [call("a", "make", "t1"),
+                   result("a", "Chunk ID: 1\nWall time: 0.1s\nProcess exited with code 2\nboom", "t2"),
+                   call("b", "make x", "t3"),
+                   result("b", json.dumps({"output": "x" * 500, "metadata": {"exit_code": 1}}), "t4")]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("failed results: 2", out)
+
     def test_codex_shell_wrapper_gives_the_real_program(self):
         payload = {"arguments": json.dumps({"command": ["bash", "-lc", "git status"]})}
         self.assertEqual(se._codex_command(payload), "git status")

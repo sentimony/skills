@@ -477,7 +477,8 @@ def linked_files(root, files, index, excludes):
                 hits = [f for f in index.files if regex.fullmatch(f)]
             else:
                 hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
-                                    for b in (folder, "")) if h in index.file_set][:1]
+                                    for b in (folder, ""))
+                        if h in index.file_set and (root / h).is_file()][:1]
             for hit in hits:
                 if hit not in known and hit not in found and not excluded(hit, excludes) \
                         and not set(hit.split("/")) & SKIPPED_DIRS:
