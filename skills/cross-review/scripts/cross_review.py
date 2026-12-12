@@ -795,7 +795,8 @@ def compute_materials(paths) -> list:
 
 def format_materials(materials) -> str:
     lines = ["", "## Review material outside the tree (hashed by the cross-review runner)",
-             "", "Read each file by its path; its content is part of what is reviewed:", ""]
+             "", "Read each file by its path; its content is part of what is reviewed. A reviewer that cannot",
+             "open a path outside the repository gets the content embedded by the host:", ""]
     lines += ["- %s, sha256 %s, %d bytes" % (item["path"], item["sha256"], item["bytes"])
               for item in materials]
     return "\n".join(lines) + "\n"

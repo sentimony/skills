@@ -252,8 +252,10 @@ def check_skill(root, folder, line, text, in_fence, index):
         return None
     dirs = [base / sub for base in dict.fromkeys([root, folder])
             for sub in (".claude/skills", ".agents/skills")]
-    sources = {f.rsplit("/", 2)[-2] for f in index.files
-               if f.endswith("/SKILL.md") and f.count("/") >= 1}
+    sources = getattr(index, "_skill_sources", None)
+    if sources is None:
+        sources = index._skill_sources = {f.rsplit("/", 2)[-2] for f in index.files
+                                          if f.endswith("/SKILL.md") and f.count("/") >= 1}
     if not any(d.is_dir() for d in dirs) and not sources:
         return None
     if name in sources or any((d / name).exists() for d in dirs):
@@ -283,6 +285,8 @@ def earlier_dirs(item, text, index):
     found = []
     for match in SPAN.finditer(item[:pos] if pos > 0 else ""):
         name = os.path.normpath(match.group(1).strip().rstrip("/"))
+        if os.path.isabs(name) or name == ".." or name.startswith("../"):
+            continue
         if name != "." and (index.root / name).is_dir() and name not in found:
             found.append(name)
     return found

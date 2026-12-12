@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 
 LIMIT = 160
-HEADING = re.compile(r"^#{1,6}\s")
+HEADING = re.compile(r"^ {0,3}#{1,6}\s")
+BREAK = re.compile(r"^\s*([-*_])(?:\s*\1){2,}\s*$")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 ITEM = re.compile(r"^([-*+]|\d+[.)])\s+(.*)$")
 
@@ -51,6 +52,9 @@ def outline(text):
             in_block = True
             continue
         if not line.strip():
+            in_block = False
+            continue
+        if BREAK.match(line):
             in_block = False
             continue
         if HEADING.match(line):

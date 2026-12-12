@@ -65,6 +65,11 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "  - after"])
 
+    def test_thematic_breaks_are_no_items_and_indented_headings_count(self):
+        path = self.write("g.md", "# H\n\n* * *\n\n   ## Indented\n- item\n")
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# H", "## Indented", "  - item"])
+
     def test_skips_fences_and_front_matter(self):
         path = self.write("b.md", "---\nname: x\n---\n# H\n\n```\n# not a heading\n- not an item\n```\n\n- real\n")
         _, out, _ = run([path])
