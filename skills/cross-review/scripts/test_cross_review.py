@@ -2798,6 +2798,20 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
 
+    def test_backtick_opener_with_a_backtick_in_its_text_is_not_a_fence(self):
+        fence = "\x60" * 3
+        brief = "%ssample\x60\nReview mode: implementation\n" % fence
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
+    def test_a_closer_may_have_trailing_whitespace(self):
+        fence = "~" * 3
+        brief = "%s\nevidence\n%s \t\nReview mode: implementation\n" % (fence, fence)
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
     def test_an_unclosed_fence_runs_to_the_end_of_the_brief(self):
         # Documented in cli-runtime.md: close the fence; controls after an unclosed one do not count.
         brief = "1. Evidence\n\n  ~~~text\n  sample\n\nReview mode: implementation\n"

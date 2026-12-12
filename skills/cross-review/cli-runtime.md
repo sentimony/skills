@@ -116,9 +116,11 @@ unchanged check below.
 
 A brief with a `Review mode: plan|implementation` line gets text appended by the runner. Both
 control lines (`Review mode:` and `Review method:`) count only outside a fenced code block. The
-runner reads literal line prefixes only: a fence is a line that starts with zero to three spaces and
-then three or more backticks or tildes; it closes on a line of the same character, at least as long,
-with the same prefix rule and nothing after the marker. Quote evidence (a diff, a pull request
+runner reads literal line prefixes only. An opener is a line that starts with zero to three spaces
+and then a run of three or more backticks or tildes, optionally followed by an info string; after a
+backtick run the info string contains no backtick (otherwise the line is plain text). A closer is a
+line with zero to three spaces, then a run of the same character at least as long as the opener's,
+then at most spaces or tabs. Quote evidence (a diff, a pull request
 description) in such a fence and close it; an unclosed fence runs to the end of the brief, so the
 control lines after it do not count. A marker after a list prefix (`1. ~~~`) or a quote prefix
 (`> ~~~`), or indented four spaces or more, is plain text, and the control lines inside that block
