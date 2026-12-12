@@ -1,4 +1,4 @@
-# Notes root, setup, note shape, declined notes, and chain size
+# Notes root, setup, note shape, evidence file, declined and applied notes, and chain size
 
 Contents: which checkout is the root, the one-time setup and its local variant, the note
 shape, the evidence file, declined and applied notes, and how to measure the instruction

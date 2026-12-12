@@ -620,6 +620,10 @@ def ensure(cwd, target, environ, switch=True, write=False):
     main = main_checkout(root)
     login = adopt_login(root, main, owners_of({normalize_target(target)} if target else repos), environ)
     if login is None:
+        if write and not switch:
+            # No prefix would be printed, so a write command would run under the active account.
+            raise Stop(CONFIG, "a write command was not run because no GH_ACC row names the account; "
+                               "add a '<main checkout>/ | GH_ACC=<login>' row to accounts.md")
         # Silence here used to read as "account matches", and agents then switched by hand.
         return NO_ACC
     message = select(login, environ, switch)

@@ -614,6 +614,19 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(seen, {"args": ["x"], "token": None})
         self.assertIn("no GH_ACC", result.stderr)
 
+    def test_no_row_and_no_env_line_stops_a_write_command(self):
+        for extra in (("--write",), ("--exec", "--", "gh", "pr", "edit", "7"),
+                      ("--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
+            with self.subTest(extra):
+                result = self.run_helper("--no-switch", *extra)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("GH_ACC=<login>", result.stderr)
+        self.assertEqual(self.switch_calls(), [])
+        result = self.run_exec("pr", "edit", "7")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse(self.probe.exists())
+
     def test_exec_stops_before_gh_when_the_check_fails(self):
         self.set_acc("octo-missing")
         result = self.run_exec("probe", "x")

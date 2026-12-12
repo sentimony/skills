@@ -814,7 +814,7 @@ def _previous_materials(meta: Mapping) -> list:
 _FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
 _FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
 _FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
-_FINDING_PATH = re.compile(r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
+_FINDING_PATH = re.compile(r"(?:\.{1,2}/)*\.?[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
 _ACCEPTED_WORD = re.compile(r"\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 
 
@@ -839,7 +839,7 @@ def parse_findings(review: str) -> list:
         if match and current["file"] is None:
             path = _FINDING_PATH.search(match.group(1))
             if path:
-                current["file"] = path.group(0).lstrip("./") or None
+                current["file"] = re.sub(r"^(?:\./)+", "", path.group(0)) or None
     return [(item["id"], item["severity"], item["file"]) for item in found]
 
 
