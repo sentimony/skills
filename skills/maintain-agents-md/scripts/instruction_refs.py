@@ -127,7 +127,8 @@ def instruction_files(root, excludes):
 
 
 NEGATION_BEFORE = re.compile(
-    r"\b(?:without|no|never|absent|missing|без|немає|нема)\b(?:\s+[^\s.;:,]+){0,4}\s*$", re.I)
+    r"\b(?:without|never|absent|missing|без|немає|нема)\b(?:\s+[^\s.;:,]+){0,4}\s*$|"
+    r"\bno\b(?:\s+[^\s.;:,]+){0,1}\s*$", re.I)
 NEGATION_AFTER = re.compile(
     r"^[\s,)]*(?:(?:is|are)\s+(?:absent|missing)|does(?:\s+not|n't)\s+exist|"
     r"немає|нема|відсутн\w*|має\s+лишатися\s+відсутн\w*)", re.I)

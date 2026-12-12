@@ -829,6 +829,9 @@ def main(argv=None):
             return exec_gh(message, gh_args, os.environ)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
+            if args.write and args.no_switch and message == NO_ACC:
+                raise Stop(CONFIG, "a write command was not run because it would use the active account; "
+                                   + NO_ACC[len("gh-switch: "):])
             prefix = PREFIX.search(message) if message and args.no_switch else None
             if prefix:
                 # stdout is the paste-ready prefix alone; the sentence goes to stderr.

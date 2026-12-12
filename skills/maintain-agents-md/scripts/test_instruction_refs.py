@@ -258,6 +258,11 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn("skipped (negated) 3", out)
         self.assertIn("broken AGENTS.md:4  `docs/real-gone.md`", out)
 
+    def test_no_far_before_a_path_does_not_hide_a_broken_path(self):
+        code, out = self.agents("Make sure no other file overrides `docs/gone.md`.\n")
+        self.assertNotIn("skipped (negated)", out)
+        self.assertIn("ambiguous AGENTS.md:1  `docs/gone.md`", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")
