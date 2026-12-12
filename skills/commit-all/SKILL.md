@@ -108,8 +108,10 @@ Arguments:
    in it (paths and hunks of your own edits and commands, and the paths the reports of subagents this session
    launched name, as in step 3); never scan for repositories the session did not touch.
    With `push`, `pr` or `pr-draft` also add a repository or worktree where this session made
-   commits that `origin/<default>..HEAD` still holds unpushed (known from the record of your
-   own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
+   commits that are not on the branch's remote ref yet (`origin/<branch>..HEAD`, or
+   `origin/<default>..HEAD` when the branch has no remote ref; a branch already pushed with
+   nothing new is not in scope; known from the record of your own commands; `repo` keeps
+   the run to the current checkout): it has nothing to commit and
    goes straight to step 8 (step 1 exception). A repository that holds only changes outside
    this session is not in scope: name it in one progress line ("<repo>: only changes
    outside this session remain; not in scope"). Before counting a checkout, compare your
@@ -160,9 +162,9 @@ Arguments:
    working in the repository is a writer of this session too: the commit waits for it to finish.
    Writers of other sessions are checked in
    step 3 (fourth stop).
-   Then run `git status --short` (counts instead when the repository's rules restrict file
-   names: `restricted-names.md`), `git diff --stat`,
-   `git diff --staged --stat`, and `git log --oneline -10` for the branch's message
+   Then run `git status --short`, `git diff --stat` and
+   `git diff --staged --stat` (under a restriction on names `restricted-names.md` replaces all
+   three with counts), and `git log --oneline -10` for the branch's message
    conventions, and note `git rev-parse HEAD` for the step 7 check. A clean tree ends the run with "no changes to commit" and nothing else
    only when no repository in scope has changes; a clean current repository never ends
    the commit in another one (step 0). Exception: with `push`, `pr` or `pr-draft` a clean

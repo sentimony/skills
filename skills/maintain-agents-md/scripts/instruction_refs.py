@@ -463,6 +463,11 @@ def linked_files(root, files, index, excludes):
             else:
                 hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
                                     for b in (folder, "")) if h in index.file_set][:1]
+                if not hits:
+                    # The same unique suffix match that classify_path accepts for the reference.
+                    suffix = [h for h in index.suffix_matches(os.path.normpath(path).replace("\\", "/"))
+                              if h in index.file_set]
+                    hits = suffix if len(suffix) == 1 else []
             for hit in hits:
                 if hit not in known and hit not in found and not excluded(hit, excludes) \
                         and not set(hit.split("/")) & SKIPPED_DIRS:

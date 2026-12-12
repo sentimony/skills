@@ -99,9 +99,11 @@ stored-account `gh` recipe below, which needs none.
 - Print defined fields only: status code, a count, a marker, an ID the user asked for.
 - For the `gh` recipe, check both files before showing anything, with a command that prints
   nothing: `grep -Eq 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' "$out" "$err"`.
-  A match shows nothing and is handled as a leak. Without one, show only the selected fields
-  of `$out` (free text such as a review body only after this check) and, for `$err`, a
-  short reason, never its content; then delete both files.
+  Exit 0 is a match: show nothing and handle it as a leak. Exit 2 means a file was unreadable
+  and counts as a match too: only exit 1 (no match in both readable files) lets you go on.
+  The prefix scan is the first check, not the only one: before showing free text such as a
+  review body, also run the exact-value and encoded-form checks below. Then show only the
+  selected fields of `$out` and, for `$err`, a short reason, never its content; delete both files.
 - Report errors by status and a short reason, never the raw body, response headers, or a
   traceback: an API can echo the credential back in its error.
 - Before showing any text that touched a request, check it for the credential in every

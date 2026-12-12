@@ -125,6 +125,31 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertIn("<redacted>", out)
 
+    def test_quoted_values_and_other_token_prefixes_are_masked(self):
+        records = [user('config {"api_key": "two words secret", \'PASSWORD\': \'x y z\'} %s %s %s' % (
+            "gho_" + "B" * 20, "xoxb-" + "1" * 12, "AKIA" + "C" * 16), "t1")]
+        path = self.transcript(records)
+        for argv in (["--all"], ["--around", "1"]):
+            _, out, _ = run(argv + ["--transcript", path], self.dir)
+            for leaked in ("two words secret", "words", "x y z", "gho_B", "xoxb-1", "AKIACCC"):
+                self.assertNotIn(leaked, out)
+
+    def test_user_text_in_content_blocks_is_typed(self):
+        records = [{"type": "user", "timestamp": "t1", "message": {"content": [
+            {"type": "image", "source": {}}, {"type": "text", "text": "this layout is wrong"}]}}]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("typed by the user: 1", out)
+        self.assertIn("this layout is wrong", out)
+
+    def test_limit_applies_to_compactions_too(self):
+        records = [{"type": "system", "subtype": "compact_boundary", "timestamp": "t%d" % i}
+                   for i in range(4)]
+        _, out, err = run(["--all", "--limit", "1", "--transcript", self.transcript(records)],
+                          self.dir)
+        self.assertIn("compactions: 4", out)
+        self.assertEqual(out.count("compact boundary"), 1)
+        self.assertIn("3 compactions omitted", err)
+
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
                    result("c", "Exit code 2\n" + "z" * 3000, "t3")]
@@ -182,6 +207,21 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("failed results: 1", out)
         self.assertIn("call #2 Bash: grep -r x .", out)
         self.assertIn("compactions: 1", out)
+
+    def test_codex_report_line_is_the_boundary(self):
+        def item(role, text, ts):
+            kind = "input_text" if role == "user" else "output_text"
+            return {"type": "response_item", "timestamp": ts, "payload": {
+                "type": "message", "role": role, "content": [{"type": kind, "text": text}]}}
+        records = [
+            {"type": "session_meta", "timestamp": "t0", "payload": {}},
+            item("user", "old correction", "t1"),
+            item("assistant", "Done.\nLearnings: 1 -> /tmp/x/AGENTS.md", "t2"),
+            item("user", "new correction", "t3"),
+        ]
+        _, out, _ = run(["--transcript", self.transcript(records)], self.dir)
+        self.assertIn("new correction", out)
+        self.assertNotIn("old correction", out)
 
     def test_finds_transcript_by_session_id_in_a_fake_home(self):
         home = self.dir / "home"

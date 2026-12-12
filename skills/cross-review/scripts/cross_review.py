@@ -654,6 +654,7 @@ METHOD_FILE = "review-method.md"
 IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspect",
                            "Bias and instruction safety")
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
+_FENCE_LINE = re.compile(r"^[ \t]*```")
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
 _METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")
@@ -690,6 +691,18 @@ def _read_part(path: Path) -> Optional[str]:
         return None
 
 
+def _outside_fences(text: str) -> str:
+    """text without fenced code blocks, so a mode or method line quoted in embedded evidence
+    (a diff, a pull request description) never selects the review mode or the method."""
+    kept, fence = [], False
+    for line in text.splitlines():
+        if _FENCE_LINE.match(line):
+            fence = not fence
+        elif not fence:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def _sections(text: str) -> dict:
     """{heading: body} of the level-2 sections of text; fenced code is not scanned."""
     found, name, buf, fence = {}, None, [], False
@@ -721,7 +734,8 @@ def reviewer_brief_additions(brief_text: str):
     brief changes those sections (its own verdict lines), so the runner checks that
     they are present with text and refuses to start otherwise.
     """
-    match = _MODE_RE.search(brief_text)
+    controls = _outside_fences(brief_text)
+    match = _MODE_RE.search(controls)
     if match is None:
         return "", []
     mode = match.group(1)
@@ -750,7 +764,7 @@ def reviewer_brief_additions(brief_text: str):
                     gaps.append("the %s section of %s/%s is missing from this brief and the "
                                 "runner could not read it from the installed %s skill"
                                 % (name, SIBLING_SKILL, SIBLING_BRIEF, SIBLING_SKILL))
-    if not _METHOD_RE.search(brief_text):
+    if not _METHOD_RE.search(controls):
         method = _read_part(_own_dir() / METHOD_FILE)
         if method is not None and method.strip():
             parts.insert(0, method.strip())
@@ -814,7 +828,11 @@ def _previous_materials(meta: Mapping) -> list:
 _FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
 _FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
 _FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
-_FINDING_PATH = re.compile(r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
+_FINDING_PATH = re.compile(
+    r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+"
+    # Well-known files with no extension.
+    r"|(?:[\w@+~./-]+/)?(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Rakefile|Gemfile|Procfile"
+    r"|Jenkinsfile|Vagrantfile|Justfile|CODEOWNERS|LICENSE)\b")
 _ACCEPTED_WORD = re.compile(r"\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 
 

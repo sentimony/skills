@@ -276,6 +276,13 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("linked", out)
 
+    def test_linked_markdown_found_by_unique_suffix_match_is_scanned(self):
+        write(self.root / "docs" / "guide.md", "See `docs/missing.md`.\n")
+        code, out = self.agents("Read `guide.md`.\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("broken docs/guide.md:1  `docs/missing.md`", out)
+        self.assertIn("linked: docs/guide.md (from AGENTS.md)", out)
+
     def test_exclude_also_removes_suffix_matches(self):
         write(self.root / "a" / "setup.sh")
         write(self.root / "docs" / "evals" / "fx" / "setup.sh")

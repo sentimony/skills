@@ -37,14 +37,17 @@ CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
 EXIT_CODE_RE = re.compile(
     r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)")
-# Same masking as skills_used.py of the fdb skill.
+# Based on the masking of skills_used.py of the fdb skill, extended to whole quoted values and to
+# the credential prefixes the secret-hygiene and transfer-context scanners know.
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
+    # A quoted value is masked to its closing quote (or to the end when none follows).
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
+    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s"']+)''',
     re.I)
-TOKEN_VALUE_RE = re.compile(r'''(?:ghp_|github_pat_|glpat-|\bsk-)[^\s"']+''')
+TOKEN_VALUE_RE = re.compile(
+    r'''(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|\bsk-|\bAKIA)[^\s"']+''')
 
 
 def _redact(text: str) -> str:
@@ -104,6 +107,12 @@ def _codex_records(records: List[dict]) -> Iterator[dict]:
             text = _codex_text(payload)
             if text.strip() and not text.lstrip().startswith(CODEX_HARNESS_PREFIXES):
                 yield {"type": "user", "timestamp": ts, "message": {"content": text}}
+        elif kind == "message" and payload.get("role") == "assistant":
+            # Kept for the previous report line, which marks where this skill stopped last time.
+            text = _codex_text(payload)
+            if text.strip():
+                yield {"type": "assistant", "timestamp": ts,
+                       "message": {"content": [{"type": "text", "text": text}]}}
         elif kind in ("function_call", "custom_tool_call"):
             yield {"type": "assistant", "timestamp": ts, "message": {"content": [
                 {"type": "tool_use", "id": payload.get("call_id"), "name": "Bash",
@@ -142,22 +151,29 @@ def _visible_text(content) -> str:
     return ""
 
 
-def _typed(record: dict) -> bool:
+def _typed_text(record: dict) -> Optional[str]:
     # Notifications of background agents and system reminders arrive as user records too;
-    # they count only when the user's own text remains around them.
+    # they count only when the user's own text remains around them. A message with an image
+    # or an attachment holds its text in content blocks.
     content = _content(record)
-    if record.get("type") != "user" or record.get("isMeta") or not isinstance(content, str):
-        return False
-    # Claude Code writes the compaction summary as a string user record; it is no typed text.
+    if record.get("type") != "user" or record.get("isMeta"):
+        return None
+    if isinstance(content, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            return None
+        content = _visible_text(content)
+    if not isinstance(content, str):
+        return None
+    # Claude Code writes the compaction summary as a user record; it is no typed text.
     if record.get("isCompactSummary"):
-        return False
+        return None
     origin = record.get("origin")
     if record.get("promptSource") == "system" or (
             isinstance(origin, dict) and origin.get("kind") == "task-notification"):
-        return False
+        return None
     if "<command-name>" in content:
-        return True
-    return bool(HARNESS_BLOCK_RE.sub("", content).strip())
+        return content
+    return content if HARNESS_BLOCK_RE.sub("", content).strip() else None
 
 
 def _failed(name: str, block: dict) -> Optional[str]:
@@ -202,9 +218,9 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
         elif record.get("isCompactSummary") and n > start:
             if not (compactions and compactions[-1][0] == n - 1):
                 compactions.append((n, ts, "compaction summary"))
-        elif _typed(record):
+        elif _typed_text(record) is not None:
             if n > start:
-                text = content
+                text = _typed_text(record)
                 if "<command-name>" in text:
                     text = re.sub(r"</?command-[a-z]+>", " ", text)
                 typed.append((n, ts, _excerpt(HARNESS_BLOCK_RE.sub("", text), USER_WIDTH)))
@@ -304,8 +320,9 @@ def print_events(events: Dict[str, list], limit: int) -> None:
                                           _excerpt(call["cmd"], COMMAND_WIDTH)))
         if later:
             print("    later #%d succeeded: %s" % (later["n"], _excerpt(later["cmd"], COMMAND_WIDTH)))
+    compactions = cut(events["compactions"], "compactions")
     print("compactions: %d" % len(events["compactions"]))
-    for n, ts, label in events["compactions"]:
+    for n, ts, label in compactions:
         print("#%d %s %s" % (n, ts, label))
 
 

@@ -170,21 +170,26 @@ No Pillow is needed; the browser decodes the PNGs.
   js = """async ([a, b, t]) => {
     const load = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = s; });
     const [A, B] = await Promise.all([load(a), load(b)]);
+    const sizes = {a: [A.width, A.height], b: [B.width, B.height]};
     const w = Math.min(A.width, B.width), h = Math.min(A.height, B.height);
     const px = i => { const c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, w, h).data; };
     const da = px(A), db = px(B), map = new ImageData(w, h); let n = 0; const rows = new Set();
     for (let i = 0; i < da.length; i += 4) {
-      const d = Math.abs(da[i]-db[i]) + Math.abs(da[i+1]-db[i+1]) + Math.abs(da[i+2]-db[i+2]);
+      const d = Math.abs(da[i]-db[i]) + Math.abs(da[i+1]-db[i+1]) + Math.abs(da[i+2]-db[i+2])
+        + Math.abs(da[i+3]-db[i+3]);
       const bad = d > t; if (bad) { n++; rows.add(Math.floor(i / 4 / w)); }
       map.data.set(bad ? [255, 0, 0, 255] : [da[i], da[i+1], da[i+2], 80], i);
     }
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     c.getContext('2d').putImageData(map, 0, 0);
-    return {count: n, rows: [...rows].sort((p, q) => p - q), map: c.toDataURL('image/png')};
+    return {count: n, sizes, same_size: A.width === B.width && A.height === B.height,
+            rows: [...rows].sort((p, q) => p - q), map: c.toDataURL('image/png')};
   }"""
   result = page.evaluate(js, [data_url_a, data_url_b, 48])  # run on any page, about:blank is enough
   ```
+  Only the overlapping rectangle is compared, so `same_size: false` is a difference of its own: report
+  `sizes` before the count. The channel sum includes alpha; screenshots of an opaque page match as before.
   Group `rows` into bands before reporting. For a zoomed crop of one region from both
   screenshots in one image, draw `drawImage(img, sx, sy, sw, sh, dx, dy, sw*k, sh*k)` of each onto
   one canvas, side by side.

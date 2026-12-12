@@ -115,6 +115,10 @@ class PngColorsTest(unittest.TestCase):
         self.assertIn("sips", str(cm.exception))
         with self.assertRaises(ValueError):
             png_colors.read_png(make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))], interlace=1))
+        short_ihdr = png_colors.SIGNATURE + chunk(b"IHDR", b"\x00" * 5) + chunk(b"IDAT", b"x")
+        with self.assertRaises(ValueError) as cm:
+            png_colors.read_png(short_ihdr)
+        self.assertIn("IHDR", str(cm.exception))
         path = self.write("d.png", make_png(1, 1, 8, 2, [(0, bytes([1, 2, 3]))]))
         with self.assertRaises(SystemExit):
             self.run_cli(path, "--at", "5,5")

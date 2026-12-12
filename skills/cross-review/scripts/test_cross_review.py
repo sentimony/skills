@@ -2757,6 +2757,21 @@ class BriefAdditionTests(FakeCliCase):
         self.assertEqual(sections["C"], "body")
         self.assertIn("## B", sections["A"])
 
+    def test_mode_and_method_lines_inside_a_fence_are_data(self):
+        fence = "\x60" * 3
+        self.write_brief("consult only\n%s\nReview mode: implementation\nReview method:\n%s\n" % (fence, fence))
+        self.run_codex()
+        self.assertNotIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+        self.write_brief("Review mode: implementation\n%s\nReview method:\n%s\n" % (fence, fence))
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
+    def test_finding_location_names_files_without_an_extension(self):
+        for location, expected in (("Dockerfile:12", "Dockerfile"), ("ops/Makefile:3", "ops/Makefile"),
+                                   ("src/a.py:1", "src/a.py")):
+            found = cr.parse_findings("ID: R1-F1\nSeverity: Important\nLocation: %s\n" % location)
+            self.assertEqual(found, [("R1-F1", "Important", expected)])
+
     def test_the_real_sibling_skill_and_method_file_are_readable(self):
         real = Path(cr.__file__).resolve().parent.parent.parent / "request-review"
         if not (real / cr.SIBLING_BRIEF).is_file():

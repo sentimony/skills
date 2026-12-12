@@ -38,6 +38,8 @@ def read_png(data):
         if len(chunk) != length:
             raise ValueError("truncated PNG chunk")
         if kind == b"IHDR":
+            if length != 13:
+                raise ValueError("bad IHDR chunk length %d" % length)
             header = struct.unpack(">IIBBBBB", chunk)
         elif kind == b"PLTE":
             palette = [tuple(chunk[i:i + 3]) for i in range(0, len(chunk) - 2, 3)]

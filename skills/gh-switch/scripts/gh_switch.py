@@ -55,13 +55,13 @@ PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
 WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_PR = ("edit", "ready", "merge")
+WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review")
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
 
 
 def is_write_command(gh_args):
-    """True for the gh calls that change state: pr edit, pr ready, pr merge, api -X PATCH|POST|PUT|DELETE.
+    """True for the gh calls that change state: pr create|edit|ready|merge|close|reopen|comment|review, api -X PATCH|POST|PUT|DELETE.
 
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
@@ -754,8 +754,10 @@ def migrate(cwd, environ, confirmed):
             for (var, value), new in zip(found, written)]
 
 
-def exec_gh(message, gh_args, environ):
-    """Run gh with the arguments untouched and GH_TOKEN set for that one process only."""
+def exec_gh(message, gh_args, environ, cwd=None):
+    """Run gh with the arguments untouched and GH_TOKEN set for that one process only.
+
+    It runs in cwd, the directory the account check used, so gh resolves the same repository."""
     prefix = PREFIX.search(message) if message else None
     env = dict(environ)
     if prefix:
@@ -772,7 +774,7 @@ def exec_gh(message, gh_args, environ):
     sys.stdout.flush()
     sys.stderr.flush()
     try:
-        return subprocess.run(["gh", *gh_args], env=env).returncode
+        return subprocess.run(["gh", *gh_args], env=env, cwd=cwd).returncode
     except OSError:
         raise Stop(STATE, "gh could not be started")
 
@@ -790,7 +792,8 @@ def main(argv=None):
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
     parser.add_argument("--write", action="store_true",
-                        help="with --no-switch: the next gh command writes (pr edit, pr ready, pr merge, "
+                        help="with --no-switch: the next gh command writes (pr create, edit, ready, merge, close, "
+                             "reopen, comment, review, "
                              "api -X PATCH|POST|PUT|DELETE); --exec detects this itself")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
@@ -822,7 +825,7 @@ def main(argv=None):
         elif args.exec_gh:
             message = ensure(args.cwd, args.target, os.environ, switch=False,
                              write=args.write or is_write_command(gh_args))
-            return exec_gh(message, gh_args, os.environ)
+            return exec_gh(message, gh_args, os.environ, cwd=args.cwd)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
             prefix = PREFIX.search(message) if message and args.no_switch else None

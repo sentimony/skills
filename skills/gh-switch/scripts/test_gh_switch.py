@@ -119,7 +119,7 @@ if args[:2] == ["auth", "token"]:
     sys.exit(0)
 if args[:1] == ["probe"]:
     with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
-        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN")}, probe)
+        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN"), "cwd": os.getcwd()}, probe)
     print("probe-out")
     sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
@@ -603,6 +603,15 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(self.switch_calls(), [])
         self.assertNotIn("FAKE-GH-TOKEN", result.stdout + result.stderr)
 
+    def test_exec_runs_gh_in_the_checked_directory(self):
+        self.set_acc("octo-home")
+        # The helper itself runs in the test's directory; --cwd names the project.
+        result = self.run_exec("probe")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(os.path.realpath(seen["cwd"]), os.path.realpath(str(self.project)))
+        self.assertNotEqual(os.path.realpath(seen["cwd"]), os.path.realpath(os.getcwd()))
+
     def test_exec_returns_the_exit_code_of_gh(self):
         self.set_acc("octo-home")
         self.assertEqual(self.run_exec("probe", rc="3").returncode, 3)
@@ -611,7 +620,7 @@ class GhSwitchTest(unittest.TestCase):
         result = self.run_exec("probe", "x")
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen, {"args": ["x"], "token": None})
+        self.assertEqual((seen["args"], seen["token"]), (["x"], None))
         self.assertIn("no GH_ACC", result.stderr)
 
     def test_exec_stops_before_gh_when_the_check_fails(self):
@@ -643,6 +652,8 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_write_detection(self):
         for args in (["pr", "edit", "7"], ["pr", "ready", "7", "--undo"], ["pr", "merge", "7", "-R", "o/r"],
+                     ["pr", "create", "--base", "main"], ["pr", "comment", "7", "-b", "x"], ["pr", "close", "7"],
+                     ["pr", "reopen", "7"], ["pr", "review", "7", "--approve"],
                      ["api", "-X", "PATCH", "repos/o/r"], ["api", "--method", "delete", "x"],
                      ["api", "-XPOST", "x"], ["api", "--method=PUT", "x"],
                      ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],
