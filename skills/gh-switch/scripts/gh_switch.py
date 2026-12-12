@@ -60,10 +60,10 @@ WRITE_COMMANDS = {
     "pr": ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review", "lock", "unlock",
            "revert", "update-branch"),
     "issue": ("create", "edit", "close", "reopen", "comment", "delete", "lock", "unlock", "transfer",
-              "pin", "unpin"),
+              "pin", "unpin", "develop"),
     "release": ("create", "edit", "delete", "upload", "delete-asset"),
     "workflow": ("run", "enable", "disable"),
-    "repo": ("create", "edit", "delete", "rename", "archive", "unarchive", "fork"),
+    "repo": ("create", "edit", "delete", "rename", "archive", "unarchive", "fork", "sync"),
     "label": ("create", "edit", "delete", "clone"),
 }
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
@@ -87,7 +87,8 @@ def is_write_command(gh_args):
         elif not arg.startswith("-"):
             words.append(arg)
     if words[:1] and words[0] in WRITE_COMMANDS and words[1:2] and words[1] in WRITE_COMMANDS[words[0]]:
-        return True
+        # `gh issue develop --list` only reads; without it the command creates a linked branch.
+        return not (words[:2] == ["issue", "develop"] and any(a in ("-l", "--list") for a in gh_args))
     if words[:1] != ["api"]:
         return False
     explicit = False

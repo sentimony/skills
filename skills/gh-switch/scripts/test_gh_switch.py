@@ -658,7 +658,8 @@ class GhSwitchTest(unittest.TestCase):
                      ["pr", "-R", "o/r", "edit", "7"], ["pr", "--repo", "o/r", "merge", "7"],
                      ["issue", "create", "-t", "x"], ["issue", "edit", "1"], ["issue", "comment", "1", "-b", "x"],
                      ["release", "create", "v1"], ["workflow", "run", "ci.yml"], ["repo", "edit", "o/r"],
-                     ["label", "create", "bug"],
+                     ["label", "create", "bug"], ["repo", "sync", "o/fork"], ["issue", "develop", "12"],
+                     ["issue", "develop", "12", "-b", "x"],
                      ["api", "-X", "PATCH", "repos/o/r"], ["api", "--method", "delete", "x"],
                      ["api", "-XPOST", "x"], ["api", "--method=PUT", "x"],
                      ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],
@@ -670,7 +671,7 @@ class GhSwitchTest(unittest.TestCase):
         for args in (["pr", "-R", "o/r", "view", "7"], ["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["pr", "view", "7"],
                      ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
                      ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"], ["issue", "view", "1"],
-                     ["release", "list"], ["workflow", "list"], ["repo", "view", "o/r"], ["label", "list"],
+                     ["issue", "develop", "12", "--list"], ["issue", "develop", "-l", "12"], ["release", "list"], ["workflow", "list"], ["repo", "view", "o/r"], ["label", "list"],
                      ["pr"], []):
             with self.subTest(args):
                 self.assertFalse(gh_switch.is_write_command(args))

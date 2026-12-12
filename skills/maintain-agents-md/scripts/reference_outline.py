@@ -40,8 +40,9 @@ def outline(text):
     for line in lines[index:]:
         marker = FENCE.match(line)
         if fence:
-            # A closer is the same character, at least as long as the opener.
-            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence):
+            # A closer is the same character, at least as long as the opener, with nothing after it.
+            run = line.strip()
+            if run and set(run) == {fence[0]} and len(run) >= len(fence):
                 fence = None
             continue
         if marker:

@@ -61,6 +61,12 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "  - real"])
 
+    def test_a_closer_with_text_after_the_marker_does_not_close(self):
+        text = "# H\n\n~~~~markdown\n~~~~text\n# Example only\n~~~~\n# Real heading\n"
+        path = self.write("e.md", text)
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# H", "# Real heading"])
+
     def test_long_line_is_cut(self):
         path = self.write("c.md", "- " + "word " * 60 + "\n")
         _, out, _ = run([path])
