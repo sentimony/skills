@@ -32,6 +32,7 @@ NEIGHBOR_WIDTH = 300
 HARNESS_BLOCK_RE = re.compile(
     r"<(task-notification|system-reminder|local-command-caveat|local-command-stdout|"
     r"local-command-stderr)>.*?</\1>", re.S)
+CODEX_TYPES = ("session_meta", "response_item", "event_msg", "turn_context", "compacted")
 CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 # The last line of this skill's report: "Learnings: <n> -> <file>".
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
@@ -132,7 +133,8 @@ def _codex_records(records: List[dict]) -> Iterator[dict]:
 
 def records_of(path: Path) -> List[dict]:
     records = _load(path)
-    if records and records[0].get("type") == "session_meta":
+    # The header line of a rollout may be among the skipped lines, so any Codex-only record type counts.
+    if records and records[0].get("type") in CODEX_TYPES:
         return list(_codex_records(records))
     # A subagent transcript holds only its own records, all marked as a sidechain; in a
     # main transcript a sidechain record belongs to someone else.

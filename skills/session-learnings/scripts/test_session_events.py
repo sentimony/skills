@@ -167,6 +167,17 @@ class SessionEventsTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertTrue(out)
 
+    def test_codex_rollout_with_a_damaged_header_is_still_read(self):
+        def msg(text):
+            return json.dumps({"type": "response_item", "timestamp": "t1", "payload": {
+                "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}).encode()
+        path = self.dir / "rollout.jsonl"
+        header = b'{"type": "session_meta", "timestamp": "t0", "payload": {"cwd": "bad\xff"}}'
+        path.write_bytes(header + b"\n" + msg("please use rg") + b"\n")
+        _, out, _ = run(["--all", "--transcript", str(path)], self.dir)
+        self.assertIn("typed by the user: 1", out)
+        self.assertIn("please use rg", out)
+
     def test_a_record_with_invalid_utf8_is_skipped_not_decoded(self):
         path = self.dir / "damaged.jsonl"
         damaged = b'{"type": "user", "timestamp": "t2", "message": {"content": "API_KEY\xef=hunter2-secret"}}'
