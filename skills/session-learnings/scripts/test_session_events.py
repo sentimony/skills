@@ -133,10 +133,12 @@ class SessionEventsTest(unittest.TestCase):
 
     def test_a_long_or_unterminated_quoted_secret_is_masked_whole(self):
         long_value = "word " * 1500
-        for text in ('PASSWORD="%s" end' % long_value, 'PASSWORD="%s' % long_value):
+        for text in ('PASSWORD="%s" end' % long_value, 'PASSWORD="%s' % long_value,
+                     'PASSWORD="first\nsecond word'):
             records = [user(text, "t1")]
             _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
             self.assertNotIn("word", out)
+            self.assertNotIn("second", out)
 
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
