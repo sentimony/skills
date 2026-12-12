@@ -622,6 +622,12 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertIn("no GH_ACC", result.stderr)
                 self.assertNotIn(list(args), self.calls())
 
+    def test_exec_write_for_a_foreign_target_stops(self):
+        self.set_acc("octo-home")
+        result = self.run_helper("--no-switch", "--exec", "--target", "other/repo", "--", "gh", "pr", "edit", "7")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn(["pr", "edit", "7"], self.calls())
+
     def test_write_flag_without_a_row_stops_too(self):
         result = self.run_helper("--no-switch", "--write")
         self.assertEqual(result.returncode, 2, result.stderr)

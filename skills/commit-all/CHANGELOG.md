@@ -10,6 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
+- `restricted-names.md` groups the status counts by top-level directory only and turns off path quoting, so a restricted second-level name is never printed.
 - `branch-transfer.md` verifies several cherry-picked commits with `log --stat origin/<default>..HEAD` instead of `show HEAD`, which lists only the last commit.
 - Step 8 on a host that is not github.com opens or updates the merge request only by the procedure the project's instructions describe, with explicit draft flags (`--draft`, `--ready`, `draft=true`) and no title-prefix side effect; without such a procedure it pushes, names the repository and the push-options command the instructions describe. The Security Model lists these commands as the one exception beside `gh` (ihororlovskyi/skills-aiassist#289, ihororlovskyi/skills-aiassist#299, ihororlovskyi/skills-aiassist#323).
 - The report line for a pull request whose state `pr` or `pr-draft` changed carries the command that reverts it (`gh pr ready <n>` or `--undo`) (ihororlovskyi/skills-aiassist#229, ihororlovskyi/skills-aiassist#299).

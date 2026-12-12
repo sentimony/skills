@@ -822,16 +822,16 @@ def main(argv=None):
         elif args.exec_gh:
             writes = args.write or is_write_command(gh_args)
             message = ensure(args.cwd, args.target, os.environ, switch=False, write=writes)
-            if writes and message == NO_ACC:
-                # No row, so no token: the write would run under whatever account is active.
+            if writes and not (message and PREFIX.search(message)):
+                # No token prefix (no row, another target or no github.com remote): the write would use the active account.
                 raise Stop(CONFIG, "a write command was not run because it would use the active account; "
-                                   + NO_ACC[len("gh-switch: "):])
+                                   + (message or "no account check ran").replace("gh-switch: ", "", 1))
             return exec_gh(message, gh_args, os.environ)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
-            if args.write and args.no_switch and message == NO_ACC:
+            if args.write and args.no_switch and not (message and PREFIX.search(message)):
                 raise Stop(CONFIG, "a write command was not run because it would use the active account; "
-                                   + NO_ACC[len("gh-switch: "):])
+                                   + (message or "no account check ran").replace("gh-switch: ", "", 1))
             prefix = PREFIX.search(message) if message and args.no_switch else None
             if prefix:
                 # stdout is the paste-ready prefix alone; the sentence goes to stderr.

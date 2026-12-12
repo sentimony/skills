@@ -5,7 +5,7 @@ tree, the case step 5 describes. File names then stay out of the session as well
 the message: show counts per directory instead of lists.
 
 1. Status (steps 1 and 6), instead of `git status --short` and its file list:
-   `git status --short --untracked-files=all | awk '{n=split($2,a,"/"); d=(n>2)?a[1]"/"a[2]"/":(n>1)?a[1]"/":"."; print $1, d}' | sort | uniq -c`.
+   `git -c core.quotePath=false status --short --untracked-files=all | awk '{n=split($2,a,"/"); d=(n>1)?a[1]"/":"."; print $1, d}' | sort | uniq -c`.
    Files outside the restricted directories may stay a list.
 2. Snapshot (Mechanics): pipe `git diff --cached --name-status` (or `git diff HEAD
    --name-status -- <paths>` for a partial commit) through the same `awk`, and compare the
