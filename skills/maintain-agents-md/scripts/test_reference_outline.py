@@ -79,6 +79,12 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# Guide", "  1. Step", "# Policy"])
 
+    def test_a_slightly_indented_top_level_fence_keeps_the_three_space_limit(self):
+        text = "# Guide\n\n ~~~text\n    ~~~\n# Example only\n~~~\n\n# Policy\n"
+        path = self.write("h.md", text)
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# Guide", "# Policy"])
+
     def test_long_line_is_cut(self):
         path = self.write("c.md", "- " + "word " * 60 + "\n")
         _, out, _ = run([path])
