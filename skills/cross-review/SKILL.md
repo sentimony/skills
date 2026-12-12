@@ -273,7 +273,7 @@ skills and cost.
 
 Exit `0`: read `review.md` and check it in step 7. `20`: do the review yourself; never
 delegate again. `24`: start a fresh `run` with a full brief if still needed. `2` (invalid
-input or unsafe run root): fix the invocation once, otherwise unavailable. `21`, `22`
+input or unsafe run root): fix the invocation once, otherwise unavailable; a `--followup` stop for a review loop is no invocation error, so do not add `--continue-after-loop` to get past it, follow the stop message. `21`, `22`
 (partial output is no review; cause in `run.log`), `23`: unavailable, apply the fallback.
 `130`: interrupted, no review; partial artifacts stay for diagnosis.
 [cli-runtime.md](cli-runtime.md) has the allowlist, the artifacts, the

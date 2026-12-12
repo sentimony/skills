@@ -37,7 +37,7 @@ CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
 EXIT_CODE_RE = re.compile(
     r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)")
-# Same masking as skills_used.py of the fdb skill.
+# Masks values of secret-like names and well-known token prefixes.
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
@@ -60,7 +60,7 @@ def _excerpt(text: str, width: int) -> str:
 
 def _load(path: Path) -> List[dict]:
     records = []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
                 record = json.loads(line)

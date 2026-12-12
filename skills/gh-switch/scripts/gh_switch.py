@@ -820,8 +820,12 @@ def main(argv=None):
         elif args.gitlab:
             ensure_gitlab(args.cwd, os.environ)
         elif args.exec_gh:
-            message = ensure(args.cwd, args.target, os.environ, switch=False,
-                             write=args.write or is_write_command(gh_args))
+            writes = args.write or is_write_command(gh_args)
+            message = ensure(args.cwd, args.target, os.environ, switch=False, write=writes)
+            if writes and message == NO_ACC:
+                # No row, so no token: the write would run under whatever account is active.
+                raise Stop(CONFIG, "a write command was not run because it would use the active account; "
+                                   + NO_ACC[len("gh-switch: "):])
             return exec_gh(message, gh_args, os.environ)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)

@@ -2900,6 +2900,10 @@ class ReviewLoopTests(FakeCliCase):
         fourth, _ = self.round_with(self.IMPORTANT_A, third)
         self.assertEqual(self.header(fourth)["loop"]["streak"], {"skill/a.py": 1})
 
+    def test_a_dot_directory_keeps_its_leading_dot(self):
+        review = ("ID: F1\nSeverity: Important\nLocation or context: `./.github/workflows/ci.yml:3`\n")
+        self.assertEqual(cr.parse_findings(review), [("F1", "Important", ".github/workflows/ci.yml")])
+
     def test_findings_and_accepted_ids_are_read_best_effort(self):
         found = cr.parse_findings(self.IMPORTANT_A + self.CRITICAL_A
                                   + "ID: F3\nSeverity: Minor\nLocation or context: none\n")

@@ -16,6 +16,7 @@ Each heading ends with the repository release that shipped the version.
 4. `run --material <file>` (repeatable) hashes a file outside the tree every round, adds its path and hash to the brief, the fingerprint and the unchanged check, and the template gets a `Proposal (not applied)` block (ihororlovskyi/skills-aiassist#81).
 5. The runner appends the review method (`review-method.md`) and, in `implementation` mode, the four `request-review/reviewer-brief.md` sections that a brief with a `Review mode:` line lacks or holds empty, only from the skill directories next to itself; a missing `request-review` is a named gap in the brief and on stderr. A `plan` brief with an empty required section exits `2` (ihororlovskyi/skills-aiassist#337).
 6. `run --followup` counts rounds in a row with accepted Critical or Important findings per file, prints `round N of M: ... K rounds in a row` on stderr, and exits `2` for a third round on the same file unless `--continue-after-loop` is given; a loop eval case is added (ihororlovskyi/skills-aiassist#335).
+7. The review-loop stop is exit `2` like an invalid invocation, so `SKILL.md` and `cli-runtime.md` say not to add `--continue-after-loop` to get past it; a finding path under a dot directory keeps its leading dot (`.github/...`) in the loop line.
 
 ## [0.0.26] - 2026-12-08 - [0.0.122]
 

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session_events as se  # noqa: E402
@@ -188,24 +189,25 @@ class SessionEventsTest(unittest.TestCase):
         path = home / ".claude/projects/-p/abc-123.jsonl"
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(user("hello there", "t1")) + "\n", encoding="utf-8")
-        old = os.environ.get(se.SESSION_ENV)
-        os.environ[se.SESSION_ENV] = "abc-123"
-        os.environ.pop(se.CODEX_ENV, None)
-        try:
+        with mock.patch.dict(os.environ, {se.SESSION_ENV: "abc-123"}):
+            os.environ.pop(se.CODEX_ENV, None)
             code, out, _ = run(["--all"], home)
-        finally:
-            if old is None:
-                os.environ.pop(se.SESSION_ENV, None)
-            else:
-                os.environ[se.SESSION_ENV] = old
         self.assertEqual(code, 0)
         self.assertIn("hello there", out)
 
     def test_not_found_exits_4(self):
-        os.environ.pop(se.SESSION_ENV, None)
-        os.environ.pop(se.CODEX_ENV, None)
-        code, _, err = run(["--cwd", "/nowhere"], self.dir)
+        with mock.patch.dict(os.environ):
+            os.environ.pop(se.SESSION_ENV, None)
+            os.environ.pop(se.CODEX_ENV, None)
+            code, _, err = run(["--cwd", "/nowhere"], self.dir)
         self.assertEqual(code, 4)
+
+    def test_invalid_utf8_in_a_transcript_does_not_crash(self):
+        path = self.dir / "bad.jsonl"
+        path.write_bytes(b"\xff\xfe not json\n" + json.dumps(user("still read", "t1")).encode() + b"\n")
+        code, out, _ = run(["--transcript", str(path), "--all"], self.dir)
+        self.assertEqual(code, 0)
+        self.assertIn("still read", out)
 
     def test_source_writes_nothing_and_has_no_network(self):
         source = Path(se.__file__).read_text(encoding="utf-8")
