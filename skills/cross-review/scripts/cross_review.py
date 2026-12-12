@@ -654,7 +654,7 @@ METHOD_FILE = "review-method.md"
 IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspect",
                            "Bias and instruction safety")
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
-_FENCE_LINE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+_FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # four spaces or more is not a fence
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
 _METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")

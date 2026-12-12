@@ -44,7 +44,8 @@ SECRET_VALUE_RE = re.compile(
     # separately, without retrying a suffix for each keyword inside a long name.
     # A quoted value is masked to its closing quote (or to the end when none follows).
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("""[\s\S]*?(?:"""|$)|\'\'\'[\s\S]*?(?:\'\'\'|$)'''
+    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("""(?:[^"\\]|\\[\s\S]|"(?!""))*(?:"""|$)'''
+    r'''|\'\'\'(?:[^'\\]|\\[\s\S]|'(?!''))*(?:\'\'\'|$)'''
     r'''|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s"']+)''',
     re.I)
 TOKEN_VALUE_RE = re.compile(

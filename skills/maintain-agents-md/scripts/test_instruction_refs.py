@@ -289,6 +289,13 @@ class InstructionRefsTest(unittest.TestCase):
         code, out = self.agents("Read `docs/` first, then `guide.md`.\n")
         self.assertIn("broken docs/guide.md:1  `docs/missing.md`", out)
 
+    def test_reference_resolved_to_a_directory_schedules_no_linked_scan(self):
+        write(self.root / "docs" / "guide.md" / "x.txt")
+        write(self.root / "examples" / "guide.md", "See `docs/missing.md`.\n")
+        code, out = self.agents("Read `docs/` and `examples/`, then `guide.md`.\n")
+        self.assertNotIn("examples/guide.md", out)
+        self.assertNotIn("broken", out)
+
     def test_linked_markdown_deleted_from_the_working_tree_does_not_abort(self):
         write(self.root / "docs" / "guide.md", "Plain.\n")
         subprocess.run(["git", "-C", str(self.root), "add", "docs/guide.md"], check=True)

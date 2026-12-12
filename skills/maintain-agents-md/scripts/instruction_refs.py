@@ -466,10 +466,14 @@ def linked_files(root, files, index, excludes):
                                    + "$")
                 hits = [f for f in index.files if regex.fullmatch(f)]
             else:
-                bases = (folder, "", *earlier_dirs(item_text(source, number), text, index))
-                hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
-                                    for b in bases) if h in index.file_set][:1]
-                if not hits:
+                hits = []
+                # The first base where the path exists wins, as in classify_path; only a file is scanned.
+                for base in (folder, "", *earlier_dirs(item_text(source, number), text, index)):
+                    joined = os.path.normpath(os.path.join(base, path)).replace("\\", "/")
+                    if not joined.startswith("..") and index.exists(joined):
+                        hits = [joined] if joined in index.file_set else []
+                        break
+                else:
                     suffix = index.suffix_matches(os.path.normpath(path).replace("\\", "/"))
                     hits = suffix if len(suffix) == 1 and suffix[0] in index.file_set else []
             for hit in hits:

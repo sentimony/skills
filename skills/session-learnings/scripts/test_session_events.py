@@ -142,6 +142,14 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn("secret", out)
             self.assertIn("<redacted>", out)
 
+    def test_triple_quoted_value_with_an_escaped_delimiter_is_masked(self):
+        records = [user('API_KEY = """head \\""" tail-one tail-two""" and PASSWORD = \'\'\'a \\\'\'\' b-tail\'\'\' end', "t1")]
+        path = self.transcript(records)
+        for argv in (["--all"], ["--around", "1"]):
+            _, out, _ = run(argv + ["--transcript", path], self.dir)
+            for leaked in ("head", "tail-one", "tail-two", "b-tail"):
+                self.assertNotIn(leaked, out)
+
     def test_user_text_in_content_blocks_is_typed(self):
         records = [{"type": "user", "timestamp": "t1", "message": {"content": [
             {"type": "image", "source": {}}, {"type": "text", "text": "this layout is wrong"}]}}]

@@ -20,7 +20,7 @@ Each heading ends with the repository release that shipped the version.
 8. `instruction_refs.py` applies `--exclude` to suffix matches, searches the clone named by a file's own path (`docs/repositories/<owner>/<repo>/`), and skips gitignored instruction files with a `skipped: ignored <n> file(s)` line and `--include-ignored` (ihororlovskyi/skills-aiassist#107).
 9. New read-only `scripts/reference_outline.py` prints, for the Markdown references a global instruction file points at, each file's size in bytes and its headings with the first line (cut to 160 characters) of every top-level list item or paragraph; Phase 3 uses it before reading tens of KiB in full, and it is named in Reference Files and in the Security Model list of bundled scripts (ihororlovskyi/skills-aiassist#352).
 10. The touched paragraphs of `SKILL.md` and `assessment-criteria.md` are reflowed to the file's width with no wording change (ihororlovskyi/skills-aiassist#364).
-11. `instruction_refs.py` finds linked Markdown the way a reference is validated (next to the file, from the root, under a directory named earlier in the item, or by a unique suffix match), so an accepted reference such as `guide.md` that resolves to `docs/guide.md` is scanned too; a file deleted from the working tree is skipped.
+11. `instruction_refs.py` finds linked Markdown the way a reference is validated (next to the file, from the root, under a directory named earlier in the item, or by a unique suffix match), so an accepted reference such as `guide.md` that resolves to `docs/guide.md` is scanned too; the first place where the reference exists wins, and only a file there is scanned; a file deleted from the working tree is skipped.
 
 ## [0.0.30] - 2026-12-08 - [0.0.122]
 

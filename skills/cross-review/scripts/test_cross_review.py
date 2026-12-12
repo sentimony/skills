@@ -2774,6 +2774,17 @@ class BriefAdditionTests(FakeCliCase):
             self.run_codex()
             self.assertNotIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
 
+    def test_an_indented_closing_marker_does_not_end_a_fence(self):
+        fence = "~" * 3
+        # The mode line stays inside the fence: no method is added.
+        self.write_brief("consult only\n%s\n    %s\nReview mode: implementation\n%s\n" % (fence, fence, fence))
+        self.run_codex()
+        self.assertEqual(self.last_stdin()["stdin"], "consult only\n%s\n    %s\nReview mode: implementation\n%s\n" % (fence, fence, fence))
+        # The method line stays inside the fence: the installed method is still added.
+        self.write_brief("Review mode: implementation\n%s\n    %s\nReview method:\n%s\n" % (fence, fence, fence))
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
     def test_finding_location_names_files_without_an_extension(self):
         for location, expected in (("Dockerfile:12", "Dockerfile"), ("ops/Makefile:3", "ops/Makefile"),
                                    ("src/a.py:1", "src/a.py"), ("ops.v1/Makefile:3", "ops.v1/Makefile"),
