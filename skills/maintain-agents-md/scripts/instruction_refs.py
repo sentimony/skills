@@ -273,7 +273,11 @@ def all_clones(root):
 def sibling_clones(root, folder):
     """Symlinks next to an instruction file that point at a git checkout, relative to the root."""
     found = []
-    for entry in sorted(folder.iterdir()):
+    try:
+        entries = sorted(folder.iterdir())
+    except OSError:
+        return found
+    for entry in entries:
         if entry.is_symlink() and entry.is_dir() and os.path.lexists(entry / ".git"):
             found.append(entry.relative_to(root).as_posix())
     return found

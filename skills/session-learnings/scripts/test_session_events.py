@@ -256,6 +256,31 @@ class SessionEventsTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("hello there", out)
 
+    def test_two_resolving_session_ids_are_ambiguous(self):
+        home = self.dir / "home2"
+        mine = home / ".claude/projects/-p/abc-123.jsonl"
+        parent = home / ".codex/sessions/2026/12/12/rollout-x-def-456.jsonl"
+        for path in (mine, parent):
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(user("hello", "t1")) + "\n", encoding="utf-8")
+        saved = {k: os.environ.get(k) for k in (se.SESSION_ENV, se.CODEX_ENV)}
+        os.environ[se.SESSION_ENV], os.environ[se.CODEX_ENV] = "abc-123", "def-456"
+        try:
+            code, out, _ = run(["--all"], home)
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        self.assertEqual(code, 3)
+        self.assertIn("abc-123.jsonl", out)
+        self.assertIn("def-456.jsonl", out)
+
+    def test_codex_shell_wrapper_gives_the_real_program(self):
+        payload = {"arguments": json.dumps({"command": ["bash", "-lc", "git status"]})}
+        self.assertEqual(se._codex_command(payload), "git status")
+
     def test_not_found_exits_4(self):
         os.environ.pop(se.SESSION_ENV, None)
         os.environ.pop(se.CODEX_ENV, None)

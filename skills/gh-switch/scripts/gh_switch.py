@@ -69,7 +69,8 @@ def repo_from_args(gh_args):
             return gh_args[index + 1] if index + 1 < len(gh_args) else ""
         if arg.startswith("--repo="):
             return arg[len("--repo="):]
-        if arg.startswith("-R") and len(arg) > 2 and not arg.startswith("--"):
+        # The attached form -ROWNER/REPO needs a slash, so a value such as "-Rough draft" is no repo.
+        if arg.startswith("-R") and len(arg) > 2 and not arg.startswith("--") and "/" in arg[2:]:
             return arg[2:]
     return ""
 

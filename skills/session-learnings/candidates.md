@@ -36,8 +36,9 @@ Target: <file and section>
 transcript, prints bounded excerpts with secret values masked (names holding a secret
 word, `Bearer` and `--token` values, known token prefixes), makes no network call and
 writes nothing. It finds the transcript by the
-session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one transcript of
-the working directory touched in the last day (several are listed, exit 3; none, exit 4);
+session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (both resolving is ambiguous: both
+are listed, exit 3), else by the one transcript of the working directory touched in the last
+day (several are listed, exit 3; none, exit 4);
 `--transcript <file>` skips the search. A subagent's transcript is read with
 `--transcript`; the search finds the main session only.
 

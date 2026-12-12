@@ -613,6 +613,13 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertIsNone(seen["token"])
                 self.assertIn("no project config for this target", result.stderr)
 
+    def test_exec_ignores_a_body_value_that_starts_with_r(self):
+        self.set_acc("octo-home")
+        result = self.run_exec("probe", "pr", "comment", "5", "--body", "-Rough draft")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(self.probe.read_text(encoding="utf-8"))
+        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
+
     def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
         self.set_acc("octo-home")
         result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "probe", "-R", "c/d")

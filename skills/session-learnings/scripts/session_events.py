@@ -84,6 +84,14 @@ def _codex_text(payload: dict) -> str:
     return "\n".join(str(b.get("text", "")) for b in content if isinstance(b, dict))
 
 
+def _shell_script(cmd) -> str:
+    # ["bash", "-lc", "git status"] is a git call: the program is the first word of the script.
+    if len(cmd) >= 3 and os.path.basename(str(cmd[0])) in ("bash", "sh", "zsh") \
+            and str(cmd[1]) in ("-c", "-lc", "-ic"):
+        return str(cmd[2])
+    return " ".join(map(str, cmd))
+
+
 def _codex_command(payload: dict) -> str:
     args = payload.get("arguments", payload.get("input"))
     if isinstance(args, str):
@@ -93,7 +101,7 @@ def _codex_command(payload: dict) -> str:
             return args
     if isinstance(args, dict):
         cmd = args.get("cmd", args.get("command"))
-        return " ".join(map(str, cmd)) if isinstance(cmd, list) else str(cmd or "")
+        return _shell_script(cmd) if isinstance(cmd, list) else str(cmd or "")
     return ""
 
 
@@ -257,13 +265,20 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
 
 def find_transcript(home: Path, cwd: str, now: float) -> Tuple[Optional[Path], List[Path]]:
     # The session's own file by its ID, else the transcripts of this directory touched today.
+    # A Claude Code session started from a Codex shell inherits the parent's thread ID (and the
+    # other way round), so two IDs that both resolve are ambiguous, not a pick of the first.
+    own = []
     for env, pattern in ((CODEX_ENV, ".codex/sessions/*/*/*/rollout-*-%s.jsonl"),
                          (SESSION_ENV, ".claude/projects/*/%s.jsonl")):
         ident = os.environ.get(env, "")
         if re.fullmatch(r"[A-Za-z0-9-]+", ident):
             found = list(home.glob(pattern % ident))
             if len(found) == 1:
-                return found[0], []
+                own.append(found[0])
+    if len(own) == 1:
+        return own[0], []
+    if own:
+        return None, own
     project = home / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", cwd)
     found = sorted((p for p in project.glob("*.jsonl") if now - p.stat().st_mtime <= MAX_AGE),
                    key=lambda p: p.stat().st_mtime, reverse=True) if project.is_dir() else []
