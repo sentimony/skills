@@ -450,8 +450,8 @@ Arguments:
   `--push` for step 8), `merge-tree --write-tree` for the step 2
   merged-branch check (it only writes unreferenced tree objects), and writes limited to `add`, `hash-object -w` and
   `update-index --cacheinfo` for a session-limited commit, `commit`, `switch -c` for a
-  branch the user chose in step 2, `worktree add -b` with a copy of the session's files
-  into it for the step 2 transfer options (and `cherry-pick` of the session's unpushed commits there), and `--amend` under the consent rule below.
+  branch the user chose in step 2, `worktree add -b` for the step 2 transfer options (with a copy of the session's files
+  into it) and for the commits section of `branch-transfer.md` (step 1 clean tree, step 2 option 1), with `cherry-pick` of the session's unpushed commits there, and `--amend` under the consent rule below.
   With `push`, `pr` or `pr-draft`, step 8 adds `git push` (never `--force` or `--force-with-lease`),
   the account check, and `gh pr list`, `gh pr create` (with `--draft` for `pr-draft`), `gh pr edit`, the one read-only `gh api repos/<owner>/<repo>`
   for the squash settings (with `pr` and `pr-draft`), with `pr` on an open draft
