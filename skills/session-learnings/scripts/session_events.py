@@ -53,9 +53,18 @@ TOKEN_VALUE_RE = re.compile(
     r'''(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|\bsk-|\bAKIA)[^\s"']+''')
 
 
+# Credentials that follow no `name=value` shape: an Authorization scheme and its value, and a
+# secret-named command line option with its value as the next argument.
+AUTH_VALUE_RE = re.compile(r"\b(Bearer|Basic|Token)(\s+)[A-Za-z0-9._~+/=-]{6,}", re.I)
+OPTION_VALUE_RE = re.compile(
+    r"(--[A-Za-z0-9-]*(?:token|secret|password|passwd|pass|key)[A-Za-z0-9-]*)([ =]+)(?!--)[^\s]+", re.I)
+
+
 def _redact(text: str) -> str:
-    return TOKEN_VALUE_RE.sub("<redacted>", SECRET_VALUE_RE.sub(
-        lambda match: match.group(1) + "<redacted>", text))
+    text = SECRET_VALUE_RE.sub(lambda match: match.group(1) + "<redacted>", text)
+    text = AUTH_VALUE_RE.sub(lambda match: match.group(1) + match.group(2) + "<redacted>", text)
+    text = OPTION_VALUE_RE.sub(lambda match: match.group(1) + match.group(2) + "<redacted>", text)
+    return TOKEN_VALUE_RE.sub("<redacted>", text)
 
 
 def _excerpt(text: str, width: int) -> str:

@@ -55,6 +55,12 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "  - real"])
 
+    def test_a_longer_fence_is_not_closed_by_a_shorter_marker(self):
+        text = "# H\n\n`````\n```\n# not a heading\n`````\n\n- real\n"
+        path = self.write("d.md", text)
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# H", "  - real"])
+
     def test_long_line_is_cut(self):
         path = self.write("c.md", "- " + "word " * 60 + "\n")
         _, out, _ = run([path])

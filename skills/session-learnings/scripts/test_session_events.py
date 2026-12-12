@@ -134,6 +134,16 @@ class SessionEventsTest(unittest.TestCase):
             for leaked in ("two words secret", "words", "x y z", "gho_B", "xoxb-1", "AKIACCC"):
                 self.assertNotIn(leaked, out)
 
+    def test_authorization_headers_and_secret_options_are_masked(self):
+        records = [user('curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload" and tool --password hunter2 '
+                        '--api-key=abc123xyz --token  tok-9876 --no-secret-here', "t1")]
+        path = self.transcript(records)
+        for argv in (["--all"], ["--around", "1"]):
+            _, out, _ = run(argv + ["--transcript", path], self.dir)
+            for leaked in ("eyJhbGci", "hunter2", "abc123xyz", "tok-9876"):
+                self.assertNotIn(leaked, out)
+            self.assertIn("--no-secret-here", out)
+
     def test_triple_quoted_values_are_masked(self):
         records = [user('config API_KEY = """line one secret\nline two secret""" done', "t1")]
         path = self.transcript(records)
