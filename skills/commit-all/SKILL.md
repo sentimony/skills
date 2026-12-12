@@ -310,7 +310,7 @@ Arguments:
    intended scope cannot be determined safely (explicit paths or partial-commit requests
    that do not match the tree).
 7. **Commit.** One commit per repository, on the current branch or on the branch created in
-   step 2. Before the commit, re-read `git rev-parse HEAD` and `git status --short` (this
+   step 2. Before the commit, re-read `git rev-parse HEAD` and `git status --short` (counts under a restriction on names, `restricted-names.md`; this
    covers the time spent on questions); when HEAD differs from step 1 for a reason other
    than step 2's own branch or worktree move, redo steps 1-6 from the new state and say
    "HEAD changed during the run: <old> -> <new>". Then run the snapshot check from
@@ -394,7 +394,8 @@ Arguments:
   and no pathspec, because a pathspec takes the file from the working tree, foreign
   changes included. Stage the session's other files with `git add`. The foreign changes
   stay in the working tree. Check `git diff --staged` before the commit.
-- After staging and before `git commit`, take the snapshot of what the commit will
+- After staging and before `git commit`, take the snapshot (counts instead of names under a
+  restriction on names, `restricted-names.md`) of what the commit will
   contain and compare it with the file list from step 6, and `git rev-parse HEAD` with step 1
   (a change redoes steps 1-6, as step 7 says). For a commit without a
   pathspec (including the session limit through `update-index --cacheinfo`) the snapshot

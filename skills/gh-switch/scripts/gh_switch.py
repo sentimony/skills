@@ -55,13 +55,14 @@ PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
 WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review")
+WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review", "lock", "unlock",
+            "revert", "update-branch")
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
 
 
 def is_write_command(gh_args):
-    """True for the gh calls that change state: pr create|edit|ready|merge|close|reopen|comment|review, api -X PATCH|POST|PUT|DELETE.
+    """True for the gh calls that change state: pr create|edit|ready|merge|close|reopen|comment|review|lock|unlock|revert|update-branch, api -X PATCH|POST|PUT|DELETE.
 
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
@@ -793,7 +794,7 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
     parser.add_argument("--write", action="store_true",
                         help="with --no-switch: the next gh command writes (pr create, edit, ready, merge, close, "
-                             "reopen, comment, review, "
+                             "reopen, comment, review, lock, unlock, revert, update-branch, "
                              "api -X PATCH|POST|PUT|DELETE); --exec detects this itself")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")

@@ -653,7 +653,8 @@ class GhSwitchTest(unittest.TestCase):
     def test_write_detection(self):
         for args in (["pr", "edit", "7"], ["pr", "ready", "7", "--undo"], ["pr", "merge", "7", "-R", "o/r"],
                      ["pr", "create", "--base", "main"], ["pr", "comment", "7", "-b", "x"], ["pr", "close", "7"],
-                     ["pr", "reopen", "7"], ["pr", "review", "7", "--approve"],
+                     ["pr", "reopen", "7"], ["pr", "review", "7", "--approve"], ["pr", "lock", "7"],
+                     ["pr", "unlock", "7"], ["pr", "revert", "7"], ["pr", "update-branch", "7"],
                      ["api", "-X", "PATCH", "repos/o/r"], ["api", "--method", "delete", "x"],
                      ["api", "-XPOST", "x"], ["api", "--method=PUT", "x"],
                      ["api", "repos/o/r", "-f", "body=hi"], ["api", "repos/o/r", "-F", "n=1"],

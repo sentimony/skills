@@ -134,6 +134,14 @@ class SessionEventsTest(unittest.TestCase):
             for leaked in ("two words secret", "words", "x y z", "gho_B", "xoxb-1", "AKIACCC"):
                 self.assertNotIn(leaked, out)
 
+    def test_triple_quoted_values_are_masked(self):
+        records = [user('config API_KEY = """line one secret\nline two secret""" done', "t1")]
+        path = self.transcript(records)
+        for argv in (["--all"], ["--around", "1"]):
+            _, out, _ = run(argv + ["--transcript", path], self.dir)
+            self.assertNotIn("secret", out)
+            self.assertIn("<redacted>", out)
+
     def test_user_text_in_content_blocks_is_typed(self):
         records = [{"type": "user", "timestamp": "t1", "message": {"content": [
             {"type": "image", "source": {}}, {"type": "text", "text": "this layout is wrong"}]}}]

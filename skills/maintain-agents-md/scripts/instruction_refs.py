@@ -445,12 +445,17 @@ def check_span(text, in_fence, folder, index, clones=(), parents=()):
 
 
 def linked_files(root, files, index, excludes):
-    """Markdown files that code spans of the instruction files point at (one level)."""
+    """Markdown files that code spans of the instruction files point at (one level).
+
+    A reference resolves as classify_path resolves it, so a file the audit accepts is scanned too:
+    next to the instruction file, from the root, under a directory named earlier in the same
+    item, or by a unique suffix match (files and directories counted together)."""
     known = {f.relative_to(root).as_posix() for f in files}
     found = {}
     for file in files:
         folder = file.parent.relative_to(root).as_posix()
-        for _, text, in_fence in spans(file):
+        source = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        for number, text, in_fence in spans(file):
             path = None if in_fence else candidate(text)
             if not path or "://" in path or not re.search(r"\.md$", path.rstrip("/")):
                 continue
@@ -461,16 +466,15 @@ def linked_files(root, files, index, excludes):
                                    + "$")
                 hits = [f for f in index.files if regex.fullmatch(f)]
             else:
+                bases = (folder, "", *earlier_dirs(item_text(source, number), text, index))
                 hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
-                                    for b in (folder, "")) if h in index.file_set][:1]
+                                    for b in bases) if h in index.file_set][:1]
                 if not hits:
-                    # The same unique suffix match that classify_path accepts for the reference.
-                    suffix = [h for h in index.suffix_matches(os.path.normpath(path).replace("\\", "/"))
-                              if h in index.file_set]
-                    hits = suffix if len(suffix) == 1 else []
+                    suffix = index.suffix_matches(os.path.normpath(path).replace("\\", "/"))
+                    hits = suffix if len(suffix) == 1 and suffix[0] in index.file_set else []
             for hit in hits:
                 if hit not in known and hit not in found and not excluded(hit, excludes) \
-                        and not set(hit.split("/")) & SKIPPED_DIRS:
+                        and not set(hit.split("/")) & SKIPPED_DIRS and (root / hit).is_file():
                     found[hit] = file.relative_to(root).as_posix()
     return found
 

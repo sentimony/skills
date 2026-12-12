@@ -654,7 +654,7 @@ METHOD_FILE = "review-method.md"
 IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspect",
                            "Bias and instruction safety")
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
-_FENCE_LINE = re.compile(r"^[ \t]*```")
+_FENCE_LINE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
 _METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")
@@ -691,30 +691,42 @@ def _read_part(path: Path) -> Optional[str]:
         return None
 
 
+def _scan_fences(text: str):
+    """(line, inside) for each line of text; a fence marker line counts as inside. A fence opens
+    with three or more backticks or tildes and closes with the same character at least as long
+    and nothing after it, so a shorter run inside a longer fence stays text."""
+    marker = None
+    for line in text.splitlines():
+        match = _FENCE_LINE.match(line)
+        if marker is None:
+            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+                marker = match.group(1)
+                yield line, True
+            else:
+                yield line, False
+        else:
+            if (match and match.group(1)[0] == marker[0] and len(match.group(1)) >= len(marker)
+                    and not match.group(2).strip()):
+                marker = None
+            yield line, True
+
+
 def _outside_fences(text: str) -> str:
     """text without fenced code blocks, so a mode or method line quoted in embedded evidence
     (a diff, a pull request description) never selects the review mode or the method."""
-    kept, fence = [], False
-    for line in text.splitlines():
-        if _FENCE_LINE.match(line):
-            fence = not fence
-        elif not fence:
-            kept.append(line)
-    return "\n".join(kept)
+    return "\n".join(line for line, inside in _scan_fences(text) if not inside)
 
 
 def _sections(text: str) -> dict:
     """{heading: body} of the level-2 sections of text; fenced code is not scanned."""
-    found, name, buf, fence = {}, None, [], False
+    found, name, buf = {}, None, []
 
     def close():
         if name is not None and not found.get(name):
             found[name] = "\n".join(buf).strip()
 
-    for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            fence = not fence
-        match = None if fence else _HEADING_RE.match(line)
+    for line, inside in _scan_fences(text):
+        match = None if inside else _HEADING_RE.match(line)
         if match:
             close()
             name, buf = match.group(1), []
@@ -828,11 +840,26 @@ def _previous_materials(meta: Mapping) -> list:
 _FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
 _FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
 _FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
-_FINDING_PATH = re.compile(
-    r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+"
-    # Well-known files with no extension.
-    r"|(?:[\w@+~./-]+/)?(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Rakefile|Gemfile|Procfile"
-    r"|Jenkinsfile|Vagrantfile|Justfile|CODEOWNERS|LICENSE)\b")
+_LOCATION_TOKEN = re.compile(r"[\w@+~-][\w@+~./-]*")
+_EXTENSION = re.compile(r"\.[A-Za-z0-9]+$")
+# Well-known files with no extension.
+_EXTENSIONLESS = frozenset((
+    "Dockerfile", "Containerfile", "Makefile", "GNUmakefile", "Rakefile", "Gemfile", "Procfile",
+    "Jenkinsfile", "Vagrantfile", "Justfile", "CODEOWNERS", "LICENSE"))
+
+
+def _location_file(text: str):
+    """The first path of a finding location whose last segment has an extension or is a
+    well-known extensionless file; the whole path is read before the file name is judged, so a
+    dotted directory (ops.v1/Makefile) is not taken for the file."""
+    for token in _LOCATION_TOKEN.findall(text):
+        token = token.rstrip(".")
+        name = token.rsplit("/", 1)[-1]
+        if _EXTENSION.search(name) or name in _EXTENSIONLESS:
+            return token
+    return None
+
+
 _ACCEPTED_WORD = re.compile(r"\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 
 
@@ -855,9 +882,9 @@ def parse_findings(review: str) -> list:
             continue
         match = _FINDING_LOCATION.match(line)
         if match and current["file"] is None:
-            path = _FINDING_PATH.search(match.group(1))
+            path = _location_file(match.group(1))
             if path:
-                current["file"] = path.group(0).lstrip("./") or None
+                current["file"] = path.lstrip("./") or None
     return [(item["id"], item["severity"], item["file"]) for item in found]
 
 

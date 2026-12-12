@@ -283,6 +283,19 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn("broken docs/guide.md:1  `docs/missing.md`", out)
         self.assertIn("linked: docs/guide.md (from AGENTS.md)", out)
 
+    def test_linked_markdown_under_a_directory_named_earlier_is_scanned(self):
+        write(self.root / "docs" / "guide.md", "See `docs/missing.md`.\n")
+        write(self.root / "examples" / "guide.md", "Plain.\n")
+        code, out = self.agents("Read `docs/` first, then `guide.md`.\n")
+        self.assertIn("broken docs/guide.md:1  `docs/missing.md`", out)
+
+    def test_linked_markdown_deleted_from_the_working_tree_does_not_abort(self):
+        write(self.root / "docs" / "guide.md", "Plain.\n")
+        subprocess.run(["git", "-C", str(self.root), "add", "docs/guide.md"], check=True)
+        (self.root / "docs" / "guide.md").unlink()
+        code, out = self.agents("Read `guide.md`.\n")
+        self.assertNotIn("linked: docs/guide.md", out)
+
     def test_exclude_also_removes_suffix_matches(self):
         write(self.root / "a" / "setup.sh")
         write(self.root / "docs" / "evals" / "fx" / "setup.sh")

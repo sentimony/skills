@@ -2766,9 +2766,18 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
 
+    def test_tilde_and_nested_fences_hide_mode_and_method_lines(self):
+        for fence, inner in (("~" * 3, ""), ("\x60" * 4, "\x60" * 3 + "\n")):
+            evidence = "%s\n%sReview mode: implementation\nReview method:\n%s\n%s\n" % (
+                fence, inner, ("\x60" * 3 + "\n") if inner else "", fence)
+            self.write_brief("consult only\n" + evidence)
+            self.run_codex()
+            self.assertNotIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
     def test_finding_location_names_files_without_an_extension(self):
         for location, expected in (("Dockerfile:12", "Dockerfile"), ("ops/Makefile:3", "ops/Makefile"),
-                                   ("src/a.py:1", "src/a.py")):
+                                   ("src/a.py:1", "src/a.py"), ("ops.v1/Makefile:3", "ops.v1/Makefile"),
+                                   ("ops.v1/Dockerfile:8", "ops.v1/Dockerfile"), ("a.py.", "a.py")):
             found = cr.parse_findings("ID: R1-F1\nSeverity: Important\nLocation: %s\n" % location)
             self.assertEqual(found, [("R1-F1", "Important", expected)])
 
