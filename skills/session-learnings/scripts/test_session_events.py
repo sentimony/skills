@@ -142,6 +142,12 @@ class SessionEventsTest(unittest.TestCase):
         _, out, _ = run(["--all", "--transcript", self.transcript([blocks, tool])], self.dir)
         self.assertIn("typed by the user: 1", out)
 
+    def test_tool_call_with_a_string_input_does_not_crash(self):
+        odd = {"type": "assistant", "timestamp": "t1", "message": {"content": [
+            {"type": "tool_use", "id": "c1", "name": "Bash", "input": "oops"}]}}
+        code, _, _ = run(["--all", "--transcript", self.transcript([odd])], self.dir)
+        self.assertEqual(code, 0)
+
     def test_invalid_utf8_in_a_transcript_does_not_crash(self):
         path = self.dir / "bad.jsonl"
         path.write_bytes(json.dumps(user("hi", "t1")).encode() + b"\n\xff\xfe\n")

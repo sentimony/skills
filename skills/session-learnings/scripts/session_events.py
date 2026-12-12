@@ -220,7 +220,8 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
         elif record.get("type") == "assistant" and isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    inp = block.get("input") or {}
+                    inp = block.get("input")
+                    inp = inp if isinstance(inp, dict) else {}
                     call = {"n": n, "ts": ts, "name": str(block.get("name", "")),
                             "cmd": str(inp.get("command") or inp.get("file_path") or ""),
                             "ok": None}
@@ -281,7 +282,8 @@ def print_around(records: List[dict], target: int, context: int) -> None:
                 if block.get("type") == "text":
                     parts.append("%s: %s" % (record.get("type"), block.get("text", "")))
                 elif block.get("type") == "tool_use":
-                    inp = block.get("input") or {}
+                    inp = block.get("input")
+                    inp = inp if isinstance(inp, dict) else {}
                     parts.append("tool_use %s: %s" % (block.get("name"), inp.get("command")
                                                       or inp.get("file_path") or ""))
                 elif block.get("type") == "tool_result":

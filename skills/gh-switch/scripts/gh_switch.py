@@ -56,6 +56,8 @@ NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchange
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
 WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
 WRITE_PR = ("edit", "ready", "merge")
+# Flags that take a separate value before or after the subcommand: the value is no subcommand word.
+REPO_FLAGS = ("-R", "--repo", "--hostname")
 BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
 
@@ -66,7 +68,15 @@ def is_write_command(gh_args):
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
     """
-    words = [arg for arg in gh_args if not arg.startswith("-")]
+    words = []
+    skip = False
+    for arg in gh_args:
+        if skip:
+            skip = False
+        elif arg in REPO_FLAGS:
+            skip = True
+        elif not arg.startswith("-"):
+            words.append(arg)
     if words[:1] == ["pr"] and words[1:2] and words[1] in WRITE_PR:
         return True
     if words[:1] != ["api"]:
