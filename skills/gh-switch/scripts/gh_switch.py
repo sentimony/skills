@@ -845,7 +845,8 @@ def main(argv=None):
         elif args.exec_gh:
             named = repo_from_args(gh_args)
             if args.target and named and normalize_target(args.target) != normalize_target(named):
-                parser.error("--target %s differs from the repository %s named in the gh arguments" % (args.target, named))
+                raise Stop(CONFIG, "--target %s differs from the repository %s named in the gh arguments; gh not run"
+                           % (args.target, named))
             message = ensure(args.cwd, args.target or named, os.environ, switch=False,
                              write=args.write or is_write_command(gh_args))
             return exec_gh(message, gh_args, os.environ)

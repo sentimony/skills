@@ -62,6 +62,12 @@ SKILL_NAME = re.compile(r"^/?[a-z0-9][a-z0-9_-]*$")
 SKILL_BEFORE = re.compile(
     SKILL_WORD + r"\b[:\s]*(?:`[^`\n]+`\s*(?:,|and|or|і|та|/)?\s*)*$", re.I)
 SKILL_AFTER = re.compile(r"^\s*" + SKILL_WORD + r"\b", re.I)
+# Built-in slash commands of the agent hosts are no skills, so they are never looked up.
+HOST_COMMANDS = frozenset((
+    "compact", "clear", "init", "review", "help", "model", "config", "code-review", "resume",
+    "memory", "agents", "mcp", "permissions", "status", "cost", "login", "logout", "doctor",
+    "plan", "new", "diff", "undo", "approvals", "exit", "quit", "usage", "context", "export",
+    "security-review", "simplify", "loop", "schedule", "fast", "effort", "rewind", "hooks"))
 SKILL_LINE = re.compile(r"\b" + SKILL_WORD + r"\b|slash", re.I)
 INSTRUCTION_NAMES = ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md")
 FILE_EXTENSIONS = {
@@ -248,7 +254,7 @@ def check_skill(root, folder, line, text, in_fence, index):
     if not near and not (slash and SKILL_LINE.search(line)):
         return None
     name = text.lstrip("/")
-    if slash and index.exists(name):
+    if slash and (index.exists(name) or name in HOST_COMMANDS):
         return None
     dirs = [base / sub for base in dict.fromkeys([root, folder])
             for sub in (".claude/skills", ".agents/skills")]
@@ -407,7 +413,7 @@ def check_make_target(root, folder, rest):
            for w in parts):
         # Another directory or makefile than the nearest one: its targets are not checked here.
         return "skipped", "pattern"
-    words = [w for w in parts if not w.startswith("-") and "=" not in w]
+    words = [w for w in parts if not w.startswith("-") and "=" not in w and not w.isdigit()]
     if not words:
         return "ok", None
     target = words[0]
@@ -482,7 +488,7 @@ def linked_files(root, files, index, excludes):
                 regex = re.compile(re.sub(r"\\\*", "[^/]*", re.sub(r"<[^>]*>", "[^/]+",
                                           re.escape(path).replace("\\<", "<").replace("\\>", ">")))
                                    + "$")
-                hits = [f for f in index.files if regex.fullmatch(f)]
+                hits = [f for f in index.files if regex.fullmatch(f) and (root / f).is_file()]
             else:
                 hits = [h for h in (os.path.normpath(os.path.join(b, path)).replace("\\", "/")
                                     for b in (folder, ""))

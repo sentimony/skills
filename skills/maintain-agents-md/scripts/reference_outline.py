@@ -32,7 +32,8 @@ def outline(text):
     lines = text.splitlines()
     out = []
     index = 0
-    if lines and lines[0].strip() == "---":
+    first = next((l for l in lines[1:] if l.strip()), "")
+    if lines and lines[0].strip() == "---" and re.match(r"^[\w.-]+\s*:", first):
         for end in range(1, len(lines)):
             if lines[end].strip() == "---":
                 index = end + 1

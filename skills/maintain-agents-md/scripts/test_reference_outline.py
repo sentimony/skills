@@ -70,6 +70,11 @@ class ReferenceOutlineTest(unittest.TestCase):
         _, out, _ = run([path])
         self.assertEqual(out.splitlines()[1:], ["# H", "## Indented", "  - item"])
 
+    def test_leading_rule_without_yaml_is_no_front_matter(self):
+        path = self.write("h.md", "---\n# Real heading\n- real item\n---\n# Next\n")
+        _, out, _ = run([path])
+        self.assertEqual(out.splitlines()[1:], ["# Real heading", "  - real item", "# Next"])
+
     def test_skips_fences_and_front_matter(self):
         path = self.write("b.md", "---\nname: x\n---\n# H\n\n```\n# not a heading\n- not an item\n```\n\n- real\n")
         _, out, _ = run([path])

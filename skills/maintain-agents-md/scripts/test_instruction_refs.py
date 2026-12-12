@@ -289,6 +289,25 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("broken", out)
 
+    def test_template_hit_on_a_deleted_tracked_file_does_not_crash(self):
+        write(self.root / "docs" / "a" / "x.md", "text\n")
+        write(self.root / "docs" / "b" / "x.md", "text\n")
+        subprocess.run(["git", "-C", str(self.root), "add", "docs"], check=True)
+        (self.root / "docs" / "b" / "x.md").unlink()
+        code, out = self.agents("Read `docs/<name>/x.md`.\n")
+        self.assertNotIn("Traceback", out)
+
+    def test_host_slash_commands_are_no_missing_skills(self):
+        write(self.root / ".claude" / "skills" / "real" / "SKILL.md", "---\nname: real\n---\n")
+        code, out = self.agents("Use the `/compact` slash command and the `/ghost` slash command.\n")
+        self.assertNotIn("missing skill AGENTS.md:1  `/compact`", out)
+        self.assertIn("/ghost", out)
+
+    def test_make_option_values_that_are_numbers_are_no_targets(self):
+        write(self.root / "Makefile", "test:\n\ttrue\n")
+        code, out = self.agents("Run `make -j 4 test`.\n")
+        self.assertEqual(code, 0, out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")
