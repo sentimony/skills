@@ -798,7 +798,8 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
     parser.add_argument("--write", action="store_true",
                         help="with --no-switch: the next gh command writes (pr edit, pr ready, pr merge, "
-                             "api -X PATCH|POST|PUT|DELETE); --exec detects this itself")
+                             "api -X PATCH|POST|PUT|DELETE, or api with -f, -F, --field, --raw-field or --input "
+                             "and no method); --exec detects this itself")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
     argv = sys.argv[1:] if argv is None else list(argv)

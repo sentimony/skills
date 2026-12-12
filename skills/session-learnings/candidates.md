@@ -34,8 +34,10 @@ Target: <file and section>
 
 `python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
 transcript, prints bounded excerpts with secret values masked, makes no network call and writes nothing. It finds the transcript by the
-session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one transcript of
-the working directory touched in the last day (several are listed, exit 3; none, exit 4);
+session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one Claude Code transcript of
+the directory given with `--cwd` (default the current one, so pass the session's working directory when
+running from this skill's directory) touched in the last day (several are listed, exit 3; none, exit 4;
+there is no such search for Codex);
 `--transcript <file>` skips the search. A subagent's transcript is read with
 `--transcript`; the search finds the main session only.
 

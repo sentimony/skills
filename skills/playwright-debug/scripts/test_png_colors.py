@@ -122,6 +122,9 @@ class PngColorsTest(unittest.TestCase):
             self.run_cli(path, "--box", "0,0,2,1")
         with self.assertRaises(SystemExit):
             self.run_cli(path, "--at", "x")
+        with self.assertRaises(SystemExit) as cm:
+            self.run_cli(path + ".missing")
+        self.assertIn("cannot read", str(cm.exception))
 
 
 if __name__ == "__main__":

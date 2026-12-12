@@ -195,6 +195,18 @@ class SessionEventsTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("hello there", out)
 
+    def test_falls_back_to_the_transcript_of_the_cwd(self):
+        home = self.dir / "home"
+        path = home / ".claude/projects/-work-proj/other-id.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(user("from the cwd", "t1")) + "\n", encoding="utf-8")
+        with mock.patch.dict(os.environ):
+            os.environ.pop(se.SESSION_ENV, None)
+            os.environ.pop(se.CODEX_ENV, None)
+            code, out, _ = run(["--all", "--cwd", "/work/proj"], home)
+        self.assertEqual(code, 0)
+        self.assertIn("from the cwd", out)
+
     def test_not_found_exits_4(self):
         with mock.patch.dict(os.environ):
             os.environ.pop(se.SESSION_ENV, None)

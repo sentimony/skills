@@ -7,7 +7,8 @@ first line (cut to 160 characters) of each top-level list item or paragraph. Fen
 nested list items and continuation lines are skipped.
 
 Usage: python3 reference_outline.py FILE.md [FILE.md ...]
-Exit code: 0 when every path was read, 1 when a path is missing or not a regular file.
+Exit code: 0 when every path was read, 1 when a path is missing or not a regular file,
+2 when no path is given.
 """
 
 import re
