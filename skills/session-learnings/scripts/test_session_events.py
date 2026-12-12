@@ -125,6 +125,11 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertIn("<redacted>", out)
 
+    def test_words_that_only_contain_a_keyword_survive(self):
+        for raw in ("KeyError: 'foo'", "passed: 3", "tokens: 1234"):
+            self.assertEqual(se._redact(raw), raw)
+        self.assertIn("<redacted>", se._redact("API_KEY=abc123 and my-password: hunter2"))
+
     def test_more_credential_forms_are_masked(self):
         for raw in ("token gho_abcdef123456", "Authorization: Bearer abc.def-123",
                     "curl -H 'PRIVATE-TOKEN: abc123'", "tool --token abc123 run",

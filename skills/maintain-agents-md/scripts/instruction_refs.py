@@ -402,7 +402,12 @@ def check_package_script(root, folder, script):
 
 
 def check_make_target(root, folder, rest):
-    words = [w for w in rest.split() if not w.startswith("-") and "=" not in w]
+    parts = rest.split()
+    if any(w in ("-C", "-f", "--directory", "--file", "--makefile") or w.startswith(("-C", "-f", "--directory=", "--file="))
+           for w in parts):
+        # Another directory or makefile than the nearest one: its targets are not checked here.
+        return "skipped", "pattern"
+    words = [w for w in parts if not w.startswith("-") and "=" not in w]
     if not words:
         return "ok", None
     target = words[0]
@@ -415,7 +420,10 @@ def check_make_target(root, folder, rest):
             break
     if makefile is None:
         return "broken", "no Makefile up to the root"
-    text = makefile.read_text(encoding="utf-8", errors="replace")
+    try:
+        text = makefile.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "broken", "cannot read %s" % makefile.relative_to(root).as_posix()
     names = set()
     for match in TARGET.finditer(text):
         names.update(match.group(1).split())

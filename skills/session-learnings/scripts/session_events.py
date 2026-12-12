@@ -41,7 +41,7 @@ EXIT_CODE_RE = re.compile(
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
-    r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_-]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
+    r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_-]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY)(?![A-Za-z0-9]))'''
     r'''([A-Za-z0-9_-]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
     re.I)
 # A credential after a space: "Bearer <value>" or "--token <value>".

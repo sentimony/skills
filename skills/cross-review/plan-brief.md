@@ -21,6 +21,9 @@ ends the turn without an answer.
 
 ## Template
 
+The block below is indented four spaces only to show it as a block: write the brief without
+that indentation, or the runner does not see its `##` headings.
+
     You are an independent reviewer called by another agent. Inspect and report only.
     Do not modify files, create fixes, commit, start other agents or CLIs, or run skills:
     the review method of request-review is carried below, so a skill would only dispatch

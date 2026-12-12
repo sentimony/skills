@@ -283,6 +283,12 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertIn(code, (0, 1))
         self.assertNotIn("Traceback", out)
 
+    def test_make_with_another_directory_or_file_is_not_checked(self):
+        write(self.root / "Makefile", "build:\n\ttrue\n")
+        code, out = self.agents("Run `make -C web deploy` and `make -f other.mk x`.\n")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("broken", out)
+
     def test_linked_markdown_is_scanned_and_marked(self):
         write(self.root / "docs" / "guide.md", "Run `pnpm run gone` and read `docs/nope.md`.\n")
         write(self.root / "docs" / "a" / "x.md", "See `docs/a/missing.md`.\n")
