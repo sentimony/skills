@@ -442,8 +442,8 @@ Arguments:
   or on a new branch only when the user chose it in step 2 or the request's condition,
   `push`, `pr` or `pr-draft` did; the default branch takes a commit only with `main` or the
   user's answer, and never together with `push`, `pr` or `pr-draft`.
-- The skill runs git commands (and `gh` only in step 8), plus file modification times (`stat`, step 3) and a file-existence test (`test -e`) on the paths
-  step 1 resolves: reads (`status`, `diff`, `log`, `show`, `branch -a`, `cat-file -e`,
+- The skill runs git commands (and `gh` only in step 8), plus file modification times (`stat`, step 3) a file-existence test (`test -e`) on the paths
+  step 1 resolves, and, with restricted names, the local filters `awk`, `sort` and `uniq -c` on git output (`restricted-names.md`; they read only the piped text): reads (`status`, `diff`, `log`, `show`, `branch -a`, `cat-file -e`,
   `cherry`, `merge-base --is-ancestor`, `patch-id --stable`, `rev-parse --git-path` for the step 1 check, `rev-parse HEAD` for the step 7 check and
   `rev-parse --git-common-dir` for step 0, and the `symbolic-ref` and `config --get` lookups that
   resolve the default branch in step 2, and `remote get-url origin` with and without
