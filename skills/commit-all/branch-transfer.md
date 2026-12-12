@@ -20,7 +20,8 @@ nothing, and the session's files stay in place in the original checkout.
 4. Copy only the session's files into the worktree (for a file with foreign hunks, build
    the session's version with `git show HEAD:<path>` plus the session's edits, as in
    Mechanics), stage them there, run the snapshot check, and commit there.
-5. Verify `git -C <clone>-<topic> show --stat --format= HEAD` lists every session file.
+5. Verify `git -C <clone>-<topic> show --stat --format= HEAD` lists every session file (`--shortstat`
+   under a restriction on file names).
    An empty commit or a short list is a stop: change nothing in the original working
    tree and report.
 6. Report the new branch, the worktree path and that the original checkout still holds
@@ -41,7 +42,8 @@ as it is.
    A conflict or an empty pick is a stop: change nothing in the original checkout and report.
 4. When the session also has uncommitted changes, copy and commit them in the same worktree on
    top of the picked commits as step 4 above does, before verifying.
-5. Verify with `git -C <clone>-<topic> diff --stat origin/<default>..HEAD`, which lists the files
-   of every picked commit and of the commit from item 4, not the last commit alone; an empty
-   or short list is a stop as in step 5 above. Then deliver from the worktree (step 8). The report names the
+5. Verify with `git -C <clone>-<topic> log --name-only --format= origin/<default>..HEAD | sort -u`,
+   which lists the files of every picked commit and of the commit from item 4, not the last
+   commit alone, even when a later commit reverts an earlier one (`| wc -l` under a restriction
+   on file names); an empty or short list is a stop as in step 5 above. Then deliver from the worktree (step 8). The report names the
    reason in one line: "commits moved from a branch already merged by squash".

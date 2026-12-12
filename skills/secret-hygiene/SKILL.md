@@ -99,7 +99,9 @@ stored-account `gh` recipe below, which needs none.
 - Print defined fields only: status code, a count, a marker, an ID the user asked for.
 - For the `gh` recipe, check both files before showing anything, with a command that prints
   nothing: `grep -Eq 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' "$out" "$err"`.
-  A match shows nothing and is handled as a leak. Without one, show only the selected fields
+  Exit 0 is a match: show nothing and handle it as a leak. Exit 1 is no match, which allows
+  showing; any other exit code means the check itself failed, and nothing is shown. The
+  pattern sees the raw token only, so the encoded forms below are not covered by it. Show only the selected fields
   of `$out` (free text such as a review body only after this check) and, for `$err`, a
   short reason, never its content; then delete both files.
 - Report errors by status and a short reason, never the raw body, response headers, or a

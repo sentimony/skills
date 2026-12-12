@@ -289,6 +289,22 @@ class InstructionRefsTest(unittest.TestCase):
         code, out = self.agents("See `docs/guide.md`.\n")
         self.assertNotIn("Traceback", out)
 
+    def test_a_linked_symlink_to_a_file_outside_the_root_is_not_read(self):
+        outside = Path(tempfile.mkdtemp())
+        try:
+            (outside / "secret.md").write_text("Read `docs/outside-only.md`.\n", encoding="utf-8")
+            (self.root / "docs").mkdir()
+            try:
+                (self.root / "docs" / "guide.md").symlink_to(outside / "secret.md")
+            except OSError:
+                self.skipTest("symlinks are not available")
+            code, out = self.agents("See `docs/guide.md`.\n")
+            self.assertNotIn("outside-only", out)
+        finally:
+            for item in outside.iterdir():
+                item.unlink()
+            outside.rmdir()
+
     def test_exclude_also_removes_suffix_matches(self):
         write(self.root / "a" / "setup.sh")
         write(self.root / "docs" / "evals" / "fx" / "setup.sh")

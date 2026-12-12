@@ -615,6 +615,11 @@ def ensure(cwd, target, environ, switch=True, write=False):
     repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
     if target and normalize_target(target) not in repos:
+        if write and not switch:
+            # No project account applies, so a write would run under whatever account is active.
+            raise Stop(CONFIG, "a write command was not run because no account of this project applies to "
+                               "the target; run gh yourself with the account that owns it, in the form "
+                               "GH_TOKEN=\"$(gh auth token --hostname github.com --user <login>)\" gh ...")
         message = "gh-switch: no project config for this target; account unchanged"
         aliases = unresolved_aliases(root)
         if aliases:

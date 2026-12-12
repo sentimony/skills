@@ -821,28 +821,32 @@ _ITEM = r"(?:(?:[-+]|\d+[.)])\s*)?"  # an optional list marker: "-", "+", "1." o
 _FINDING_ID = re.compile(r"^" + _ITEM + r"ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
 _FINDING_SEVERITY = re.compile(r"^" + _ITEM + r"Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
 _FINDING_LOCATION = re.compile(r"^" + _ITEM + r"Location(?: or context)?\s*:\s*(.*)$", re.I)
-_FINDING_PATH = re.compile(r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
+_FINDING_PATH = re.compile(r"/?[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
 _ACCEPTED_WORD = re.compile(r"\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 
 
 def _location_file(location: str, root=None):
     """The file a finding's Location line names. A Markdown link counts by its target, not its
     label, and an absolute target inside root becomes relative to it, so one file has one key."""
-    link = re.search(r"\]\(([^)\s]+)\)", location)
-    if link:
-        target = link.group(1)
+    link = re.search(r"\]\((?:<([^>]+)>|([^)\s]+))\)", location)
+    target = (link.group(1) or link.group(2)) if link else None
+    if target:
         if target.startswith("file://"):
             target = target[len("file://"):]
         target = re.sub(r":\d+(?::\d+)?$", "", target.split("#", 1)[0])
-        if target and "://" not in target:
-            if root is not None and os.path.isabs(target):
-                for base in dict.fromkeys((str(root), os.path.realpath(str(root)))):
-                    if target.startswith(base.rstrip(os.sep) + os.sep):
-                        target = target[len(base.rstrip(os.sep)) + 1:]
-                        break
-            return target.lstrip("./") or None
-    path = _FINDING_PATH.search(location)
-    return path.group(0).lstrip("./") or None if path else None
+        if "://" in target:
+            target = None
+    if not target:
+        path = _FINDING_PATH.search(location)
+        target = path.group(0) if path else None
+    if not target:
+        return None
+    if root is not None and os.path.isabs(target):
+        for base in dict.fromkeys((str(root), os.path.realpath(str(root)))):
+            if target.startswith(base.rstrip(os.sep) + os.sep):
+                target = target[len(base.rstrip(os.sep)) + 1:]
+                break
+    return target.lstrip("./") or None
 
 
 def parse_findings(review: str, root=None) -> list:

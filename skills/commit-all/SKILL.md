@@ -108,9 +108,8 @@ Arguments:
    in it (paths and hunks of your own edits and commands, and the paths the reports of subagents this session
    launched name, as in step 3); never scan for repositories the session did not touch.
    With `push`, `pr` or `pr-draft` also add a repository or worktree where this session made
-   commits that the remote branch it is pushed to lacks (`origin/<branch>..HEAD` when that ref
-   exists, else `@{upstream}..HEAD` unless the upstream is the default branch, else
-   `origin/<default>..HEAD`; known from the record of your own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
+   commits that the remote branch step 8 pushes to lacks (`origin/<branch>..HEAD` when that ref
+   exists, else `origin/<default>..HEAD`; known from the record of your own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
    goes straight to step 8 (step 1 exception). A repository that holds only changes outside
    this session is not in scope: name it in one progress line ("<repo>: only changes
    outside this session remain; not in scope"). Before counting a checkout, compare your
@@ -313,8 +312,8 @@ Arguments:
    intended scope cannot be determined safely (explicit paths or partial-commit requests
    that do not match the tree).
 7. **Commit.** One commit per repository, on the current branch or on the branch created in
-   step 2. Before the commit, re-read `git rev-parse HEAD` and `git status --short` (this
-   covers the time spent on questions); when HEAD differs from step 1 for a reason other
+   step 2. Before the commit, re-read `git rev-parse HEAD` and `git status --short` (counts under a
+   restriction on file names; this covers the time spent on questions); when HEAD differs from step 1 for a reason other
    than step 2's own branch or worktree move, redo steps 1-6 from the new state and say
    "HEAD changed during the run: <old> -> <new>". Then run the snapshot check from
    Mechanics. Afterwards show `git log -1 --stat` (or a short excerpt; `--shortstat` under a restriction on

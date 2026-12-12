@@ -118,7 +118,7 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("none (whole session)", out)
 
     def test_secrets_are_masked_in_lists_and_around(self):
-        records = [user("here is TOKEN=abc123 and %s and %s and PASSWORD=\"first second\" end"
+        records = [user("here is TOKEN=abc123 and %s and %s and PASSWORD=\"first second\" and PASS='one\\' two' end"
                         % (FAKE_TOKEN, FAKE_OAUTH), "t1")]
         path = self.transcript(records)
         for argv in (["--all"], ["--around", "1"]):
@@ -127,6 +127,7 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertNotIn(FAKE_OAUTH, out)
             self.assertNotIn("second", out)
+            self.assertNotIn(" two", out)
             self.assertIn("<redacted>", out)
 
     def test_excerpts_are_bounded(self):

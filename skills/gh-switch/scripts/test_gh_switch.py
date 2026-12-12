@@ -614,6 +614,15 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual((seen["args"], seen["token"]), (["x"], None))
         self.assertIn("no GH_ACC", result.stderr)
 
+    def test_exec_stops_a_write_to_a_target_outside_the_project(self):
+        self.set_acc("octo-home")
+        result = self.run_helper("--no-switch", "--target", "other/repo", "--exec", "--", "gh", "pr", "edit", "7")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no account of this project applies", result.stderr)
+        self.assertNotIn("pr", [call[0] for call in self.calls()])
+        read = self.run_exec("probe", "pr", "view", "7")
+        self.assertEqual(read.returncode, 0, read.stderr)
+
     def test_exec_runs_gh_in_the_checked_directory(self):
         self.set_acc("octo-home")
         result = self.run_exec("probe", "x")

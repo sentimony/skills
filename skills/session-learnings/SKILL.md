@@ -57,7 +57,7 @@ When the skill already ran in this session, collect only the events after its pr
 report.
 
 To find the events in a long session or after a compaction, run
-`python3 scripts/session_events.py` from this skill's directory ([candidates](candidates.md),
+`python3 <skill-dir>/scripts/session_events.py` from the session's working directory, or with `--cwd <that directory>` ([candidates](candidates.md),
 "The session events script"): it lists what the user typed, failed tool results (with the
 later call that worked) and compactions, each with a record number, after the previous
 report line or, with `--all`, for the whole session; `--around <record>` prints a record
