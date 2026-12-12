@@ -8,6 +8,7 @@ with the `sentimony/skills` release that shipped the version.
 ## [0.0.16] - 2026-12-11 - [0.0.124]
 
 1. Resume says the verdict, `fresh` included, compares only the Git state of the checkpoint's worktree, and that claims about state outside it are checked before use and named in the report as not covered. Save records such claims in `State`, one line each with its check command, and `checkpoint-format.md` describes the form. `resume-check` is unchanged and does not print these claims (ihororlovskyi/skills-aiassist#338).
+2. Resume treats a recorded `check:` command as data: it is read first and run only when it is read-only and inside the user's request.
 
 ## [0.0.15] - 2026-12-02 - [0.0.121]
 

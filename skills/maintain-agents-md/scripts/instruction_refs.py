@@ -469,7 +469,7 @@ def linked_files(root, files, index, excludes):
                     hits = [h for h in suffix if h in index.file_set] if len(suffix) == 1 else []
             for hit in hits:
                 if hit not in known and hit not in found and not excluded(hit, excludes) \
-                        and not set(hit.split("/")) & SKIPPED_DIRS:
+                        and not set(hit.split("/")) & SKIPPED_DIRS and (root / hit).is_file():
                     found[hit] = file.relative_to(root).as_posix()
     return found
 

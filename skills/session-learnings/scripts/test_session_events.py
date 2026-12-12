@@ -118,13 +118,15 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("none (whole session)", out)
 
     def test_secrets_are_masked_in_lists_and_around(self):
-        records = [user("here is TOKEN=abc123 and %s and %s" % (FAKE_TOKEN, FAKE_OAUTH), "t1")]
+        records = [user("here is TOKEN=abc123 and %s and %s and PASSWORD=\"first second\" end"
+                        % (FAKE_TOKEN, FAKE_OAUTH), "t1")]
         path = self.transcript(records)
         for argv in (["--all"], ["--around", "1"]):
             _, out, _ = run(argv + ["--transcript", path], self.dir)
             self.assertNotIn("abc123", out)
             self.assertNotIn(FAKE_TOKEN, out)
             self.assertNotIn(FAKE_OAUTH, out)
+            self.assertNotIn("second", out)
             self.assertIn("<redacted>", out)
 
     def test_excerpts_are_bounded(self):
@@ -155,6 +157,14 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("m4", out)
         self.assertNotIn("m0", out)
         self.assertIn("3 typed messages omitted", err)
+
+    def test_limit_also_bounds_the_compactions(self):
+        records = [{"type": "system", "subtype": "compact_boundary", "timestamp": "t%02d" % i}
+                   for i in range(5)]
+        _, out, err = run(["--all", "--limit", "2", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("compactions: 5", out)
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith("#")]), 2)
+        self.assertIn("3 compactions omitted", err)
 
     def test_subagent_records_stay_out_of_main_transcript(self):
         records = [user("mine", "t1"), user("theirs", "t2", isSidechain=True)]

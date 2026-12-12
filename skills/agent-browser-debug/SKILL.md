@@ -107,7 +107,9 @@ For the full command reference matching the installed version, read
    `Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; } }, configurable: true })`,
    then read `window.__clip` after the click; write a long value to a file outside the
    repository.
-   To log in, take the refs from a fresh `snapshot -i` of the login page, then fill and submit
+   To log in to the app under test with a test account the user gave in an env file (never to
+   a sign-in page of the user's own SSO or dashboard: see "Automation profile"), take the refs
+   from a fresh `snapshot -i` of the login page, then fill and submit
    in one shell call that loads the env file and silences the output:
    `bash -c 'set -a; . <env-file> >/dev/null 2>&1; set +a; agent-browser fill @<email> "$USER_VAR" >/dev/null && agent-browser fill @<password> "$PASS_VAR" >/dev/null && agent-browser click @<submit>'`
    (with `AGENT_BROWSER_SESSION` exported, as in step 2). After the submit check

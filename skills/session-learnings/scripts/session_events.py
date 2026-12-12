@@ -42,7 +42,7 @@ SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*["']?)([^\s"']+)''',
+    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|[^\s"']+)''',
     re.I)
 TOKEN_VALUE_RE = re.compile(r'''(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
@@ -310,8 +310,9 @@ def print_events(events: Dict[str, list], limit: int) -> None:
                                           _excerpt(call["cmd"], COMMAND_WIDTH)))
         if later:
             print("    later #%d succeeded: %s" % (later["n"], _excerpt(later["cmd"], COMMAND_WIDTH)))
+    compactions = cut(events["compactions"], "compactions")
     print("compactions: %d" % len(events["compactions"]))
-    for n, ts, label in events["compactions"]:
+    for n, ts, label in compactions:
         print("#%d %s %s" % (n, ts, label))
 
 

@@ -2927,6 +2927,12 @@ class ReviewLoopTests(FakeCliCase):
                                      "   **Location or context:** skill/a.py:3\n"
                                      "2) ID: F2\nSeverity: Minor\nLocation: skill/b.py\n")
         self.assertEqual(numbered, [("F1", "Important", "skill/a.py"), ("F2", "Minor", "skill/b.py")])
+        linked = cr.parse_findings(
+            "ID: F1\nSeverity: Important\nLocation or context: [a.py](src/a.py:12) and [b](x.md)\n"
+            "ID: F2\nSeverity: Minor\n"
+            "Location or context: [a.py](file:///work/repo/src/a.py#L10-L12)\n"
+            "ID: F3\nSeverity: Minor\nLocation or context: `src/a.py:3`\n", root="/work/repo")
+        self.assertEqual([item[2] for item in linked], ["src/a.py", "src/a.py", "src/a.py"])
         text = ("F1: accepted (host) - ok\nR2: rejected (host, received-review: ACCEPT) - no\n"
                 "- R3: deferred (owner 2026-12-08: \"accepted later\") - x\n"
                 "R4: partially fixed (host) - y\n")

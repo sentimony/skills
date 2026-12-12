@@ -825,7 +825,27 @@ _FINDING_PATH = re.compile(r"[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
 _ACCEPTED_WORD = re.compile(r"\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 
 
-def parse_findings(review: str) -> list:
+def _location_file(location: str, root=None):
+    """The file a finding's Location line names. A Markdown link counts by its target, not its
+    label, and an absolute target inside root becomes relative to it, so one file has one key."""
+    link = re.search(r"\]\(([^)\s]+)\)", location)
+    if link:
+        target = link.group(1)
+        if target.startswith("file://"):
+            target = target[len("file://"):]
+        target = re.sub(r":\d+(?::\d+)?$", "", target.split("#", 1)[0])
+        if target and "://" not in target:
+            if root is not None and os.path.isabs(target):
+                for base in dict.fromkeys((str(root), os.path.realpath(str(root)))):
+                    if target.startswith(base.rstrip(os.sep) + os.sep):
+                        target = target[len(base.rstrip(os.sep)) + 1:]
+                        break
+            return target.lstrip("./") or None
+    path = _FINDING_PATH.search(location)
+    return path.group(0).lstrip("./") or None if path else None
+
+
+def parse_findings(review: str, root=None) -> list:
     """[(id, severity, file)] from the finding contract lines of a review.md; best effort:
     a finding whose lines do not follow the contract has no file and is not counted."""
     found, current = [], None
@@ -844,9 +864,7 @@ def parse_findings(review: str) -> list:
             continue
         match = _FINDING_LOCATION.match(line)
         if match and current["file"] is None:
-            path = _FINDING_PATH.search(match.group(1))
-            if path:
-                current["file"] = path.group(0).lstrip("./") or None
+            current["file"] = _location_file(match.group(1), root)
     return [(item["id"], item["severity"], item["file"]) for item in found]
 
 
@@ -866,14 +884,14 @@ def accepted_ids(disposition_text: str) -> set:
     return ids
 
 
-def loop_streak(previous_meta: Mapping, review: str, disposition_text: str) -> dict:
+def loop_streak(previous_meta: Mapping, review: str, disposition_text: str, root=None) -> dict:
     """{file: rounds in a row} with accepted Critical or Important findings, counting the
     round whose review and dispositions are given on top of the streak its header holds."""
     loop = previous_meta.get("loop")
     prior = loop.get("streak") if isinstance(loop, dict) else None
     prior = prior if isinstance(prior, dict) else {}
     accepted = accepted_ids(disposition_text)
-    files = {path for ident, severity, path in parse_findings(review)
+    files = {path for ident, severity, path in parse_findings(review, root)
              if path and severity in ("Critical", "Important") and ident in accepted}
     streak = {}
     for path in sorted(files):
@@ -1857,7 +1875,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         if not disposition_text.strip():
             raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
         validate_dispositions(disposition_text)
-        streak = loop_streak(previous_meta, review, disposition_text)
+        streak = loop_streak(previous_meta, review, disposition_text, repo)
         extra["loop"] = {"round": round_no, "streak": streak}
         for path, count in sorted(streak.items()):
             print("cross-review: round %d of %d: accepted Critical or Important findings "

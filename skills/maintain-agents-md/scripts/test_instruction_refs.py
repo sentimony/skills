@@ -282,6 +282,13 @@ class InstructionRefsTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("broken docs/guide.md:1  `docs/gone.md`", out)
 
+    def test_a_linked_file_deleted_from_the_tree_is_skipped(self):
+        write(self.root / "docs" / "guide.md", "Read `docs/gone.md`.\n")
+        subprocess.run(["git", "-C", str(self.root), "add", "docs/guide.md"], check=True, capture_output=True)
+        (self.root / "docs" / "guide.md").unlink()
+        code, out = self.agents("See `docs/guide.md`.\n")
+        self.assertNotIn("Traceback", out)
+
     def test_exclude_also_removes_suffix_matches(self):
         write(self.root / "a" / "setup.sh")
         write(self.root / "docs" / "evals" / "fx" / "setup.sh")

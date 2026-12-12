@@ -108,8 +108,9 @@ Arguments:
    in it (paths and hunks of your own edits and commands, and the paths the reports of subagents this session
    launched name, as in step 3); never scan for repositories the session did not touch.
    With `push`, `pr` or `pr-draft` also add a repository or worktree where this session made
-   commits that are not on the remote yet (`@{upstream}..HEAD`, or `origin/<default>..HEAD` when the
-   branch has no upstream; known from the record of your own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
+   commits that the remote branch it is pushed to lacks (`origin/<branch>..HEAD` when that ref
+   exists, else `@{upstream}..HEAD` unless the upstream is the default branch, else
+   `origin/<default>..HEAD`; known from the record of your own commands; `repo` keeps the run to the current checkout): it has nothing to commit and
    goes straight to step 8 (step 1 exception). A repository that holds only changes outside
    this session is not in scope: name it in one progress line ("<repo>: only changes
    outside this session remain; not in scope"). Before counting a checkout, compare your
@@ -161,7 +162,7 @@ Arguments:
    Writers of other sessions are checked in
    step 3 (fourth stop).
    Then run `git status --short` (counts instead when the repository's rules restrict file
-   names: `restricted-names.md`), `git diff --stat`,
+   names: `restricted-names.md`, which also puts `--shortstat` in place of `--stat` below), `git diff --stat`,
    `git diff --staged --stat`, and `git log --oneline -10` for the branch's message
    conventions, and note `git rev-parse HEAD` for the step 7 check. A clean tree ends the run with "no changes to commit" and nothing else
    only when no repository in scope has changes; a clean current repository never ends

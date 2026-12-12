@@ -19,7 +19,7 @@ Each heading ends with the repository release that shipped the version.
 ### Fixed
 
 1. The heading is `Agent Browser Debug` instead of the old skill name. A session that was interrupted under the old `webapp-debugger` prefix stays separate until it is closed; no migration is needed (ihororlovskyi/skills-aiassist#317).
-5. "Automation profile" keeps the stop-on-sign-in rule for sign-ins of the user (SSO, dashboards) and leaves a login form with a test account from an env file to Workflow step 6.
+2. "Automation profile" keeps the stop-on-sign-in rule for sign-ins of the user (SSO, dashboards) and leaves a login form with a test account from an env file to Workflow step 6, which now says the same.
 
 ## [0.0.13] - 2026-12-10 - [0.0.124]
 

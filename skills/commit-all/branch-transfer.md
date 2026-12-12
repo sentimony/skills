@@ -41,5 +41,7 @@ as it is.
    A conflict or an empty pick is a stop: change nothing in the original checkout and report.
 4. When the session also has uncommitted changes, copy and commit them in the same worktree on
    top of the picked commits as step 4 above does, before verifying.
-5. Verify as step 5 above does, then deliver from the worktree (step 8). The report names the
+5. Verify with `git -C <clone>-<topic> diff --stat origin/<default>..HEAD`, which lists the files
+   of every picked commit and of the commit from item 4, not the last commit alone; an empty
+   or short list is a stop as in step 5 above. Then deliver from the worktree (step 8). The report names the
    reason in one line: "commits moved from a branch already merged by squash".
