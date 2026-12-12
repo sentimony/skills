@@ -2792,6 +2792,18 @@ class BriefAdditionTests(FakeCliCase):
         self.run_codex()
         self.assertEqual(self.last_stdin()["stdin"], "consult only\n" + item)
 
+    def test_a_slightly_indented_top_level_fence_closes_at_three_spaces(self):
+        brief = "Consult only\n ~~~\n    ~~~\nReview mode: plan\n~~~\n"
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertEqual(self.last_stdin()["stdin"], brief)
+
+    def test_a_list_fence_ends_with_its_list_item(self):
+        brief = "10. Evidence\n\n    ~~~text\n    sample\n\nReview mode: implementation\n"
+        self.write_brief(brief)
+        self.run_codex()
+        self.assertIn("FIXTURE-METHOD", self.last_stdin()["stdin"])
+
     def test_finding_location_names_files_without_an_extension(self):
         for location, expected in (("Dockerfile:12", "Dockerfile"), ("ops/Makefile:3", "ops/Makefile"),
                                    ("src/a.py:1", "src/a.py"), ("ops.v1/Makefile:3", "ops.v1/Makefile"),

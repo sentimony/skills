@@ -692,24 +692,30 @@ def _read_part(path: Path) -> Optional[str]:
 
 
 def _scan_fences(text: str):
-    """(line, inside) for each line of text; a fence marker line counts as inside. A fence opens
-    with three or more backticks or tildes (at any indentation, as in a list item) and closes with
-    the same character at least as long, nothing after it, and an indentation of at most three
-    spaces more than the opener: a shorter run inside a longer fence stays text, and so does a
-    marker indented four spaces further."""
+    """(line, inside) for each line of text; a fence marker line counts as inside.
+
+    A fence opens with three or more backticks or tildes and closes with the same character at
+    least as long and nothing after it, so a shorter run inside a longer fence stays text.
+    A fence opened at the top level (indent 0-3) closes on a marker indented at most three
+    spaces. One opened at four spaces or more sits in a list item or quote: its closer may be
+    indented up to three spaces more than the opener, and the first non-blank line indented
+    less than the opener ends the fence, because the container ended."""
     marker = None
     for line in text.splitlines():
         match = _FENCE_LINE.match(line)
-        indent = len(match.group(1).expandtabs(4)) if match else 0
+        lead = len(line[:len(line) - len(line.lstrip(" \t"))].expandtabs(4))
+        if marker is not None and opened >= 4 and line.strip() and lead < opened:
+            marker = None
         if marker is None:
             if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
-                marker, opened = match.group(2), indent
+                marker, opened = match.group(2), lead
                 yield line, True
             else:
                 yield line, False
         else:
+            limit = 3 if opened <= 3 else opened + 3
             if (match and match.group(2)[0] == marker[0] and len(match.group(2)) >= len(marker)
-                    and not match.group(3).strip() and indent <= opened + 3):
+                    and not match.group(3).strip() and lead <= limit):
                 marker = None
             yield line, True
 
