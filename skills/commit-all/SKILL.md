@@ -308,7 +308,8 @@ Arguments:
    intended scope cannot be determined safely (explicit paths or partial-commit requests
    that do not match the tree).
 7. **Commit.** One commit per repository, on the current branch or on the branch created in
-   step 2. Before the commit, re-read `git rev-parse HEAD` and `git status --short` (this
+   step 2. Before the commit, re-read `git rev-parse HEAD` and `git status --short` (counts instead when
+   the repository's rules restrict file names: `restricted-names.md`; this
    covers the time spent on questions); when HEAD differs from step 1 for a reason other
    than step 2's own branch or worktree move, redo steps 1-6 from the new state and say
    "HEAD changed during the run: <old> -> <new>". Then run the snapshot check from
