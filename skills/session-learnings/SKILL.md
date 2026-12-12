@@ -57,7 +57,7 @@ When the skill already ran in this session, collect only the events after its pr
 report.
 
 To find the events in a long session or after a compaction, run
-`python3 scripts/session_events.py` from this skill's directory ([candidates](candidates.md),
+`python3 <skill-dir>/scripts/session_events.py` from the session's working directory ([candidates](candidates.md),
 "The session events script"): it lists what the user typed, failed tool results (with the
 later call that worked) and compactions, each with a record number, after the previous
 report line or, with `--all`, for the whole session; `--around <record>` prints a record
@@ -402,7 +402,7 @@ Shell and network: the skill reads instruction files and the session transcript 
 `scripts/session_events.py`, which only reads one jsonl transcript of Claude Code or Codex and
 writes nothing; it prints excerpts of at most 300 characters (2000 for the record named by
 `--around`) of typed messages, failed results and the calls that failed or later worked,
-with values masked as `<redacted>` the way the `fdb` skill's `skills_used.py` masks them: a
+with values masked as `<redacted>`: a
 name holding TOKEN, SECRET, PASSWORD, PASS or KEY with its value, and `ghp_`, `github_pat_`,
 `glpat-` and `sk-` tokens; it makes no network call and starts no process), searches
 the repositories the session used, and runs read-only commands to check candidates and

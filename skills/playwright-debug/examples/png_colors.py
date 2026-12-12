@@ -195,11 +195,11 @@ def main(argv=None):
     ap.add_argument("--top", type=int, default=8)
     ap.add_argument("--tolerance", type=int, default=16, help="grouping threshold per channel")
     args = ap.parse_args(argv)
-    with open(args.image, "rb") as f:
-        try:
+    try:
+        with open(args.image, "rb") as f:
             width, height, rows = read_png(f.read())
-        except (ValueError, zlib.error) as err:
-            raise SystemExit("error: %s" % err)
+    except (OSError, ValueError, zlib.error) as err:
+        raise SystemExit("error: %s" % err)
     print("size %dx%d" % (width, height))
     try:
         if args.at:

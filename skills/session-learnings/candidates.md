@@ -32,9 +32,9 @@ Target: <file and section>
 
 ## The session events script
 
-`python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
-transcript, prints bounded excerpts with secret values masked (the same masking as `fdb`'s
-`skills_used.py`), makes no network call and writes nothing. It finds the transcript by the
+`python3 <skill-dir>/scripts/session_events.py`, run from the session's working directory (or with `--cwd <that directory>`), is read-only: it reads one
+transcript, prints bounded excerpts with secret values masked (a name holding TOKEN, SECRET,
+PASSWORD, PASS or KEY, and `ghp_`, `github_pat_`, `glpat-` and `sk-` tokens), makes no network call and writes nothing. It finds the transcript by the
 session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one transcript of
 the working directory touched in the last day (several are listed, exit 3; none, exit 4);
 `--transcript <file>` skips the search. A subagent's transcript is read with

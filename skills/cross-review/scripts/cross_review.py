@@ -839,7 +839,10 @@ def parse_findings(review: str) -> list:
         if match and current["file"] is None:
             path = _FINDING_PATH.search(match.group(1))
             if path:
-                current["file"] = path.group(0).lstrip("./") or None
+                name = path.group(0)
+                while name.startswith("./"):
+                    name = name[2:]
+                current["file"] = name or None
     return [(item["id"], item["severity"], item["file"]) for item in found]
 
 
