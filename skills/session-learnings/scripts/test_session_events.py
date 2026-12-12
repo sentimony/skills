@@ -140,6 +140,12 @@ class SessionEventsTest(unittest.TestCase):
             self.assertNotIn("word", out)
             self.assertNotIn("second", out)
 
+    def test_a_backslash_before_a_line_break_keeps_the_text_after_the_value(self):
+        records = [user('PASSWORD="first\\\nsecond" then keep this', "t1")]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertNotIn("second", out)
+        self.assertIn("keep this", out)
+
     def test_excerpts_are_bounded(self):
         records = [user("x " * 2000, "t1"), call("c", "echo " + "y" * 3000, "t2"),
                    result("c", "Exit code 2\n" + "z" * 3000, "t3")]

@@ -42,7 +42,7 @@ SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
     # separately, without retrying a suffix for each keyword inside a long name.
     r'''(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASS|KEY))'''
-    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|"(?s:.*)|'(?s:.*)|[^\s"']+)''',
+    r'''([A-Za-z0-9_]+["']?\s*[:=]\s*)("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|"(?s:.*)|'(?s:.*)|[^\s"']+)''',
     re.I)
 TOKEN_VALUE_RE = re.compile(r'''(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[^\s"']+''')
 
