@@ -65,11 +65,13 @@ def _excerpt(text: str, width: int) -> str:
 
 def _load(path: Path) -> List[dict]:
     records = []
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
+    # A line that is not valid UTF-8 is skipped whole: decoding it with replacement characters
+    # could keep a record valid while breaking the pattern that masks a secret in it.
+    with open(path, "rb") as f:
+        for raw in f:
             try:
-                record = json.loads(line)
-            except ValueError:
+                record = json.loads(raw.decode("utf-8"))
+            except ValueError:  # UnicodeDecodeError and JSON errors
                 continue
             if isinstance(record, dict):
                 records.append(record)

@@ -167,6 +167,16 @@ class SessionEventsTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertTrue(out)
 
+    def test_a_record_with_invalid_utf8_is_skipped_not_decoded(self):
+        path = self.dir / "damaged.jsonl"
+        damaged = b'{"type": "user", "timestamp": "t2", "message": {"content": "API_KEY\xef=hunter2-secret"}}'
+        path.write_bytes(json.dumps(user("use pnpm here", "t1")).encode() + b"\n" + damaged + b"\n")
+        for argv in (["--all"], ["--around", "1"]):
+            code, out, _ = run(argv + ["--transcript", str(path)], self.dir)
+            self.assertEqual(code, 0)
+            self.assertNotIn("hunter2", out)
+            self.assertNotIn("API_KEY", out)
+
     def test_user_text_in_content_blocks_is_typed(self):
         records = [{"type": "user", "timestamp": "t1", "message": {"content": [
             {"type": "image", "source": {}}, {"type": "text", "text": "this layout is wrong"}]}}]
