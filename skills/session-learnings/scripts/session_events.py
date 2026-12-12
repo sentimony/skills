@@ -35,8 +35,8 @@ HARNESS_BLOCK_RE = re.compile(
 CODEX_HARNESS_PREFIXES = ("<", "# AGENTS.md instructions")
 # The last line of this skill's report: "Learnings: <n> -> <file>".
 REPORT_RE = re.compile(r"^Learnings: \d+ -> \S", re.M)
-EXIT_CODE_RE = re.compile(
-    r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)|\"exit_code\"\s*:\s*(\d+)", re.M)
+EXIT_LINE_RE = re.compile(r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)", re.M)
+EXIT_JSON_RE = re.compile(r"\"exit_code\"\s*:\s*(\d+)")
 # Mask values of secret-looking names, bearer credentials and well-known token prefixes.
 SECRET_VALUE_RE = re.compile(
     # Start once per identifier; the keyword lookahead and assignment consume it
@@ -190,10 +190,12 @@ def _failed(name: str, block: dict) -> Optional[str]:
     if block.get("is_error"):
         return text
     # The exit line may follow a few header lines, and a JSON result carries it after the output.
-    head = text[:300] + "\n" + text[-200:]
+    head, tail = text[:300], text[-200:]
     if name == "Bash":
-        match = EXIT_CODE_RE.search(head)
-        if match and int(match.group(1) or match.group(2)) != 0:
+        # A JSON exit_code counts only at the end, where a wrapper puts its metadata; the start
+        # of a successful output may merely show one (a cat of a CI result).
+        match = EXIT_LINE_RE.search(head) or EXIT_LINE_RE.search(tail) or EXIT_JSON_RE.search(tail)
+        if match and int(match.group(1)) != 0:
             return text
     if text.startswith(("<error>", "<tool_use_error>")):
         return text
@@ -240,7 +242,9 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
                     call = {"n": n, "ts": ts, "name": str(block.get("name", "")),
                             "cmd": str(inp.get("command") or inp.get("file_path") or ""),
                             "ok": None}
-                    calls[str(block.get("id"))] = call
+                    # A call without an ID cannot be matched to its result: keep it out of the map.
+                    if block.get("id"):
+                        calls[str(block.get("id"))] = call
                     order.append(call)
         # A record may hold typed text next to tool results (an interruption note, say), so the
         # results are read for every user record with a block list, typed or not.

@@ -318,6 +318,12 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("failed results: 1", out)
         self.assertIn("typed by the user: 1", out)
 
+    def test_a_successful_output_that_shows_an_exit_code_is_no_failure(self):
+        shown = json.dumps({"exit_code": 1, "name": "ci"}) + " " + "ok " * 200
+        records = [call("s", "cat ci.json", "t1"), result("s", shown, "t2")]
+        _, out, _ = run(["--all", "--transcript", self.transcript(records)], self.dir)
+        self.assertIn("failed results: 0", out)
+
     def test_codex_shell_wrapper_gives_the_real_program(self):
         payload = {"arguments": json.dumps({"command": ["bash", "-lc", "git status"]})}
         self.assertEqual(se._codex_command(payload), "git status")

@@ -23,7 +23,7 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
       --repo <repo-root> --brief <brief-file> [--model <id>] \
       [--effort low|medium|high|xhigh|max] \
       [--target range <BASE>..<HEAD> | --target tree <REV> | --target working-tree [<BASE>]] \
-      [--plan <path>] [--spec <path>] [--material <file>]... \
+      [--plan <path>] [--spec <path>] [--material <file>]... [--no-material] \
       [--followup <previous-run-dir> --dispositions <file> [--continue-after-loop]] \
       [--pass-env <NAME>]...
 
@@ -108,7 +108,8 @@ the tree, such as a proposal not applied yet. The runner hashes each file on eve
 appends a `Review material outside the tree` section with `<path>, sha256 <hash>, <n> bytes`
 to the brief, folds the list into the `target` fingerprint, and records it in the header as
 `materials`; the content is not embedded. A `--followup` round without the flag rehashes
-the previous round's paths, and new flags replace them. A file that is not regular or
+the previous round's paths, new flags replace them, and `--no-material` drops them (it cannot
+be combined with `--material`). A file that is not regular or
 unreadable, or a standard exclusion, is invalid input. A change of material counts in the
 unchanged check below.
 

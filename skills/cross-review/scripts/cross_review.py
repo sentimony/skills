@@ -1753,7 +1753,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                effort: Optional[str], env: Mapping[str, str], target=None,
                followup: Optional[Path] = None, dispositions: Optional[Path] = None,
                pass_env=(), documents: Optional[Mapping[str, Optional[str]]] = None,
-               materials=(), continue_after_loop: bool = False) -> Path:
+               materials=(), continue_after_loop: bool = False,
+               drop_materials: bool = False) -> Path:
     """Run one review and return the absolute run directory.
 
     target holds --target tokens; followup is the run directory of the previous round,
@@ -1764,7 +1765,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     and a changed default is named on stderr. It rehashes its spec and plan paths unless
     documents names new ones. materials are files outside the tree that are part of
     the review (a proposal not yet applied): hashed every round, in the fingerprint,
-    and a followup round without new ones rehashes the previous round's. A brief
+    and a followup round without new ones rehashes the previous round's unless drop_materials is set. A brief
     with a Review mode line gets the review method and the request-review sections it
     lacks (reviewer_brief_additions). A followup round stops with code 2 when accepted
     Critical or Important findings fell in one file two rounds in a row, unless
@@ -1822,7 +1823,9 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     extra = {"value_source": {key: "given" if given[key] else "default"
                               for key in ("model", "effort")}}
     material_paths = [str(item) for item in materials or ()]
-    if not material_paths and previous_meta is not None:
+    if drop_materials and material_paths:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "--no-material cannot be combined with --material")
+    if not material_paths and previous_meta is not None and not drop_materials:
         material_paths = _previous_materials(previous_meta)
     material_list = compute_materials(material_paths)
     if material_list:
@@ -1985,6 +1988,8 @@ def _main(argv, env) -> int:
         run.add_argument("--spec", metavar="PATH")
         run.add_argument("--plan", metavar="PATH")
         run.add_argument("--material", action="append", default=[], metavar="FILE")
+        run.add_argument("--no-material", action="store_true",
+                         help="a --followup round drops the materials of the previous round")
         run.add_argument("--continue-after-loop", action="store_true")
         run.add_argument("--pass-env", action="append", default=[], metavar="NAME")
         resume = sub.add_parser("resume", help="ask a follow-up in the same session")
@@ -1999,7 +2004,8 @@ def _main(argv, env) -> int:
                                  pass_env=args.pass_env,
                                  documents={"spec": args.spec, "plan": args.plan},
                                  materials=args.material,
-                                 continue_after_loop=args.continue_after_loop)
+                                 continue_after_loop=args.continue_after_loop,
+                                 drop_materials=args.no_material)
         else:
             run_dir = resume_review(args.run_dir, args.prompt, env, pass_env=args.pass_env)
     except CrossReviewError as exc:

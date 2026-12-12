@@ -189,7 +189,7 @@ Record base and head, hashes of the plan and spec, the identity of the selected 
 diff, and the hash of each selected untracked file (commands in `review-boundaries.md`).
 Requirements can change without a commit, so hash the plan and spec files themselves:
 `--plan`, `--spec` and `--material` make the runner do it on every round, and a `--followup`
-round rehashes the previous round's paths. The brief carries this fingerprint. Recheck it before the handoff; a material change
+round rehashes the previous round's paths (`--no-material` drops them). The brief carries this fingerprint. Recheck it before the handoff; a material change
 makes the result stale.
 
 ### 5. Build the brief

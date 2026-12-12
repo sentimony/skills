@@ -2814,6 +2814,20 @@ class MaterialTests(FakeCliCase):
         self.assertIn(hashlib.sha256(b"rebuilt proposal\n").hexdigest(),
                       self.last_stdin()["stdin"])
 
+    def test_a_followup_can_drop_the_previous_materials(self):
+        dispositions = Path(self._tmp.name) / "d.md"
+        dispositions.write_text("F1: accepted (host) - fixed\n", encoding="utf-8")
+        first, _ = self.run_codex(target=["working-tree"], materials=[self.material])
+        self.material.unlink()
+        with self.assertRaises(cr.CrossReviewError):
+            self.run_codex(target=["working-tree"], followup=first, dispositions=dispositions)
+        dropped, _ = self.run_codex(target=["working-tree"], followup=first,
+                                    dispositions=dispositions, drop_materials=True)
+        self.assertNotIn("materials", self.header(dropped))
+        with self.assertRaises(cr.CrossReviewError):
+            self.run_codex(target=["working-tree"], followup=first, dispositions=dispositions,
+                           materials=["x.diff"], drop_materials=True)
+
     def test_an_unusable_material_is_invalid_input(self):
         folder = Path(self._tmp.name) / "folder"
         folder.mkdir()
