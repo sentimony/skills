@@ -105,7 +105,8 @@ def _codex_records(records: List[dict]) -> Iterator[dict]:
     # Reshape a Codex rollout into the Claude Code form read below. The shell function name
     # and the exit-code wording of its output are not verified against every Codex version.
     for record in records:
-        payload = record.get("payload") or {}
+        payload = record.get("payload")
+        payload = payload if isinstance(payload, dict) else {}
         ts = record.get("timestamp")
         kind = payload.get("type")
         if kind == "message" and payload.get("role") == "user":

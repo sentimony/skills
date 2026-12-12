@@ -173,7 +173,7 @@ class SessionEventsTest(unittest.TestCase):
                 "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}).encode()
         path = self.dir / "rollout.jsonl"
         header = b'{"type": "session_meta", "timestamp": "t0", "payload": {"cwd": "bad\xff"}}'
-        unknown = json.dumps({"type": "dynamic_tools_updated", "timestamp": "t0b", "payload": {}}).encode()
+        unknown = json.dumps({"type": "dynamic_tools_updated", "timestamp": "t0b", "payload": [1, 2]}).encode()
         path.write_bytes(header + b"\n" + unknown + b"\n" + msg("please use rg") + b"\n")
         _, out, _ = run(["--all", "--transcript", str(path)], self.dir)
         self.assertIn("typed by the user: 1", out)
