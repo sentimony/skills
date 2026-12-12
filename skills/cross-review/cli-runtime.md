@@ -87,7 +87,7 @@ fingerprint.
 | `working-tree` | tracked changes against `HEAD` plus untracked files that gitignore keeps | `HEAD`, a SHA-256 of `git diff --binary HEAD`, and a SHA-256 per untracked file |
 | `working-tree BASE` | `git diff BASE` (committed, staged, and unstaged) plus untracked files that gitignore keeps | `BASE`, `HEAD`, a SHA-256 of `git diff --binary BASE`, and a SHA-256 per untracked file |
 
-Standard exclusions: `.env`, `.env.*`, any name containing `.local`, and untracked
+Standard exclusions: `.env`, `.env.*`, any name ending in `.local` or holding a `.local.` segment, and untracked
 symlinks that leave the repository or files that cannot be read. Gitignored files never
 enter the list. A revision that does not resolve to a commit, or one that starts with `-`,
 is invalid input. The target summary without the file list, plus a `fingerprint` hash of
