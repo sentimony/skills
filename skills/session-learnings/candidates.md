@@ -36,7 +36,9 @@ Target: <file and section>
 transcript, prints bounded excerpts with secret values masked (a name holding
 TOKEN, SECRET, PASSWORD, PASS or KEY with its value, and `ghp_`, `github_pat_`, `glpat-` and `sk-` tokens), makes no network call and writes nothing. It finds the transcript by the
 session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, else by the one transcript of
-the working directory touched in the last day (several are listed, exit 3; none, exit 4);
+the working directory touched in the last day (several are listed, exit 3; none, exit 4); the
+script runs from this skill's directory, so pass the session's working directory as `--cwd <dir>`
+when no session ID variable is set;
 `--transcript <file>` skips the search. A subagent's transcript is read with
 `--transcript`; the search finds the main session only.
 
