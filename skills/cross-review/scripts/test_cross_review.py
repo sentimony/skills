@@ -2911,5 +2911,17 @@ class ReviewLoopTests(FakeCliCase):
         self.assertEqual(cr.accepted_ids(text), {"F1", "R4"})
 
 
+class StandardExclusionTests(unittest.TestCase):
+    def test_local_overrides_and_env_files_are_excluded(self):
+        for path in (".env", ".env.prod", "dir/.env.local", "config.local.toml", "settings.local", "a/b.local.json"):
+            with self.subTest(path):
+                self.assertTrue(cr.is_standard_exclusion(path))
+
+    def test_names_that_only_contain_local_stay_in_scope(self):
+        for path in ("x.locale.json", "foo.localized.ts", "locale.py", "local.txt"):
+            with self.subTest(path):
+                self.assertFalse(cr.is_standard_exclusion(path))
+
+
 if __name__ == "__main__":
     unittest.main()

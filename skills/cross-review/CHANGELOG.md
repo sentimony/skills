@@ -17,6 +17,10 @@ Each heading ends with the repository release that shipped the version.
 5. The runner appends the review method (`review-method.md`) and, in `implementation` mode, the four `request-review/reviewer-brief.md` sections that a brief with a `Review mode:` line lacks or holds empty, only from the skill directories next to itself; a missing `request-review` is a named gap in the brief and on stderr. A `plan` brief with an empty required section exits `2` (ihororlovskyi/skills-aiassist#337).
 6. `run --followup` counts rounds in a row with accepted Critical or Important findings per file, prints `round N of M: ... K rounds in a row` on stderr, and exits `2` for a third round on the same file unless `--continue-after-loop` is given; a loop eval case is added (ihororlovskyi/skills-aiassist#335).
 
+### Fixed
+
+1. The standard exclusion of local overrides matches a name ending in `.local` or holding a `.local.` segment, so `x.locale.json` and `foo.localized.ts` stay in the review scope.
+
 ## [0.0.26] - 2026-12-08 - [0.0.122]
 
 ### Changed

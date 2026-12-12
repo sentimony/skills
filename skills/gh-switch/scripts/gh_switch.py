@@ -65,6 +65,10 @@ def is_write_command(gh_args):
 
     `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
     defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
+
+    The list is deliberately narrow (the commands of issue #360, kept in step with SKILL.md): any
+    other state-changing command, such as pr create or issue edit, is a read here, and a caller
+    that needs the stop for it passes --write.
     """
     words = []
     skip = False

@@ -400,7 +400,8 @@ def _paths(raw: bytes) -> list:
 def is_standard_exclusion(path: str) -> bool:
     """True for paths the brief must never cover: env files and local overrides."""
     name = path.rsplit("/", 1)[-1]
-    return name == ".env" or name.startswith(".env.") or ".local" in name
+    return (name == ".env" or name.startswith(".env.") or name.endswith(".local")
+            or ".local." in name)
 
 
 def parse_target(tokens) -> tuple:
