@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.13] - 2026-12-13 - [0.0.125]
+
+### Changed
+
+1. Step 2: a command whose stdout is a credential (`gh auth token` and the like) runs only inside the `$(...)` of a one-command prefix, never on its own or captured by the host tool; a value already seen in the conversation is never typed into a later command; in a REPL that runs shell commands from host-language code, a host variable interpolated into a command reaches the transcript expanded, so the substitution stays in the command text.
+2. "If a value leaked": the warning goes at the top of the reply and again in the final report, names every channel and the cause, and the revocation names the step that ends the credential on the issuer's side (for a `gh` login token, revoking the GitHub CLI authorization; a new login leaves the old token valid).
+3. "Red flags" and "Common rationalizations" cover these cases.
+
 ## [0.0.12] - 2026-12-11 - [0.0.124]
 
 ### Changed

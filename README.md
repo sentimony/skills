@@ -62,7 +62,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.124
 | 26 | `vitest` <sup>[0.0.20](skills/vitest/SKILL.md)</sup> | Configure, write and debug Vitest tests. |
 | 27 | `typescript` <sup>[0.0.24](skills/typescript/SKILL.md)</sup> | Fix compiler errors, tsconfig and typing problems. |
 | 28 | `maintain-agents-md` <sup>[0.0.31](skills/maintain-agents-md/SKILL.md)</sup> | Create and audit AGENTS.md, CLAUDE.md and agent instructions. |
-| 29 | `secret-hygiene` <sup>[0.0.12](skills/secret-hygiene/SKILL.md)</sup> | Keep credential values out of agent output. |
+| 29 | `secret-hygiene` <sup>[0.0.13](skills/secret-hygiene/SKILL.md)</sup> | Keep credential values out of agent output. |
 | 30 | `session-learnings` <sup>[0.0.25](skills/session-learnings/SKILL.md)</sup> | Record session learnings for future agents. |
 | 31 | `transfer-context` <sup>[0.0.16](skills/transfer-context/SKILL.md)</sup> | Save and resume work across agent sessions. |
 | 32 | `skills-workflow` <sup>[0.0.2](skills/skills-workflow/SKILL.md)</sup> | Index of the skills plugin workflow: which skill follows which. |

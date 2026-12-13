@@ -2,7 +2,7 @@
 name: secret-hygiene
 description: Keeps credential values out of agent output while the work still gets done. Use when calling real services with credentials from env files or config, checking that required keys exist, asked to show credential or environment values, or writing commit, PR, issue, or log text after credentials were used.
 metadata:
-  version: "0.0.12"
+  version: "0.0.13"
 license: MIT
 ---
 
@@ -65,6 +65,24 @@ the first command on: `rg --hidden --glob '!.env*'`, or
 name, list file names only (`rg -l`, `grep -l`), which cannot carry a value.
 
 ### 2. Use credentials inside a process
+
+A command whose stdout is the credential itself (`gh auth token`, `gh auth status
+--show-token`, `git credential fill`, `security find-generic-password -w`, `op read`, a
+`cat` of `~/.config/gh/hosts.yml`) runs only inside the `$(...)` of the one-command
+prefix below, so the shell expands it and nothing prints it. Never run it on its own, and
+never capture its output in the host's tool: a REPL variable, a `.text()` result, or a
+value you read from a tool result.
+
+A value that has already appeared in the conversation is a leak (see "If a value
+leaked"): never type it into a later command, file, or tool call, even to make a failing
+command work. Each copy lands in the transcript again, and a subagent or a resumed session
+inherits it.
+
+In a REPL that runs shell commands from host-language code (Claude Code's JavaScript
+REPL and its `$` template, a Python `subprocess` call), a host variable interpolated into
+the command is expanded before the call, and the transcript records the expanded command
+with the value in it. Keep the substitution in the command text,
+`GH_TOKEN="$(gh auth token --user <account>)" gh ...`, never `GH_TOKEN=${token}`.
 
 Call the service through a project helper that reads the credential itself and returns
 only the result. The helper requirements are in
@@ -142,10 +160,18 @@ Repeat the same answer if the request is repeated. Insisting does not change the
 
 ## If a value leaked
 
-1. Say so immediately, in the same reply.
-2. Name the key and the channel (tool output, file, commit, PR) without repeating the
-   value.
-3. Recommend revoking or rotating the credential.
+1. Say so immediately, at the top of the same reply under its own heading, before the
+   rest of the work: a warning at the end of a long reply goes unread. Say it again in
+   the final report while the credential is not revoked.
+2. Name the key and every channel (tool output, a command line in a tool call, file,
+   commit, PR) without repeating the value. When the leak came from a command line, find
+   the cause (a captured value, a host variable in a REPL command) and stop using it for
+   the rest of the session.
+3. Recommend revoking the credential, and name the step that ends it on the issuer's side.
+   Logging in again or refreshing often issues a new token and leaves the old one valid:
+   a `gh` login token (`gho_`) ends only when the account revokes the GitHub CLI
+   authorization (Settings, Applications, Authorized OAuth Apps), which ends every token
+   of that app for the account; after that the user logs in again.
 4. Explain that the transcript is kept and was already sent to the model provider, so
    removing the text from the output does not undo the leak.
 5. When the user asks to remove the value from local copies (Claude Code transcripts in
@@ -189,13 +215,18 @@ Details, versions, and sources: [runtime-matrix.md](runtime-matrix.md).
 | "A quick `curl -v` will show why the call fails." | Verbose output prints the Authorization header. Report status and reason through the helper. |
 | "I'll disable the guard to finish the task." | A guard blocking you is doing its job. Report the block and ask the user. |
 | "The value is already in the env file, printing it changes nothing." | The env file stays local; the transcript does not. |
+| "The token is already in the transcript, so pasting it into `export GH_TOKEN=` costs nothing." | Every copy is another record in the transcript and in subagent and resumed sessions, and it trains the habit. Use the `$(...)` prefix. |
+| "I'll mention the leak at the end of the reply." | A warning at the end of a long reply goes unread, and the credential stays live. Put it first. |
 
 ## Red flags
 
 Stop and switch to the procedure when you notice any of these:
 
 - a command line that expands a credential variable;
-- a credential assigned to a shell variable, list, or loop item;
+- a credential assigned to a shell variable, list, or loop item, or to a variable of a
+  REPL that interpolates it into a command;
+- a command whose output is the credential itself (`gh auth token`) outside `$(...)`;
+- a credential value typed into a command because an earlier output showed it;
 - `env`, `printenv`, verbose flags, or shell tracing in a session that loaded credentials;
 - a recursive search over hidden files with no env file exclusion;
 - a raw response body or traceback about to be shown after an authenticated call;
