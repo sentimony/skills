@@ -171,7 +171,8 @@ defect), never a full `PASS`. `No comments` without verdicts is incomplete. Also
 `independence` (`independent` or
 `same_implementer`, with the reason for any degradation) and `target_current` (`yes`, `no` or
 `unknown`: whether the reviewed target identity still equals the repository state when the result
-is returned, compared with a recaptured fingerprint). For a degraded review, name the next
+is returned, compared with a recaptured fingerprint; a read-only reviewer without a shell, as in a
+cross-agent round, reports `unknown` and the host recaptures the value). For a degraded review, name the next
 action: an available independent reviewer, or an explicit statement of the gap; do not launch a
 reviewer unchecked and do not discard the useful local findings.
 
@@ -197,7 +198,7 @@ occurred; staleness and fingerprints are in `review-boundaries.md`, `## Fingerpr
 stale detection`. Do not use an old PASS as evidence for a new target. Hand the result to
 whoever handles the findings (verifies them, chooses dispositions, fixes accepted ones,
 and decides on re-review), passing `independence`, `coverage` and `target_current` as separate results (a `no` or
-`unknown` `target_current` marks the result stale); this skill
+`unknown` `target_current` after the host's recapture marks the result stale); this skill
 does none of that. Stay stateless by default: keep the
 identity and result in the workflow's review record, not a persistent `.review/` directory.
 

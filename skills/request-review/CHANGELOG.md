@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Added
 
-1. The result and the handoff carry `target_current` (`yes`, `no` or `unknown`), recaptured before the handoff; the reviewer brief lists it (ihororlovskyi/skills-aiassist#95).
+1. The result and the handoff carry `target_current` (`yes`, `no` or `unknown`), recaptured before the handoff; the reviewer brief lists it, and a reviewer without a shell leaves the value to the host's recapture (ihororlovskyi/skills-aiassist#95).
 
 ## [0.0.20] - 2026-12-08 - [0.0.122]
 
