@@ -42,8 +42,9 @@ Arguments:
 - The old forms `--main true|false` and `--only-this session|repo` (one value, several
   separated by a comma or the flag repeated; an unknown value stops the run and lists
   `ses` and `repo`) are accepted in this version: `--main true` is `main`, `--main false` is
-  the default, `--only-this session` and `--only-this ses` are `ses`, `--only-this repo` is `repo`. Report one line with the new form, and
-  expect them to be removed in the next version.
+  the default, `--only-this session` and `--only-this ses` are `ses`, and `--only-this repo`
+  is `repo`. Report one line with the new form, and expect them to be removed in the next
+  version.
   - The session limit (`ses`) commits only what this session changed: the paths and
     hunks of its own edits and commands. Every other change stays uncommitted and is named
     in the progress update. When the session has nothing left to commit, end with "no
@@ -325,19 +326,21 @@ Arguments:
    arguments, which go on as Arguments says.
 8. **Push and pull request** (only with `push`, `pr-d` or `pr-r`). Join the commands with `&&`, so a
    failed step stops the rest. On a host that is not github.com (GitLab included), never call `gh`: push as
-   in item 2, then with `pr-d` or `pr-r` open or update the merge request, and with `push` update
-   the title and description of an open one, only by the
-   procedure the project's instructions (`AGENTS.md`, `CLAUDE.md`) describe, running exactly
-   the commands they name (the token stays in the project's file and is never printed). Set the
-   draft state by an explicit flag or field, never by a `Draft:` title prefix alone: `pr-d`
-   is a draft merge request (`--draft`, `draft=true`), `pr-r` a ready one (`--ready`), `push`
-   keeps the state it finds, and a title update must not change the state. Without such a
-   procedure open no merge request, name the
-   repository, and when the instructions describe push options for a merge request, name that
-   command in the report for the user to run.
+   in item 2, then with `pr-d` or `pr-r` open or update the merge request, and with `push`
+   update the title and description of an open one, only by the procedure the project's
+   instructions (`AGENTS.md`, `CLAUDE.md`) describe, running exactly the commands they name
+   (the token stays in the project's file and is never printed). Set the draft state by an
+   explicit flag or field, never by a `Draft:` title prefix alone: `pr-d` is a draft merge
+   request (`--draft`, `draft=true`), `pr-r` a ready one (`--ready`), `push` keeps the state
+   it finds, and a title update must not change the state. Without such a procedure open no
+   merge request, name the repository, and when the instructions describe push options for a
+   merge request, name that command in the report for the user to run.
    1. Before the first `gh` call on github.com, check that the active account is the one
       the project expects: follow `gh-switch` when it is installed, otherwise compare
-      `gh auth status` with the project's instructions and stop on a mismatch.
+      `gh auth status` with the project's instructions and stop on a mismatch. With `push`
+      the check runs after the push in item 2 and before the pull request lookup: a missing
+      `gh` or a mismatch leaves the branch pushed and no pull request refreshed, and the
+      report says so.
    2. Push the branch to `origin` by name: `git push -u origin HEAD` when it has no
       upstream or tracks the default branch (a worktree made from `origin/<default>` does),
       otherwise `git push origin HEAD`, so `pushRemote` or `pushDefault` cannot send it to
