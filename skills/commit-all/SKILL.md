@@ -42,7 +42,7 @@ Arguments:
 - The old forms `--main true|false` and `--only-this session|repo` (one value, several
   separated by a comma or the flag repeated; an unknown value stops the run and lists
   `ses` and `repo`) are accepted in this version: `--main true` is `main`, `--main false` is
-  the default, `--only-this session` is `ses`, `--only-this repo` is `repo`. Report one line with the new form, and
+  the default, `--only-this session` and `--only-this ses` are `ses`, `--only-this repo` is `repo`. Report one line with the new form, and
   expect them to be removed in the next version.
   - The session limit (`ses`) commits only what this session changed: the paths and
     hunks of its own edits and commands. Every other change stays uncommitted and is named
@@ -82,8 +82,8 @@ Arguments:
   ...") did not apply and so nothing was pushed. On a host other than github.com the same end
   states come from the project's merge request procedure (step 8).
 - The old words `pr`, `pr-draft` and `session` are accepted in this version as `pr-r`, `pr-d`
-  and `ses`: report
-  one line with the new form, and expect them to be removed in the next version.
+  and `ses`: report one line with the new form, and expect them to be removed in the next
+  version.
 - Other actions after the commit in the arguments (merge, squash, branch deletion,
   switching to the default branch, deploys) are a separate request: commit first, then
   hand them to `branch-finish` in the same turn, or to the commands the
@@ -374,7 +374,8 @@ Arguments:
       the squash commit, and `gh api -X PATCH repos/<owner>/<repo> -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`
       changes it (admin rights). The skill never changes repository
       settings itself.
-   5. Report the pushed range and the pull request URL, and say when it is a draft. When
+   5. Report the pushed range and the pull request URL, and say when it is a draft; after
+      `push` with no open pull request, report "no open pull request; none opened". When
       `pr-d` turned a ready pull request into a draft, or `pr-r` marked a draft ready,
       say so in one line with the command that reverts it (`gh pr ready <n>` after `pr-d`,
       `gh pr ready <n> --undo` after `pr-r`). Waiting for CI, requesting reviews and merging stay with the user
