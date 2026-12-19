@@ -6,6 +6,26 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.125] - 2026-12-19
+
+### Added
+
+1. `playwright-debug` 0.0.24 adds a shell quoting rule for URLs, a recipe for a render error gone from the final DOM, computed-style and animation comparisons, an `iframe` host page through `page.route`, and an observation profile in the `console_audit.py` checkpoint (skills-aiassist#100, #341, #368).
+2. `request-review` 0.0.21 carries `target_current` in the result and the handoff (skills-aiassist#95).
+
+### Changed
+
+1. `commit-all` 0.0.31 shortens the arguments to `pr-d`, `pr-r` and `ses`, accepting the old forms in this version, and `push` refreshes the title and description of an open pull request (sentimony/skills#173).
+2. `agent-browser-debug` 0.0.15 checks the top element before a synthetic event, waits for Chrome's CDP prompt, closes only its own tabs and points to computed styles for colours (skills-aiassist#125, #328, #331).
+3. `cross-review` 0.0.28 requires an ancestor range base, checks the Antigravity result format and lets the host set `target_current` (skills-aiassist#307, #365, #373).
+4. `maintain-agents-md` 0.0.32 reports a repeated audit as a delta (skills-aiassist#367).
+5. `plan-crafting` 0.0.37 keeps fixture values synthetic and clarifies symbol closure (skills-aiassist#86).
+6. `session-learnings` 0.0.26 targets a skill linked into the session's own working tree by its source file (skills-aiassist#371).
+
+### Fixed
+
+1. README: the Antigravity install command names `v0.0.125`.
+
 ## [0.0.124] - 2026-12-12
 
 ### Added
