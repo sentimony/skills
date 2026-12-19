@@ -28,6 +28,13 @@ or `tree HEAD`. The runner then appends the file list, the fingerprint, and the 
 exclusions to the brief, so do not repeat them. Fill the boundary fields by hand from
 `review-boundaries.md` only for a boundary none of these express.
 
+Boundary check for `range BASE..HEAD`: BASE must be an ancestor of HEAD. Run `git
+merge-base --is-ancestor BASE HEAD`; exit `1` means the branch lags the base, and the
+diff from the base tip shows the base's own changes as deletions. Then take
+`git merge-base BASE HEAD` as BASE and name that in the round report (the runner prints
+the same on stderr), or merge the base into the branch first. A merge base chosen this way
+for the pair of SHAs in hand is the check's result, not a guess of the target branch.
+
 List hunks inside the boundary that this session did not make (the user's or another
 session's uncommitted edits) under `Foreign changes in scope`, by file and line.
 
@@ -48,6 +55,16 @@ cannot be passed, name the criterion in `Known review gaps` as a coverage gap in
 Example: the PR description alone says that the native check covers the `build` job and
 not `deploy`; the field holds that sentence and the PR link, so the reviewer can judge the
 wording without opening GitHub.
+
+The field also holds the host's facts about excluded paths, which the reviewer may not
+read: counts, date ranges, whether a file exists, never contents, each with the command
+that produced it. Collect them before the first round when `Known deviations to verify`
+point at excluded data; without them a reviewer can only call the verdict UNASSESSED.
+
+A finding about out-of-tree evidence (the PR description promises a response code the page
+does not return) closes only when the host updates the source and starts a new round with a
+fresh excerpt. In the dispositions it is `accepted` with the note "source outside the
+tree", so the next round checks the updated text and the finding does not repeat unnoticed.
 
 ## Proposal not applied
 
@@ -83,6 +100,9 @@ repository."
 
     Review mode: implementation
     Respond in the language of the user's conversation: <language>.
+    Result format (the sections that end this brief give it): start with the Required result
+    fields; the Independence line, the four verdicts, and an ID and a Severity (Critical,
+    Important or Minor) on every finding are mandatory.
 
     Target identity:
     - Repository root: <path>

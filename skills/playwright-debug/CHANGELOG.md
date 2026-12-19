@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.24] - 2026-12-19 - [0.0.125]
+
+### Added
+
+1. Best Practices: single-quote a URL or path with `?`, `*` or `&` in a shell argument; Interpreting Failures: a recipe for a render error that is gone from the final DOM (`msg.location`, a `MutationObserver` through `add_init_script`, animations off) (ihororlovskyi/skills-aiassist#368).
+2. "Visual comparison and colors": compare `getComputedStyle` of fill, font-family and stroke-dasharray first, size an element screenshot from `bounding_box()`, and compare animations with `page.clock` and `getAnimations()`; "Network mocking": serve a host page and its `iframe` through `page.route` (ihororlovskyi/skills-aiassist#341).
+
+### Changed
+
+1. `examples/console_audit.py` stores an observation profile (locale, viewport, auth role label) in the checkpoint and does not resume a checkpoint written under another profile; `scripts/test_console_audit.py` covers it (ihororlovskyi/skills-aiassist#100).
+
 ## [0.0.23] - 2026-12-11 - [0.0.124]
 
 ### Added

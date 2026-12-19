@@ -178,15 +178,34 @@ class LoadCheckpointTests(unittest.TestCase):
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
                 "tree": {"head": "a" * 40, "status": "clean"},
+                "profile": EXAMPLE_NAMESPACE["PROFILE"],
                 "results": {"/": writer_shaped()},
             }
         )
 
         self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
 
+    def test_a_checkpoint_from_another_profile_is_not_resumed(self):
+        """Mutation target: resuming routes observed under another locale, viewport or role."""
+        profile = EXAMPLE_NAMESPACE["PROFILE"]
+        header = {"base": "http://127.0.0.1:5173", "routes": ["/", "/about"],
+                  "tree": EXAMPLE_NAMESPACE["TREE"]}
+        for other in (
+            {**profile, "locale": "uk-UA"},
+            {**profile, "viewport": {"width": 390, "height": 844}},
+            {**profile, "auth_role": "admin"},
+            None,
+        ):
+            with self.subTest(profile=other):
+                self.write({**header, "profile": other, "results": {"/": writer_shaped()}})
+                self.assertEqual(load_checkpoint(), {})
+        self.write({**header, "results": {"/": writer_shaped()}})
+        self.assertEqual(load_checkpoint(), {})
+
     def test_a_checkpoint_from_another_tree_is_not_resumed(self):
         """Mutation target: resuming finished routes after the code under test changed."""
-        header = {"base": "http://127.0.0.1:5173", "routes": ["/", "/about"]}
+        header = {"base": "http://127.0.0.1:5173", "routes": ["/", "/about"],
+                  "profile": EXAMPLE_NAMESPACE["PROFILE"]}
         for tree in (
             {"head": "b" * 40, "status": "clean"},
             {"head": "a" * 40, "status": "dirty"},
@@ -203,7 +222,9 @@ class LoadCheckpointTests(unittest.TestCase):
         EXAMPLE_NAMESPACE["results"] = {"/": writer_shaped()}
         EXAMPLE_NAMESPACE["tree_identity"] = lambda: EXAMPLE_NAMESPACE["TREE"]
         EXAMPLE_NAMESPACE["write_checkpoint"]()
-        self.assertEqual(json.loads(self.output.read_text())["tree"], EXAMPLE_NAMESPACE["TREE"])
+        written = json.loads(self.output.read_text())
+        self.assertEqual(written["tree"], EXAMPLE_NAMESPACE["TREE"])
+        self.assertEqual(written["profile"], EXAMPLE_NAMESPACE["PROFILE"])
         self.assertEqual(load_checkpoint(), {"/": writer_shaped()})
 
     def test_a_tree_change_during_the_crawl_stops_before_the_write(self):
@@ -243,7 +264,7 @@ class LoadCheckpointTests(unittest.TestCase):
         ):
             with self.subTest(header=header):
                 self.write({**header, "tree": EXAMPLE_NAMESPACE["TREE"],
-                            "results": {"/": writer_shaped()}})
+                            "profile": EXAMPLE_NAMESPACE["PROFILE"], "results": {"/": writer_shaped()}})
                 self.assertEqual(load_checkpoint(), {})
 
     def test_entries_for_routes_outside_this_crawl_are_dropped(self):
@@ -253,6 +274,7 @@ class LoadCheckpointTests(unittest.TestCase):
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
                 "tree": {"head": "a" * 40, "status": "clean"},
+                "profile": EXAMPLE_NAMESPACE["PROFILE"],
                 "results": {"/": writer_shaped(), "/admin": writer_shaped()},
             }
         )
@@ -267,6 +289,7 @@ class LoadCheckpointTests(unittest.TestCase):
                 "base": "http://127.0.0.1:5173",
                 "routes": ["/", "/about"],
                 "tree": {"head": "a" * 40, "status": "clean"},
+                "profile": EXAMPLE_NAMESPACE["PROFILE"],
                 "results": {"/": writer_shaped(), "/about": forged},
             }
         )

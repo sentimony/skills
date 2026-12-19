@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.26] - 2026-12-19 - [0.0.125]
+
+### Changed
+
+1. Step 5 and triage step 2: a skill whose installed copy links (`readlink`) into the session's own working tree is targeted by its source file path, and triage offers an edit of that source delivered with the other items of the repository (version bump, the skill's CHANGELOG) instead of an improvement request; copies and links into another repository keep the ban on editing the installed copy (ihororlovskyi/skills-aiassist#371).
+
 ## [0.0.25] - 2026-12-11 - [0.0.124]
 
 ### Changed

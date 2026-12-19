@@ -477,6 +477,26 @@ def compute_target(repo: Path, kind: str, ref: Optional[str]) -> dict:
     return info
 
 
+def range_base_warning(repo: Path, info: Mapping) -> Optional[str]:
+    """Stderr text for a range whose base is not an ancestor of its head, else None.
+
+    The diff then shows the changes the base has and the head lacks as deletions. The
+    text carries both SHAs and the merge base, which is the base to review from.
+    """
+    if info.get("kind") != "range":
+        return None
+    base, head = info["base"], info["head"]
+    probe = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", base, head],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False)
+    if probe.returncode != 1:
+        return None
+    merge_base = _git_line(repo, "merge-base", base, head) or "none"
+    return ("range base %s is not an ancestor of %s (merge base %s): the diff shows the "
+            "base's own changes as deletions; review from the merge base or merge the base "
+            "into the branch first" % (base, head, merge_base))
+
+
 def format_target(repo: Path, info: Mapping) -> str:
     """The brief section a --target run appends; the reviewer must not read excluded paths."""
     lines = ["", "## Review target (computed by the cross-review runner)", "",
@@ -880,6 +900,38 @@ def loop_streak(previous_meta: Mapping, review: str, disposition_text: str) -> d
         before = prior.get(path)
         streak[path] = (before if type(before) is int and before > 0 else 0) + 1
     return streak
+
+
+_VERDICT_AXES = ("Requirements/spec compliance", "Scope compliance",
+                 "Code/engineering quality", "Risk/domain concerns")
+_VERDICT_VALUE = r"\s*(PASS|FINDINGS|UNASSESSED)\b"
+
+
+def missing_result_fields(review: str) -> list:
+    """Names of the required result fields a review.md lacks (best effort).
+
+    Checks the Independence line, the four verdict lines, and the finding contract lines
+    (ID:, Severity:). The finding lines are required only when a verdict says FINDINGS or
+    a verdict is missing, so a clean review that states no findings is not flagged.
+    """
+    lines = [raw.replace("*", "").replace("`", "").strip().lstrip("-+ ")
+             for raw in review.splitlines()]
+    text = "\n".join(lines)
+    missing, any_findings = [], False
+    if not re.search(r"^Independence\s*:\s*\S", text, re.I | re.M):
+        missing.append("Independence")
+    for axis in _VERDICT_AXES:
+        match = re.search(r"^%s\s*:%s" % (re.escape(axis), _VERDICT_VALUE), text, re.I | re.M)
+        if match is None:
+            missing.append("verdict: " + axis)
+        elif match.group(1).upper() == "FINDINGS":
+            any_findings = True
+    if any_findings or any(item.startswith("verdict: ") for item in missing):
+        if not any(_FINDING_ID.match(line) for line in lines):
+            missing.append("finding ID:")
+        if not any(_FINDING_SEVERITY.match(line) for line in lines):
+            missing.append("finding Severity: (Critical, Important or Minor)")
+    return missing
 
 
 def build_run_command(reviewer: str, repo: Path, run_dir: Path,
@@ -1841,6 +1893,9 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         extra["materials"] = material_list
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref)
+        warning = range_base_warning(repo, info)
+        if warning:
+            print("cross-review: %s" % warning, file=sys.stderr)
         brief_data += format_target(repo, info).encode("utf-8")
         extra["target"] = {key: value for key, value in info.items()
                            if key not in ("files", "excluded", "untracked_sha256")}
@@ -1900,11 +1955,20 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_run_command(reviewer, repo, Path("/"), model, effort, session_id or "",
                       untrusted=untrusted)
-    return _execute(
+    run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda run_dir: build_run_command(reviewer, repo, run_dir, model, effort, session_id,
                                           untrusted=untrusted),
         session_id, extra, pass_env=pass_env, round_no=round_no, rounds_run=followup)
+    if reviewer == "antigravity":
+        # Exit 0 only means a non-empty answer; name what the host must ask for in a resume.
+        try:
+            lacking = missing_result_fields((run_dir / "review.md").read_text("utf-8", "replace"))
+        except OSError:
+            lacking = []
+        if lacking:
+            print("cross-review: result lacks %s" % ", ".join(lacking), file=sys.stderr)
+    return run_dir
 
 
 def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
