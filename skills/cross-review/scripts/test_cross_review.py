@@ -2929,5 +2929,113 @@ class ReviewLoopTests(FakeCliCase):
         self.assertEqual(cr.accepted_ids("F5: not accepted (host) - no\nF6: Not accepted (host) - no\n"), set())
 
 
+class RangeAncestorTests(RunnerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q")
+        (self.repo / "a.txt").write_text("a\n")
+        self.commit("root")
+        self.root_sha = self.rev("HEAD")
+        self.git("checkout", "-q", "-b", "side")
+        (self.repo / "side.txt").write_text("s\n")
+        self.commit("side")
+        self.side = self.rev("HEAD")
+        self.git("checkout", "-q", "-")
+        (self.repo / "main.txt").write_text("m\n")
+        self.commit("main")
+        self.tip = self.rev("HEAD")
+
+    def git(self, *args):
+        git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *args)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def rev(self, ref):
+        return subprocess.run(["git", "-C", str(self.repo), "rev-parse", ref], check=True,
+                              stdout=subprocess.PIPE, text=True).stdout.strip()
+
+    def test_an_ancestor_base_gives_no_warning(self):
+        info = cr.compute_target(self.repo, "range", self.root_sha + "..HEAD")
+        self.assertIsNone(cr.range_base_warning(self.repo, info))
+        tree = cr.compute_target(self.repo, "tree", "HEAD")
+        self.assertIsNone(cr.range_base_warning(self.repo, tree))
+
+    def test_a_base_that_is_not_an_ancestor_names_both_shas_and_the_merge_base(self):
+        info = cr.compute_target(self.repo, "range", self.side + "..HEAD")
+        warning = cr.range_base_warning(self.repo, info)
+        for sha in (self.side, self.tip, self.root_sha):
+            self.assertIn(sha, warning)
+        self.assertIn("not an ancestor", warning)
+
+    def test_run_review_prints_the_warning_on_stderr(self):
+        stderr = io.StringIO()
+        with mock.patch.object(cr, "_execute", return_value=self.root), \
+                redirect_stderr(stderr):
+            cr.run_review("antigravity", self.repo, self.brief, None, None, self.env,
+                          target=["range", self.side + "..HEAD"])
+        self.assertIn("cross-review: range base %s is not an ancestor" % self.side,
+                      stderr.getvalue())
+        stderr = io.StringIO()
+        with mock.patch.object(cr, "_execute", return_value=self.root), \
+                redirect_stderr(stderr):
+            cr.run_review("antigravity", self.repo, self.brief, None, None, self.env,
+                          target=["range", self.root_sha + "..HEAD"])
+        self.assertNotIn("not an ancestor", stderr.getvalue())
+
+
+COMPLETE_RESULT = (
+    "Target reviewed: x\nCoverage: all\nIndependence: independent\n"
+    "Requirements/spec compliance: FINDINGS\nScope compliance: PASS\n"
+    "Code/engineering quality: PASS\nRisk/domain concerns: UNASSESSED\n"
+    "ID: F1\nSeverity: Minor\nLocation: a.py:1\n")
+
+
+class ResultFieldTests(RunnerTestCase):
+    def fake_result(self, text):
+        out = self.tmpdir / "fake run"
+        out.mkdir(exist_ok=True)
+        (out / "review.md").write_text(text, encoding="utf-8")
+        return out
+
+    def run_antigravity(self, text, reviewer="antigravity"):
+        stderr = io.StringIO()
+        with mock.patch.object(cr, "_execute", return_value=self.fake_result(text)), \
+                redirect_stderr(stderr):
+            cr.run_review(reviewer, self.repo, self.brief, None, None, self.env)
+        return stderr.getvalue()
+
+    def test_a_complete_result_lacks_nothing(self):
+        self.assertEqual(cr.missing_result_fields(COMPLETE_RESULT), [])
+        bold = COMPLETE_RESULT.replace("Independence:", "- **Independence**:")
+        self.assertEqual(cr.missing_result_fields(bold.replace("**:", ":**")), [])
+
+    def test_a_clean_result_needs_no_finding_lines(self):
+        clean = COMPLETE_RESULT.replace("FINDINGS", "PASS").split("ID: F1")[0]
+        self.assertEqual(cr.missing_result_fields(clean), [])
+
+    def test_a_result_with_own_labels_lacks_verdicts_and_finding_lines(self):
+        text = "Target reviewed: x\nCoverage: all\n- High: broken thing in a.py\n"
+        lacking = cr.missing_result_fields(text)
+        self.assertIn("Independence", lacking)
+        self.assertIn("verdict: Scope compliance", lacking)
+        self.assertIn("finding ID:", lacking)
+        self.assertTrue(any(item.startswith("finding Severity:") for item in lacking))
+
+    def test_findings_verdict_without_id_lines_is_named(self):
+        text = COMPLETE_RESULT.split("ID: F1")[0]
+        self.assertEqual(cr.missing_result_fields(text),
+                         ["finding ID:", "finding Severity: (Critical, Important or Minor)"])
+
+    def test_antigravity_exit_zero_prints_what_the_result_lacks(self):
+        err = self.run_antigravity("Target reviewed: x\nlooks fine\n")
+        self.assertIn("cross-review: result lacks Independence, verdict: ", err)
+        self.assertEqual(self.run_antigravity(COMPLETE_RESULT), "")
+
+    def test_other_reviewers_are_not_checked(self):
+        self.assertEqual(self.run_antigravity("looks fine\n", reviewer="codex"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@ name: maintain-agents-md
 description: Create, audit and maintain repository agent instructions and context architecture. Use when working on AGENTS.md, CLAUDE.md, .claude/rules/, or instruction-related SKILL.md content - always-loaded context cost, stale, duplicated or conflicting instructions, agent memory drift. Not for human-facing docs or skill authoring (skill-crafting).
 argument-hint: "[audit]"
 metadata:
-  version: "0.0.31"
+  version: "0.0.32"
 license: MIT
 ---
 
@@ -373,7 +373,8 @@ by severity, verification coverage and residual uncertainty, the recommended tar
 structure, and per-recommendation priority and scope (repo only / copy in repo, global
 unchanged / edits a global file) with the direction of context-cost impact (increase /
 neutral / decrease). State direction only - never invent precise token savings without a
-measurement.
+measurement. A repeated audit reports a delta (closed, new, unchanged, carried over, not
+re-checked): see "Repeated audit" in [assessment-criteria.md](assessment-criteria.md).
 
 When the same wrong fact also lives outside the instruction files - a README, a
 comment in `.gitignore` or another config file - give it its own report section with

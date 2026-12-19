@@ -93,6 +93,30 @@ enter the list. A revision that does not resolve to a commit, or one that starts
 is invalid input. The target summary without the file list, plus a `fingerprint` hash of
 the whole computed target, goes into the `run.log` header.
 
+For `range BASE..HEAD` the runner also runs `git merge-base --is-ancestor BASE HEAD`. When BASE
+is not an ancestor, a branch that lags the base shows the base's own changes as deletions;
+the runner still runs and prints `cross-review: range base <sha> is not an ancestor of
+<sha> (merge base <sha>): ...` on stderr. Put that line in the round report, then rerun
+from the merge base, or merge the base into the branch first.
+
+### Incomplete Antigravity result
+
+After exit 0 from a fresh `run` of an Antigravity reviewer, the runner checks `review.md`
+for the `Independence` line, the four verdict lines, and the `ID:` and `Severity:`
+finding lines (required when a verdict says FINDINGS or one is missing), and prints
+`cross-review: result lacks <fields>` on stderr. The check is best effort and never
+changes the exit code. On that line finish the round with `resume`, not a new `run`:
+
+    python3 <skill-dir>/scripts/cross_review.py resume --run-dir <run-dir> \
+      --prompt "Your previous answer lacks <fields>. Do not review again and do not change
+      or add findings. Return the complete result in the Required result format: the
+      Independence line, the four verdicts, and every finding with its ID, Severity
+      (Critical, Important or Minor; map your own labels and say how), and Location."
+
+Take the next round's `--followup` from the `resume` run directory, whose `review.md`
+then holds the complete result with the IDs the dispositions use. The runner appends that
+`review.md` and the dispositions to the brief.
+
 ### Requirement documents
 
 `--plan <path>` and `--spec <path>` make the runner hash each file and append a

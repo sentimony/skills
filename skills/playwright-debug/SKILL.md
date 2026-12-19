@@ -2,7 +2,7 @@
 name: playwright-debug
 description: Python Playwright testing of local web apps. Use when verifying frontend functionality, debugging UI behavior, capturing browser screenshots, or viewing browser console logs.
 metadata:
-  version: "0.0.23"
+  version: "0.0.24"
 license: Apache-2.0
 compatibility: Requires Python and Playwright
 ---
@@ -126,7 +126,8 @@ Write throwaway scripts to your scratchpad/temp directory, not into the user's r
   local `try`/`except`/`finally`, serialize bounded results after every route, and close its page
   in `finally`; one failed route must not discard earlier observations. Re-running resumes a
   matching checkpoint and skips finished routes; delete its output file to force a fresh crawl.
-  The checkpoint header carries the base URL, routes, and the checkout identity (`git rev-parse HEAD`
+  The checkpoint header carries the base URL, routes, the observation profile (locale, viewport,
+  auth role label), and the checkout identity (`git rev-parse HEAD`
   plus a hash of `git status --porcelain`, null outside git); a checkpoint from another checkout or
   tree state is not resumed, and a checkout change during the crawl stops it before the
   next write.
@@ -151,6 +152,10 @@ Playwright tries routes in reverse registration order: the last registered match
   main code, then call `route.fulfill(...)` there.
 - Negative assertions ("the click opens no dialog") pass vacuously when the gesture is wrong. Run the same
   gesture in a state that must succeed (for example with admin rights) and confirm it does open.
+- Page inside an `iframe`: `page.set_content` with `<iframe src="file://...">` can hang (90 s seen). Serve
+  the host page and the frame through `page.route('http://local.test/**', handler)` with `route.fulfill(...)`,
+  open `http://local.test/host.html`, then read the frame DOM through `page.frames` or `page.frame_locator()`.
+  Try the frame at size 0, narrow, and `display: none` at start.
 - Media: aborting an HLS manifest breaks seek checks, because the player's error handler resets the
   position, and a saved real manifest pulls signed segments from a third-party CDN. Serve a local HLS made
   of silence through `fulfill`: an ADTS segment (`afconvert -f adts -d aac silence.wav out.aac` on macOS,
@@ -196,6 +201,20 @@ No Pillow is needed; the browser decodes the PNGs.
   `matchMedia` override), not after load.
 - **Numbers beat pictures.** Antialiasing hides small shifts in a screenshot. Compare
   `getBoundingClientRect()` of the same texts and lines on both pages to 0.1 px.
+- **Computed styles first.** A thresholded pixel diff misses static differences. Compare
+  `getComputedStyle` of the same elements: `fill`, `fill-opacity`, `font-family` for texts, `stroke`,
+  `stroke-dasharray`, `stroke-width` for lines. Headless Chromium draws `-apple-system` and `sans-serif`
+  alike, so a font difference never shows in a screenshot; start here, then compare pixels.
+- **Sized from a reference element.** Shoot the reference with `locator.screenshot()` and take its size from
+  `locator.bounding_box()`, not by eye; set your page's viewport (`page.set_viewport_size`) so the block has
+  the same CSS size, with the same `device_scale_factor`. Chromium dithers gradients by their offset on the
+  page: reproduce the reference offset with test CSS in the script, or compare with a named threshold.
+- **Animations.** Freeze time: `page.clock.install(time=0)` before `goto`, `page.clock.pause_at(1000)`, then
+  `page.clock.run_for(16)` per frame; pause CSS transitions and WAAPI and drive them with
+  `document.getAnimations().forEach(a => { a.pause(); a.currentTime = t })`, one screenshot per `t`. A
+  handler that starts in real time before the first clock step runs ahead of one that waits for
+  `requestAnimationFrame`: compare frame A against frame B over all pairs of times to tell that shift
+  from a real difference, and add a real-time check (an rAF sampler timed from the `pointermove` event).
 - **Color from a screenshot.** A model cannot read an exact hex by eye. When the page can be
   opened, take the element's `getComputedStyle` value. For an image of something you cannot
   open, run `python examples/png_colors.py shot.png` (most frequent colors, close shades
@@ -223,6 +242,13 @@ reliable; `requestfailed` and dev-server noise are hints that need confirmation.
   and never erases the first result: a single `console.error` or `pageerror` with evidence that a
   clean rerun does not repeat is reported as OBSERVED intermittent/unconfirmed, with both
   results and the frequency (for example 1 of 2), and no invented root cause.
+- **A render error that is gone from the final DOM** (for example an SVG chart animation logging
+  `attribute transform ... NaN`): take the source from `msg.location` (url, line, column). Then catch the
+  value while it exists: before `goto`, `page.add_init_script(...)` installs a `MutationObserver` on
+  `document` (`attributes: true, subtree: true`) that pushes `{tag, attr, value}` into `window.__bad`
+  when a value contains `NaN`; read it afterwards. Confirm the cause with animations off
+  (`page.emulate_media(reduced_motion='reduce')`, or a style tag with `animation: none !important`):
+  the error should disappear.
 - **Expected headless/dev noise**: `[vite] connecting...` debug messages, WebGL/GPU stall
   warnings, `Unrecognized feature` for permissions-policy features headless doesn't support.
   Note: headless loads `loading="lazy"` images far more eagerly than a real browser; set the
@@ -231,6 +257,8 @@ reliable; `requestfailed` and dev-server noise are hints that need confirmation.
 ## Best Practices
 
 - Use `sync_playwright()` for synchronous scripts
+- Single-quote a URL or path that has `?`, `*` or `&` when it is a shell argument
+  (`'/list?mode=x&period=all'`): zsh reads it as a glob and fails with `no matches found` before the browser starts
 - Always close the browser when done
 - Prefer semantic locators: `page.get_by_role()`, `page.get_by_label()`, `page.get_by_text()`; fall back to CSS selectors or IDs
 - An open modal, dialog, or menu (for example a Radix `DropdownMenu`) hides the rest of the page from the

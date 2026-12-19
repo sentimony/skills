@@ -14,6 +14,10 @@ from playwright.sync_api import sync_playwright
 BASE = 'http://127.0.0.1:5173'  # Confirm the host and port from server startup logs
 ROUTES = ['/', '/about', '/settings']  # Replace with your routes
 LOGIN = None  # Or e.g. {'path': '/login', 'user': '...', 'password': '...'} for auth-gated apps
+# Observation profile: what the pages are crawled as. It is stored in the checkpoint, and a
+# different profile starts a fresh crawl. 'auth_role' is a label only (never credentials);
+# keep it in step with LOGIN.
+PROFILE = {'locale': 'en-US', 'viewport': {'width': 1280, 'height': 720}, 'auth_role': None}
 # Set this to an element that exists only after hydration; never an SSR-present one.
 # While it is None, wait_until_hydrated() does nothing: no hydration is verified anywhere
 # in this run, and the 'hydration-error' status below can never be reported.
@@ -151,8 +155,8 @@ STOPPED = False  # set once the checkout changed; no later write runs
 def load_checkpoint():
     """Resume a previous crawl's results, but only when they describe this same crawl.
 
-    A checkpoint from a different BASE, ROUTES list or tree_identity(), or one that fails to parse,
-    is not a partial version of this run - loading it anyway could silently skip
+    A checkpoint from a different BASE, ROUTES list, PROFILE or tree_identity(), or one that
+    fails to parse, is not a partial version of this run - loading it anyway could silently skip
     routes that were never actually crawled under this configuration. Any mismatch
     or read error starts clean instead, and individual route entries that don't have
     this script's shape are dropped rather than crashing the crawl or the report.
@@ -174,6 +178,8 @@ def load_checkpoint():
         return {}
     if checkpoint.get('tree') != TREE:
         return {}  # Another checkout or tree state: the old observations may not hold
+    if checkpoint.get('profile') != PROFILE:
+        return {}  # Another locale, viewport or auth role: the old observations may not hold
     previous_results = checkpoint.get('results')
     if not isinstance(previous_results, dict):
         return {}
@@ -202,7 +208,8 @@ def write_checkpoint():
         STOPPED = True
         raise SystemExit('The checkout changed during the crawl; nothing more is saved. '
                          'Rerun on a stable checkout.')
-    checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': TREE, 'results': results}
+    checkpoint = {'base': BASE, 'routes': ROUTES, 'tree': TREE, 'profile': PROFILE,
+                  'results': results}
     temporary = OUTPUT.with_suffix(OUTPUT.suffix + '.tmp')
     temporary.write_text(json.dumps(checkpoint, indent=2, sort_keys=True), encoding='utf-8')
     temporary.replace(OUTPUT)  # Atomic: a kill mid-write cannot truncate OUTPUT
@@ -234,7 +241,7 @@ with sync_playwright() as p:
     try:
         browser = p.chromium.launch(headless=True)
         # One context for the whole audit so a login session carries across routes.
-        context = browser.new_context()
+        context = browser.new_context(locale=PROFILE['locale'], viewport=PROFILE['viewport'])
 
         if LOGIN:
             page = context.new_page()

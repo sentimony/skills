@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.37] - 2026-12-19 - [0.0.125]
+
+### Changed
+
+1. Fixture values keep the shape and constraints of real data but are synthetic, and symbol closure accepts an existing symbol by exact file and name and a dependency by confirmed API and version (ihororlovskyi/skills-aiassist#86).
+
 ## [0.0.36] - 2026-12-08 - [0.0.122]
 
 ### Changed

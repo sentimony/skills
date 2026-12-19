@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.32] - 2026-12-19 - [0.0.125]
+
+### Changed
+
+1. A repeated audit in one session or after a known earlier report reruns the mechanical scripts in full and reports a delta (closed, new, unchanged), with a "carried over, not re-checked" group naming what was not re-read; an audit on a branch whose open PR already carries instruction edits says so on the surface map and compares chain sizes with the default branch. The text is in `assessment-criteria.md`, "Repeated audit" (ihororlovskyi/skills-aiassist#367).
+
 ## [0.0.31] - 2026-12-11 - [0.0.124]
 
 ### Changed

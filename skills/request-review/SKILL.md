@@ -2,7 +2,7 @@
 name: request-review
 description: Independent code review of an implementation against its requirements and the Git diff. Use when a completed or partially committed implementation, committed or in the working tree, needs that review.
 metadata:
-  version: "0.0.20"
+  version: "0.0.21"
 license: MIT
 ---
 
@@ -169,7 +169,9 @@ gap such as an unassessed migration rollback, security property, or relevant unt
 file stays visible: the affected verdict is `UNASSESSED` (or `FINDINGS` when the gap is a
 defect), never a full `PASS`. `No comments` without verdicts is incomplete. Also report
 `independence` (`independent` or
-`same_implementer`, with the reason for any degradation). For a degraded review, name the next
+`same_implementer`, with the reason for any degradation) and `target_current` (`yes`, `no` or
+`unknown`: whether the reviewed target identity still equals the repository state when the result
+is returned, compared with a recaptured fingerprint). For a degraded review, name the next
 action: an available independent reviewer, or an explicit statement of the gap; do not launch a
 reviewer unchecked and do not discard the useful local findings.
 
@@ -185,7 +187,8 @@ Before handing off, check that the result contains:
 
 - the exact target identity reviewed;
 - explicit requirements, scope, engineering, and applicable risk verdicts, with findings
-  separated from optional suggestions, and the `independence` value from step 6;
+  separated from optional suggestions, and the `independence` and `target_current` values from
+  step 6, with `target_current` recaptured just before the handoff;
 - coverage of the requested boundary, requirements, and major components;
 - gaps and limitations, and no implementation changes made by the reviewer.
 
@@ -193,7 +196,8 @@ Reuse an existing review only when its target identity matches and no material c
 occurred; staleness and fingerprints are in `review-boundaries.md`, `## Fingerprints and
 stale detection`. Do not use an old PASS as evidence for a new target. Hand the result to
 whoever handles the findings (verifies them, chooses dispositions, fixes accepted ones,
-and decides on re-review), passing `independence` and `coverage` as separate results; this skill
+and decides on re-review), passing `independence`, `coverage` and `target_current` as separate results (a `no` or
+`unknown` `target_current` marks the result stale); this skill
 does none of that. Stay stateless by default: keep the
 identity and result in the workflow's review record, not a persistent `.review/` directory.
 

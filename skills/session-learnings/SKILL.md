@@ -3,7 +3,7 @@ name: session-learnings
 description: Records lasting learnings from the session in the project's gitignored docs/session-learnings/AGENTS.md without asking, and on a separate request triages the notes into AGENTS.md, CLAUDE.md, global instructions, or a stronger enforcement such as a check or test, applying only approved edits. Use when pitfalls, user corrections, conventions, or commands that finally worked should reach future agents, whatever the conversation language, and when an installed workflow calls it last. Not for auditing instruction files (maintain-agents-md) or general memory and skill improvement requests.
 argument-hint: "[triage]"
 metadata:
-  version: "0.0.25"
+  version: "0.0.26"
 license: MIT
 ---
 
@@ -118,7 +118,8 @@ Give each learning the narrowest scope where it holds, as its `Target` field:
 - a file read during review, a glossary, a decision record, or a "why" comment beside the
   code ([placement](placement.md));
 - a defect or gap of a skill: `skill <name> (<repository>)`, never a file of an installed
-  copy, which a reinstall overwrites;
+  copy, which a reinstall overwrites; when `readlink` of the installed copy leads to a
+  source tracked in the session's root, the target is the path of that source file;
 - a lesson useful in several repositories: one note per repository, or a request to the
   skill that owns the procedure, not a global file.
 
@@ -292,7 +293,11 @@ Then, for each note:
    the bare-path pointer, and the user may keep the mention.
 2. A `skill <name> (<repository>)` target becomes an improvement request in the
    project's request workflow when it has one, otherwise a request draft in the report;
-   never an edit of the installed copy. Otherwise draft the edit in the target: section
+   never an edit of the installed copy. Exception: when `<repository>` is the current one
+   and `readlink` of the installed copy leads into the current working tree, no request is
+   filed: the item is an edit of that source file, delivered with the other items of the
+   repository (a PR) and carrying its requirements (version bump, the skill's CHANGELOG
+   entry). A copy and a symlink that leads to another repository keep the ban. Otherwise draft the edit in the target: section
    and exact text as a diff, matched to the
    target's language, headings, bullet shape, line width, and tone; a higher rung as the
    check, hook, or test itself, offered as its own delivery item (a PR of its own where
