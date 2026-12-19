@@ -2929,6 +2929,7 @@ class ReviewLoopTests(FakeCliCase):
         self.assertEqual(cr.accepted_ids("F5: not accepted (host) - no\nF6: Not accepted (host) - no\n"), set())
 
 
+@unittest.skipUnless(HAS_GIT, "git is not installed")
 class RangeAncestorTests(RunnerTestCase):
     def setUp(self):
         super().setUp()

@@ -11,7 +11,7 @@ Each heading ends with the repository release that shipped the version.
 ### Changed
 
 1. Step 3 and the implementation brief's boundary check: `--target range BASE..HEAD` needs BASE to be an ancestor of HEAD (`git merge-base --is-ancestor`); otherwise take the merge base and name it in the round report. The runner prints a stderr warning with both SHAs and the merge base for a non-ancestor range base, with tests (ihororlovskyi/skills-aiassist#373).
-2. After exit 0 the runner checks an Antigravity `review.md` for the `Independence` line, the four verdicts and the `ID:` and `Severity:` finding lines and prints `cross-review: result lacks <fields>` on stderr, with tests; step 7 points to the `resume` text and the `--followup` directory in `cli-runtime.md`; the implementation brief template states the result format near the top (ihororlovskyi/skills-aiassist#365).
+2. After exit 0 the runner checks an Antigravity `review.md` for the `Independence` line, the four verdicts and the `ID:` and `Severity:` finding lines and prints `cross-review: result lacks <fields>` on stderr, with tests; step 7 points to the `resume` text and the `--followup` directory in `cli-runtime.md` and has the host set `target_current` from its own recheck; the implementation brief template states the result format near the top (ihororlovskyi/skills-aiassist#365).
 3. Implementation brief: the `Out-of-tree evidence` field also holds host facts about excluded paths (counts, ranges, presence, with the command), and a finding about out-of-tree evidence closes when the host updates the source and runs a new round with a fresh excerpt, recorded as accepted with the note "source outside the tree" (ihororlovskyi/skills-aiassist#307).
 
 ## [0.0.27] - 2026-12-11 - [0.0.124]

@@ -289,7 +289,8 @@ and coverage is incomplete; exit code 0 alone proves neither. When `UNASSESSED` 
 come only from such a missing imported instruction file (step 5), finish the round with
 `resume` and that explanation, not a new `run`, and say so.
 A runner stderr line `result lacks <fields>` also calls for a `resume` (text in
-[cli-runtime.md](cli-runtime.md)).
+[cli-runtime.md](cli-runtime.md)). The host sets `target_current` from its own step 4 recheck
+before the handoff and ignores the value a reviewer without a shell reports.
 
 With two reviewers, check each result on its own, show a run report and the verdicts for
 each, then collect all findings for intake in one list. Prefix each finding ID
