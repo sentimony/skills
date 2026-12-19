@@ -36,6 +36,8 @@ Return a concise structured result with:
     Target reviewed:
     Coverage:
     Independence: independent | same_implementer (reason when degraded)
+    Target current: yes | no | unknown (target identity recaptured when the result is returned;
+      a reviewer that cannot run commands writes unknown, and the host recaptures it)
     Requirements/spec compliance: PASS | FINDINGS | UNASSESSED
     Scope compliance: PASS | FINDINGS | UNASSESSED
     Code/engineering quality: PASS | FINDINGS | UNASSESSED

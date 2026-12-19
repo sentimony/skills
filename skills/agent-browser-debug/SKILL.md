@@ -2,7 +2,7 @@
 name: agent-browser-debug
 description: Experimental web app debugging through the agent-browser CLI - it opens pages, interacts by accessibility refs, and collects console, page errors, network, and screenshots as evidence. Local apps by default; a deployed one only on the owner's word. Use only when the user invokes /agent-browser-debug.
 metadata:
-  version: "0.0.14"
+  version: "0.0.15"
 license: MIT
 compatibility: Requires the agent-browser CLI in PATH and a browser installed by it
 ---
@@ -99,9 +99,11 @@ For the full command reference matching the installed version, read
    (an SVG shape, canvas, an invisible hover zone) is not reachable by selector, and Playwright
    syntax (`>> nth=`, `:has-text`) fails with `Element not found`: read its center with `eval` and
    `getBoundingClientRect()`, then `mouse move <x> <y>`.
+   First read `document.elementFromPoint(x, y)`: a top element that is not the expected one (a
+   transparent layer, an overlay, a control) is a finding for the report, not something to bypass.
    When `mouse move` brings no reaction, dispatch synthetic `pointermove` and `pointerover` events
-   on the element with `eval --stdin`, read the result from the DOM, and say in the report that
-   the event was simulated.
+   on that `elementFromPoint` element (the path a real pointer takes) with `eval --stdin`, read the
+   result from the DOM, and mark the row "not confirmed by a real mouse".
    For an action that writes to the clipboard, replace it before the click with
    `eval --stdin`:
    `Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; } }, configurable: true })`,
@@ -143,7 +145,9 @@ For the full command reference matching the installed version, read
   it is `hidden`, timing conclusions are coarse: say so in the report. agent-browser 0.39
   has no flag that makes the page visible (`skills get core --full` names none), so for a
   check that depends on exact time, tell the user it belongs in `playwright-debug`, where
-  `page.clock` advances time deterministically.
+  `page.clock` advances time deterministically. A synthetic wheel (`mouse wheel`) in a hidden tab does
+  not prove scrolling: never run it as a series; after the first hang (a timeout, `daemon may be
+  busy`) stop and say in the report that the user checks the scrolling.
 - **Render delay.** To measure when something appears (a tooltip on hover, a lazy value), set a
   `MutationObserver` before the action with `eval --stdin < file.js`, appending add and remove
   timestamps to `window.__log`; after the action read `JSON.stringify(window.__log)`. The numbers
@@ -162,18 +166,24 @@ user usually names a port (`127.0.0.1:9222`) or asks for `--auto-connect`.
 
 1. Keep the private `AGENT_BROWSER_SESSION` and connect with `--cdp <port>` (or
    `--auto-connect`) plus `--pin-tab`, so commands never jump to the user's tabs.
-2. Work only in a tab this session opened: `agent-browser tab new '<url>'`. On 0.39.0 the first
-   `tab new` after connecting may time out although the tab exists. Check the own tab with
-   `agent-browser get url` in the pinned session. `tab list` prints the titles and URLs of all
-   the user's tabs, some with access tokens in the query: run it only after such a timeout, as
-   `tab list --json` filtered to the own URL or `targetId`, and never carry the full list into
-   the conversation or the report. Without that check a repeated `tab new` multiplies tabs.
+2. Work only in a tab this session opened: `agent-browser tab new '<url>'`, which prints the URL,
+   not the id. On 0.39.0 the first `tab new` after connecting may time out although the tab exists,
+   and it waits for the user to confirm Chrome's prompt: wait with `session info` or `get url` in
+   the pinned session, never a `tab list` loop. Without that check a repeated `tab new`
+   multiplies tabs. `tab list` prints the titles and URLs of all the user's tabs, some with access
+   tokens in the query: use it only to get ids, filtered to the `[tN]` ids before the output
+   reaches the conversation or the report. Take the ids before `tab new` and right after it, with no
+   pause; the difference is the own tabs (one `tab new` can add several). Close them at once with
+   `tab close <id>`, never a bare `tab close`; when an id is unknown, say so in the report before
+   closing.
 3. The network is real and carries the user's session. Agree on long observations (a watch of
    several minutes) first: they load the service's rate limits.
 4. A tab opened this way is often in the background: read `document.visibilityState` after
-   `tab new`. When it is `hidden`, Chrome does not paint frames, so an animated chart stops on an
-   intermediate frame and `screenshot --full` returns a stale state. For animated pages take a
-   loop of plain `screenshot` calls (each pushes a frame, with a `resize` event after
+   `tab new` and before each series of actions, since the user can switch tabs mid-check. On
+   `hidden` pause the series, ask the user to bring the tab back or end the run, and mark the
+   measurements taken after the switch as unreliable. Chrome does not paint frames in a hidden tab,
+   so an animated chart stops on an intermediate frame and `screenshot --full` returns a stale
+   state. For animated pages take a loop of plain `screenshot` calls (each pushes a frame, with a `resize` event after
    `set viewport`) until two consecutive frames are identical.
 5. Finish by closing the own tabs and detaching, as in Workflow step 8. Report that the mode was
    the user's Chrome.
@@ -218,6 +228,9 @@ To compare a local page with a reference page:
 4. Report a table of reference, local and difference for each measurement, and list
    separately the differences that need no fix (defects of the reference, locale, the
    page shell).
+5. A colour on an open page comes from
+   `agent-browser eval "getComputedStyle(document.querySelector('<sel>')).stroke"` (or `fill`,
+   `color`), not from reading a hex off a screenshot.
 
 ## Deployed app behind an access gateway
 
@@ -254,6 +267,9 @@ service headers on every request, so:
 - `frame` does not enter a cross-origin iframe (`Frame not found`). Measure it from outside
   (`getBoundingClientRect()` of the iframe, its `scrolling` attribute) and with a screenshot,
   and present any conclusion about scrolling inside it as visual.
+- A state that stays broken across screenshots in a `hidden` tab is a finding, not throttling:
+  reproduce it locally by serving the same HTML copy inside an `<iframe>` (routes with `fulfill`;
+  `frame` cannot enter the original) and hand that check to `playwright-debug`.
 - Expected headless noise: dev-server connection messages, GPU or WebGL warnings,
   unsupported permissions-policy features.
 

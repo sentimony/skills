@@ -2,7 +2,7 @@
 name: plan-crafting
 description: Multi-step implementation plan from an approved design or settled requirements. Use when a plan is needed before code changes.
 metadata:
-  version: "0.0.36"
+  version: "0.0.37"
 license: MIT
 ---
 
@@ -221,11 +221,11 @@ fail that test, and each one makes the plan defective:
    invariants and test scenarios.
 
 Names must resolve too: every type, function or method a step mentions is defined in some
-task of the same plan.
+task of the same plan or named as an existing symbol by its exact file and name.
 
 For each test code block, include exact inline definitions for every helper it calls. Treat the test file as empty unless the plan names an existing helper's exact file and signature; do not imply factories, async iterables, mock repositories, or row mappers.
 
-Draw fixture values from real repository data: actual identifiers, dates, and rows the code already handles, not invented shapes.
+Keep fixture values faithful to the shape and constraints of real repository data (identifier formats, date ranges, row structure), but use synthetic values; never copy confidential or personal rows into the plan.
 
 ## When There Is No Test Seam
 
@@ -244,7 +244,7 @@ check does not dispatch a subagent.
 2. Find and repair every forbidden placeholder described above.
 3. Cross-check names, types, properties, and signatures between tasks. For example, a later
    call to `archiveInvoice()` must not replace an earlier `storeInvoice()` by accident.
-4. **Symbol closure:** Read every code block as though its task were assigned alone. Define every nonstandard function, helper, type, and method in that task or an earlier task; do not leave test helpers such as `fakeRepository`, `event`, or row mappers implied.
+4. **Symbol closure:** Read every code block as though its task were assigned alone. Define every new function, helper, type, and method in that task or an earlier task, and give an existing one by its exact file and symbol; a third-party dependency needs a confirmed API and version, not its code. Do not leave test helpers such as `fakeRepository`, `event`, or row mappers implied.
 
 5. **Consumers:** Every deleted or moved artifact has a line naming its consumers.
 

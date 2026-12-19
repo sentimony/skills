@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.15] - 2026-12-19 - [0.0.125]
+
+### Changed
+
+1. Step 6 reads `document.elementFromPoint` first, treats a foreign top element as a finding, dispatches the synthetic event on that element and marks the row "not confirmed by a real mouse"; "Hidden page" says not to run a synthetic wheel as a series and to leave scrolling to the user after the first hang; "Reading the evidence" sends a stable broken state in a hidden tab to a local iframe reproduction in `playwright-debug` (ihororlovskyi/skills-aiassist#331).
+2. "User's browser over CDP" waits for Chrome's prompt with `session info` or `get url`, takes tab ids from before/after snapshots filtered to ids, closes only `tab close <id>`, and reads `visibilityState` before each series (ihororlovskyi/skills-aiassist#328).
+3. "Visual comparison" points to `getComputedStyle` through `eval` for colours (ihororlovskyi/skills-aiassist#125).
+
 ## [0.0.14] - 2026-12-11 - [0.0.124]
 
 ### Added

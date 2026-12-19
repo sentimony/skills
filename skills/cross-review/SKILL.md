@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.27"
+  version: "0.0.28"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
@@ -170,7 +170,8 @@ standard exclusions, and the fingerprint and appends them to the brief:
 - `--target working-tree BASE` - `git diff BASE` with selected untracked files; the
   default for the final review, including after `inline-plan-dev` when the plan, spec, or
   fixes are still uncommitted, and for a later round with uncommitted fixes;
-- `--target range BASE..HEAD` - committed changes only;
+- `--target range BASE..HEAD` - committed changes only; BASE must be an ancestor of HEAD,
+  checked with `git merge-base --is-ancestor` (the case is in `implementation-brief.md`);
 - `--target working-tree` - uncommitted changes against `HEAD`, the usual boundary of a
   change made from conversation requests;
 - `--target tree HEAD` - the whole tree.
@@ -287,6 +288,9 @@ IDs, severities, and locations, or states that there are none. A result without 
 and coverage is incomplete; exit code 0 alone proves neither. When `UNASSESSED` verdicts
 come only from such a missing imported instruction file (step 5), finish the round with
 `resume` and that explanation, not a new `run`, and say so.
+A runner stderr line `result lacks <fields>` also calls for a `resume` (text in
+[cli-runtime.md](cli-runtime.md)). The host sets `target_current` from its own step 4 recheck
+before the handoff and ignores the value a reviewer without a shell reports.
 
 With two reviewers, check each result on its own, show a run report and the verdicts for
 each, then collect all findings for intake in one list. Prefix each finding ID

@@ -161,7 +161,7 @@ One section per run, appended at the end:
 ## <YYYY-MM-DD HH:MM> - <host>
 
 - <rule the next agent should follow>
-  - Target: <file and section (the repository's own file by default), other repository path, global file only for what no repository needs, or check/hook/test>
+  - Target: <file and section (the repository's own file by default), other repository path, global file only for what no repository needs, the source file of a skill whose installed copy links into this root, or check/hook/test>
 ```
 
 The imported file carries only the rule and its target: it loads in every session and

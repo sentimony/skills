@@ -236,3 +236,33 @@ context cost. When a rule that other repositories need too is copied into the re
 add an explicit line for the cost of two copies and who watches them for divergence. State
 direction only - do not invent token percentages without an actual measurement.
 ```
+
+## Repeated audit
+
+An audit run again in the same session, or after an earlier report the user can show,
+repeats the mechanical work in full (`instruction_refs.py`, `agents_chain_size.py`, the
+size counts) and reports a delta instead of a second full report:
+
+```
+## Agent Context Audit (repeat of <earlier report or run>)
+
+### Closed
+Findings of the earlier report that no longer hold, each with the evidence now
+(the line, the new size, the merged change).
+
+### New
+Findings the earlier report lacked, in the full finding shape (file, evidence, action).
+
+### Unchanged
+Findings that still hold, one line each with the evidence of this run.
+
+### Carried over, not re-checked
+Findings kept from the earlier report without a new check in this run, each naming what
+was not re-read (for example "global files not re-read"). Never list one under Closed,
+New or Unchanged.
+```
+
+The surface map, the chain sizes (before and after) and the coverage statement are given
+in full for the files this run read. When the audit runs on a branch whose open PR
+already carries instruction edits, say so in the surface map and compare the chain sizes
+with the default branch.
