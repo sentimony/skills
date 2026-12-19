@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.31] - 2026-12-13 - [0.0.125]
+
+### Changed
+
+- The pull request arguments are `pr-d` (the pull request ends as a draft) and `pr-r` (it ends ready for review); the old `pr` and `pr-draft` are accepted in this version as `pr-r` and `pr-d`, with a report line naming the new form. The Arguments section says what each state means: a draft cannot be merged and leaves the start of review and merge to the owner, a ready one can be merged once checks and reviews pass and often starts the review automation.
+- The session scope argument is `ses`, shorter to type beside `repo`; the old `session` (and `--only-this session`; `--only-this ses` works too) is accepted in this version as `ses`, with a report line naming the new form.
+- All three of `push`, `pr-d` and `pr-r` write the title and description as a pull request prepared for squash merge: `push` now refreshes the title and description of an open pull request of the branch and keeps its draft or ready state, opens none (the report then says "no open pull request; none opened"), checks the `gh` account after the push and before that lookup (a failed check leaves the branch pushed and refreshes nothing), and reads the squash settings when it refreshed one; on a host other than github.com it updates an open merge request the same way by the project's procedure.
+
 ## [0.0.30] - 2026-12-11 - [0.0.124]
 
 ### Changed

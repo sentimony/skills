@@ -26,7 +26,7 @@ nothing, and the session's files stay in place in the original checkout.
 6. Report the new branch, the worktree path and that the original checkout still holds
    the same changes uncommitted; removing them or the worktree is the user's decision.
 
-## Commits (step 1 clean tree and step 2 option 1, with `push`, `pr` or `pr-draft`)
+## Commits (step 1 clean tree and step 2 option 1, with `push`, `pr-d` or `pr-r`)
 
 Used when the session's commits sit unpushed on a branch whose pull request was already
 squash-merged. Only commits that `origin/<default>` lacks move; the original branch stays
