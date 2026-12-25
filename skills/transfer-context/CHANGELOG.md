@@ -5,6 +5,12 @@ All notable changes to this skill will be documented in this file.
 Entries before 0.0.12 were written in the `sentimony/cross-agent` repository; later entries end
 with the `sentimony/skills` release that shipped the version.
 
+## [0.0.17] - 2026-12-25 - [0.0.126]
+
+1. The slash command takes the short forms `-s`, `-r [<path|id>]` and `-c` for `save`, `resume` and `check`; `argument-hint` is `[save|-s | resume|-r [<path|id>] | check|-c]`. The script and its subcommands are unchanged.
+2. The `description` also triggers on the question whether the context is full enough to move to a new session, and excludes writing a prompt to paste into another running session.
+3. Save step 4 and Resume step 2 are split into numbered sub-steps; every condition is kept and no behavior changes.
+
 ## [0.0.16] - 2026-12-11 - [0.0.124]
 
 1. Resume says the verdict, `fresh` included, compares only the Git state of the checkpoint's worktree, and that claims about state outside it are checked before use and named in the report as not covered. Save records such claims in `State`, one line each with its check command, and `checkpoint-format.md` describes the form. `resume-check` is unchanged and does not print these claims (ihororlovskyi/skills-aiassist#338).
