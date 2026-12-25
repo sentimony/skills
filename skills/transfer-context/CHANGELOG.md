@@ -10,6 +10,7 @@ with the `sentimony/skills` release that shipped the version.
 1. The slash command takes the short forms `-s`, `-r [<path|id>]` and `-c` for `save`, `resume` and `check`; `argument-hint` is `[save|-s | resume|-r [<path|id>] | check|-c]`. The script and its subcommands are unchanged.
 2. The `description` also triggers on the question whether the context is full enough to move to a new session, and excludes writing a prompt to paste into another running session.
 3. Save step 4 and Resume step 2 are split into numbered sub-steps; every condition is kept and no behavior changes.
+4. `migration.md` names the install and remove steps without `npx skills` commands, which the skills.sh Snyk audit reported as an unverifiable external dependency (W012).
 
 ## [0.0.16] - 2026-12-11 - [0.0.124]
 
