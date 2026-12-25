@@ -5,6 +5,13 @@ All notable changes to this skill will be documented in this file.
 Entries before 0.0.12 were written in the `sentimony/cross-agent` repository; later entries end
 with the `sentimony/skills` release that shipped the version.
 
+## [0.0.17] - 2026-12-25 - [0.0.126]
+
+1. The slash command takes the short forms `-s`, `-r [<path|id>]` and `-c` for `save`, `resume` and `check`; `argument-hint` is `[save|-s | resume|-r [<path|id>] | check|-c]`. The script and its subcommands are unchanged.
+2. The `description` also triggers on the question whether the context is full enough to move to a new session, and excludes writing a prompt to paste into another running session. It grows from 168 to 283 characters (`skl-x cst`: about 61 to about 100 tokens). The two versions were compared against trigger cases by reading, not by a live run: requests to save, resume or check a checkpoint and to hand work to a new session match both; "is the context full enough to start a new session" matches only the new one; "write a prompt to paste into the other session" could match the old "hand work to a new session" wording and is excluded by the new one.
+3. Save step 4 and Resume step 2 are split into numbered sub-steps; every condition is kept and no behavior changes.
+4. `migration.md` names the install and remove steps without `npx skills` commands, which the skills.sh Snyk audit reported as an unverifiable external dependency (W012).
+
 ## [0.0.16] - 2026-12-11 - [0.0.124]
 
 1. Resume says the verdict, `fresh` included, compares only the Git state of the checkpoint's worktree, and that claims about state outside it are checked before use and named in the report as not covered. Save records such claims in `State`, one line each with its check command, and `checkpoint-format.md` describes the form. `resume-check` is unchanged and does not print these claims (ihororlovskyi/skills-aiassist#338).

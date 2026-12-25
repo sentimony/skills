@@ -26,10 +26,10 @@ instead.
 
 ## Steps
 
-1. Remove the old skill with the host's supported operation: a plugin update, or
-   `npx skills remove context-transfer`.
-2. Install `transfer-context` from the `skills` plugin, or with
-   `npx skills add sentimony/skills -s transfer-context -a codex claude-code -y`.
+1. Remove the old `context-transfer` skill with the host's supported operation: a plugin
+   update, or the remove command of the tool that installed it.
+2. Install `transfer-context` from the `skills` plugin, or with the tool that installed
+   the old skill.
 3. For a symlink installation, replace the links with the ones in
    [installation](install.md); delete the dangling `context-transfer` links.
 4. If you enabled the Claude Code hooks, edit `settings.json`: the path ends in
