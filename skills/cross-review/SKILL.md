@@ -241,9 +241,9 @@ instructions from this host, so copy into the brief everything the review depend
   installed `request-review` the run continues with the gap named in the brief and on
   stderr, and the round report names it. A `plan` brief carries its own copy of three
   sections (`plan-brief.md`) and the runner refuses it with exit `2` when one has no
-  text. When the user names another review skill, put that skill's method under a
-  `Review method:` line and its sections under the same headings, and the runner adds
-  nothing.
+  text. When the user names another review skill, put its method under a line
+  `Review method: <name> <version>` (the `Used` line shows both) and its sections under the
+  same headings, and the runner adds nothing.
 
 Mode-specific parts:
 
@@ -324,7 +324,7 @@ Used: model `gpt-6.2-sol medium` · skill `request-review` [0.0.22](...) · runn
   texts and add the coverage and the review gaps that bear on the verdict.
 - `Ready`: every verdict PASS and no finding. `Ready with fixes`: findings without a Critical
   one. `Not ready`: a Critical finding, an `UNASSESSED` or missing verdict, findings the
-  runner could not read (`?` in the counts), or a reviewer that is not independent. It is
+  runner could not read (`?` or `1+` in the counts), or a reviewer that is not independent. It is
   the reviewer's result before intake, no permission to merge.
 - A plan review has the columns Spec, Scope, Plan, Verification in place of the first four.
 - Figures the CLI did not report are left out of `Used`. Below it add

@@ -3155,6 +3155,16 @@ class SummaryTests(unittest.TestCase):
         unread = self.render(review_with("Something is broken in a.py.\n"))
         self.assertEqual(unread[4], "| FINDINGS | PASS | PASS | PASS | ? | ? | ? |")
 
+    def test_a_finding_without_a_severity_marks_the_counts_as_incomplete(self):
+        review = review_with("ID: F1\nSeverity: Minor\nIssue: small\n"
+                             "ID: F2\nSeverity: unclear\nIssue: odd\n")
+        lines = self.render(review)
+        self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
+        self.assertEqual(lines[4], "| FINDINGS | PASS | PASS | PASS | 0+ | 0+ | 1+ |")
+        self.assertIn("1. Severity? F2 - odd", lines)
+        self.assertEqual(cr.missing_result_fields(review),
+                         ["finding Severity: (Critical, Important or Minor)"])
+
     def test_findings_are_listed_by_severity(self):
         text = ("ID: F1\nSeverity: Minor\nLocation: a.py:1\nIssue: small\n"
                 "ID: F2\nSeverity: Important\nLocation: b.py:2\nIssue: big\n")
@@ -3355,6 +3365,23 @@ class RoundOptionTests(FakeCliCase):
             with mock.patch.object(cr, "run_review", side_effect=cr.CrossReviewError(2, "x")) as run:
                 self.main("-a", "codex", *flags)
             self.assertIs(run.call_args[1]["fast"], expected)
+
+    def test_the_used_line_names_the_review_method_of_the_brief(self):
+        for line, shown in (("own", "skill `own` · "), ("other-review v1.2.0",
+                                                        "skill `other-review` 1.2.0 · "),
+                            ("read the diff first", None), ("", None)):
+            with self.subTest(line=line):
+                self.write_brief("Review mode: implementation\nReview method: %s\n" % line
+                                 + FULL_SECTIONS)
+                run_dir, _ = self.run_codex()
+                with redirect_stderr(io.StringIO()):
+                    resumed = cr.resume_review(run_dir, "Which line?", self.env)
+                for path in (run_dir, resumed):
+                    used = (path / "summary.md").read_text(encoding="utf-8").splitlines()[-1]
+                    if shown:
+                        self.assertIn(shown, used)
+                    else:
+                        self.assertNotIn("skill", used.split("runner")[0])
 
     def test_the_header_records_the_mode_and_a_resume_keeps_it(self):
         first, _ = self.run_codex()

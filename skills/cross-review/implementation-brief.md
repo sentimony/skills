@@ -173,8 +173,10 @@ The runner reads them only from the skill directory next to its own, never from 
 in the brief. Without an installed `request-review` the run continues and the runner
 names the gap in the brief and on stderr; put it in the round report.
 
-When the user names another review skill, put its method under a `Review method:` line and
-its sections under the same four headings; the runner then adds nothing.
+When the user names another review skill, put its method under a line
+`Review method: <name> <version>` and its sections under the same four headings; the runner then
+adds nothing and shows that name and version in the `Used` line. Leave the version out when the
+skill has none.
 
 ## Follow-up rounds
 

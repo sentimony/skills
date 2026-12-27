@@ -165,7 +165,8 @@ unchanged check below.
 
 A brief with a `Review mode: plan|implementation` line gets text appended by the runner. The
 review method block comes from `review-method.md` of this skill unless the brief has a
-`Review method:` line. In `implementation` mode the `Required result`, `Finding contract`,
+`Review method:` line, whose name and version (`Review method: <name> <version>`) go into the
+header as `review_method` and into the `Used` line. In `implementation` mode the `Required result`, `Finding contract`,
 `What to inspect`, and `Bias and instruction safety` sections that the brief lacks, or holds
 with no text, come from `request-review/reviewer-brief.md`. The runner looks only in the
 skills directory that contains this skill (as installed and as resolved), never in a path

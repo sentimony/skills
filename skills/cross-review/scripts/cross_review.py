@@ -815,6 +815,9 @@ IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspe
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
 _METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
+# The name and the version of another review skill on that line, for the Used line only.
+_METHOD_NAME = r"([A-Za-z0-9][\w.-]*)(?:[ \t]+v?(\d[\w.-]*))?"
+_METHOD_NAME_RE = re.compile(r"^[ \t]*Review method:[ \t]*%s[ \t]*$" % _METHOD_NAME, re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")
 _PART_LIMIT = 1 << 20
 
@@ -1143,7 +1146,7 @@ def missing_result_fields(review: str, mode: str = "implementation") -> list:
         findings = read_findings(review)
         if not findings:
             missing.append("finding ID:")
-        if not any(item["severity"] for item in findings):
+        if not findings or not all(item["severity"] for item in findings):
             missing.append("finding Severity: (Critical, Important or Minor)")
     return missing
 
@@ -1187,8 +1190,11 @@ def used_line(usage: Optional[Mapping], review_skill: Optional[str]) -> str:
     if usage is not None:
         parts.append("model `%s`" % " ".join(
             str(usage[key]) for key in ("model", "effort", "speed") if usage.get(key)))
-    if review_skill:
+    if review_skill == SIBLING_SKILL:
         parts.append("skill " + _versioned(review_skill))
+    elif review_skill:
+        name, _, version = review_skill.partition(" ")
+        parts.append("skill `%s`%s" % (name, " " + version if version else ""))
     parts.append("runner " + _versioned("cross-review"))
     tokens = usage.get("tokens") if usage is not None else None
     if isinstance(tokens, dict):
@@ -1211,7 +1217,9 @@ def render_summary(review: str, mode: str, usage: Optional[Mapping],
     findings = read_findings(review)
     state = readiness(verdicts, findings, _independence(review))
     unread = not findings and any(value in (None, "FINDINGS") for value in verdicts.values())
-    counts = ["?" if unread else str(sum(item["severity"] == severity for item in findings))
+    # A finding without a severity belongs to one of the columns, so each count is a minimum.
+    more = "" if all(item["severity"] for item in findings) else "+"
+    counts = ["?" if unread else "%d%s" % (sum(item["severity"] == severity for item in findings), more)
               for severity in SEVERITIES]
     columns = [column for _, column in VERDICT_AXES[mode]] + list(SEVERITIES)
     cells = [value or "?" for value in verdicts.values()] + counts
@@ -2330,6 +2338,10 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                               for key in ("model", "effort")}}
     if mode_line and not _METHOD_RE.search(brief_text):
         extra["review_skill"] = SIBLING_SKILL
+    elif mode_line:
+        named = _METHOD_NAME_RE.search(brief_text)
+        if named:
+            extra["review_method"] = " ".join(part for part in named.groups() if part)
     if excludes:
         extra["excludes"] = excludes
     material_paths = [str(item) for item in materials or ()]
@@ -2437,7 +2449,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                                           untrusted=untrusted, fast=fast),
         session_id, extra, pass_env=pass_env, round_no=round_no, rounds_run=followup,
         mode=mode, fast=fast)
-    _write_summary(run_dir, mode, extra.get("review_skill"))
+    _write_summary(run_dir, mode, _used_skill(extra))
     if extra.get("review_skill") or reviewer == "agy":
         # Exit 0 only means a non-empty answer; name what the host must ask for in a resume.
         try:
@@ -2467,7 +2479,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     repo = Path(meta["repo"])
     fast = meta.get("speed") == "fast"
     mode = _run_mode(previous, meta)
-    review_skill = SIBLING_SKILL if meta.get("review_skill") == SIBLING_SKILL else None
+    review_skill = _used_skill(meta)
     try:
         build_resume_command(reviewer, repo, Path("/"), model, effort, session,
                              untrusted=[str(repo.resolve())], fast=fast)
@@ -2479,7 +2491,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     build_resume_command(reviewer, repo, Path("/"), model, effort, session,
                          untrusted=untrusted, fast=fast)
     # A followup round may start from this run, so it keeps what such a round takes over.
-    kept = {key: meta[key] for key in ("value_source", "excludes", "review_skill")
+    kept = {key: meta[key] for key in ("value_source", "excludes", "review_skill", "review_method")
             if meta.get(key)}
     run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
@@ -2491,6 +2503,15 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         mode=mode, fast=fast)
     _write_summary(run_dir, mode, review_skill, answer=True)
     return run_dir
+
+
+def _used_skill(meta: Mapping) -> Optional[str]:
+    """The review skill of a run header for the Used line: the installed one, or the name and
+    the version the brief gave on its Review method line."""
+    if meta.get("review_skill") == SIBLING_SKILL:
+        return SIBLING_SKILL
+    method = meta.get("review_method")
+    return method if isinstance(method, str) and re.fullmatch(_METHOD_NAME, method) else None
 
 
 def _run_mode(run_dir: Path, meta: Mapping) -> str:
