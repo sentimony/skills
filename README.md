@@ -50,7 +50,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.125
 | 14 | `verify-gate` <sup>[0.0.19](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
 | 15 | `branch-finish` <sup>[0.0.27](skills/branch-finish/SKILL.md)</sup> | Merge, push, open a PR or clean up verified work. |
 | 16 | `prose-craft` <sup>[0.0.13](skills/prose-craft/SKILL.md)</sup> | Edit prose to fit its reader. |
-| 17 | `dashfix` <sup>[0.0.21](skills/dashfix/SKILL.md)</sup> | Replace typographic dashes with the plain hyphen. |
+| 17 | `dashfix` <sup>[0.0.22](skills/dashfix/SKILL.md)</sup> | Replace typographic dashes with the plain hyphen. |
 | 18 | `negafix` <sup>[0.0.18](skills/negafix/SKILL.md)</sup> | Ban "it's not just X, it's Y" constructions. |
 | 19 | `skill-crafting` <sup>[0.0.16](skills/skill-crafting/SKILL.md)</sup> | Create, evaluate and retire agent skills. |
 | 20 | `echarts` <sup>[0.0.22](skills/echarts/SKILL.md)</sup> | Build and debug Apache ECharts charts. |

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.22] - 2026-12-27 - [0.0.126]
+
+### Fixed
+
+- `scripts/commit-msg` checks a line that starts with `#` when git keeps it: a message given with `-m` or `-F`, or a `commit.cleanup` that keeps comments. Before, such a line passed with any dash.
+- The hook follows `core.commentChar` and `core.commentString`, `auto` included, and ignores the diff that `git commit -v` shows below the scissors line.
+- The hook needs no perl: it uses `awk`, and a missing tool stops the commit with an error. Before, a system without perl let every message through in silence.
+- The install comment of the hook no longer assumes the folder of the skill. Reinstall the copies of the hook after this update.
+
+### Added
+
+- `SKILL.md`, "Enforcement", and the header of the hook name its known limits: the `--cleanup` option of a single commit, `core.commentChar=auto` and a diff typed below a scissors line by hand.
+- `scripts/test_commit_msg.py` runs real commits in a temporary repository.
+
 ## [0.0.21] - 2026-12-01 - [0.0.118]
 
 ### Changed
