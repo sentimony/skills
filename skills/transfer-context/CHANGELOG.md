@@ -5,6 +5,10 @@ All notable changes to this skill will be documented in this file.
 Entries before 0.0.12 were written in the `sentimony/cross-agent` repository; later entries end
 with the `sentimony/skills` release that shipped the version.
 
+## [0.0.18] - 2026-12-27 - [0.0.126]
+
+1. The short forms are plain letters, `s`, `r [<path|id>]` and `c`, instead of `-s`, `-r` and `-c`: they stand for commands, not options. `argument-hint` is `[s|save | r|resume [<path|id>] | c|check]`. The script and its subcommands are unchanged.
+
 ## [0.0.17] - 2026-12-25 - [0.0.126]
 
 1. The slash command takes the short forms `-s`, `-r [<path|id>]` and `-c` for `save`, `resume` and `check`; `argument-hint` is `[save|-s | resume|-r [<path|id>] | check|-c]`. The script and its subcommands are unchanged.
