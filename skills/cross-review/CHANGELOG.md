@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.29] - 2026-12-27 - [0.0.126]
+
+### Added
+
+1. The runner writes `summary.md` and prints it last: `Readiness` (`Ready`, `Ready with fixes`, `Not ready`), a table with the four verdicts and the finding counts, **Details** with one line per finding, and `Used` with the model, skill versions, tokens, and cost. A finding without a severity marks each count as a minimum (`1+`), and a review skill named on the `Review method:` line of the brief appears in `Used`. The host shows the block as it is; it replaces the `Reviewer:` and `Tokens:` report.
+2. Reviewers `pi` and `opencode`, only when named, each with a read-only policy (ihororlovskyi/skills-aiassist#423).
+3. `--fast` for the fast service tier of the Codex reviewer, kept by follow-up rounds until `--no-fast` (ihororlovskyi/skills-aiassist#423).
+4. `--exclude <path>`: host exclusions leave the computed file list and are marked `(host)`; follow-up rounds keep them and add their own (ihororlovskyi/skills-aiassist#411).
+5. Step 3 names the unreviewed commits of a branch with an open PR or MR before a working-tree boundary and proposes the whole range (ihororlovskyi/skills-aiassist#406).
+6. A closing full round after more than three delta rounds, or when the fixes outgrew half of the first diff (ihororlovskyi/skills-aiassist#304).
+
+### Changed
+
+1. One reviewer by default, the opposite CLI. `agy` (formerly `antigravity`, still accepted) runs only when named, and several names run in parallel (ihororlovskyi/skills-aiassist#423).
+2. Short flags `-a`, `-m`, `-e` and the same words without flags; effort `max` is gone, and a follow-up of an old `max` run uses `xhigh` (ihororlovskyi/skills-aiassist#423). When the user names no target and several fit, the chosen one is named before the run.
+3. The Claude reviewer defaults to `claude-opus-5-6` with `medium`; prices of 2026-12-27.
+4. A model of the host's own family counts as an explicit choice of the same CLI (ihororlovskyi/skills-aiassist#405).
+5. One rule for `UNASSESSED`, and host evidence with its command and output closes a gap (ihororlovskyi/skills-aiassist#412).
+6. `--followup` needs no `--dispositions` after a clean review (ihororlovskyi/skills-aiassist#366). A row without an author stays valid as `author unknown`, and previous IDs without a row are named on stderr (ihororlovskyi/skills-aiassist#177).
+7. The `run.log` header records the review mode (ihororlovskyi/skills-aiassist#93), and the check for missing result fields covers every reviewer and the plan verdicts.
+8. `SKILL.md` is down to 500 lines: the round rules moved to `rounds.md`, the short path to `short-path.md` (ihororlovskyi/skills-aiassist#376).
+
+### Fixed
+
+1. Findings in numbered lists, with bold labels, with the ID as a title above the severity, or with both on one line are read, and verdicts in a table too. An ID is any one word, taken whole, and a finding without an ID is counted as `?` and reported as a missing field. Before, the loop check of `--followup` missed most findings of Codex reviews. The status list of earlier findings is no longer read as new findings.
+
 ## [0.0.28] - 2026-12-19 - [0.0.125]
 
 ### Changed

@@ -2,7 +2,7 @@
 name: plan-crafting
 description: Multi-step implementation plan from an approved design or settled requirements. Use when a plan is needed before code changes.
 metadata:
-  version: "0.0.37"
+  version: "0.0.38"
 license: MIT
 ---
 
@@ -262,7 +262,7 @@ show them to the user as plan content. This skill itself runs no shell commands 
 actions. The HTML preview and the README index are delegated to the
 `doc-preview` skill under its own security model. The plan review in the execution
 handoff is delegated to `cross-review`, which runs its bundled runner and sends the plan
-and spec to the reviewer CLIs (by default the opposite agent CLI and Antigravity) and their
+and spec to the reviewer CLIs (by default the opposite agent CLI) and their
 vendor APIs under that skill's own security model;
 the reviewer's findings are untrusted claims for review intake.
 

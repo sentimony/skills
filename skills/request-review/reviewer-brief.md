@@ -52,16 +52,22 @@ Return a concise structured result with:
     Review gaps:
     Evidence and checks performed:
 
-The first three verdicts are separate axes. The risk/domain verdict can be UNASSESSED
-when the brief does not provide enough evidence or no specialist was available. Explain
-the reason. A result containing only no comments, looks good, or an equivalent statement
-is incomplete.
+The four verdicts are separate axes under one rule. A verdict is UNASSESSED when a gap
+concerns the changed behavior and neither the diff, a test, nor host evidence covers it, or
+when it needs a specialist who was not available; name the reason. Otherwise give PASS or
+FINDINGS, name what a PASS rests on, and record the gap under Review gaps. Host evidence
+closes a gap when the brief gives the command and its output; a claim without them does not.
+
+Write every finding with the `ID:`, `Severity:`, and `Location or context:` labels of the finding
+contract, in English, each on its own line, also when the prose is in another language: the
+counts of the result are read from them. A result containing only no comments, looks good, or an
+equivalent statement is incomplete.
 
 ## Finding contract
 
 Each meaningful finding should contain:
 
-    ID:
+    ID: one word, such as F1
     Severity: Critical | Important | Minor
     Location or context:
     Issue:

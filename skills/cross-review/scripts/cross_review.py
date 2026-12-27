@@ -6,9 +6,11 @@ invocation is an argv list meant for subprocess with shell=False.
 
 import argparse
 import fcntl
+import fnmatch
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import signal
@@ -28,24 +30,56 @@ DEPTH_VAR = "CROSS_REVIEW_DEPTH"
 # always passed explicitly so the reviewer's global config never wins. env_prefixes
 # name the variables its CLI needs for authentication and configuration. priced is
 # False for a reviewer whose cost is never known: its usage is complete with tokens
-# alone.
+# alone. env holds variables the runner sets for the child itself. fast says the CLI has
+# a fast service tier the runner can ask for. cumulative says that a resume reports the
+# usage of the whole session instead of this run.
+_OPENCODE_CONFIG = {
+    "$schema": "https://opencode.ai/config.json",
+    "share": "disabled",
+    "update": "disable",
+    "agents": {"cross-review": {
+        "description": "Read-only reviewer of the cross-review runner",
+        "mode": "primary",
+        # The last matching rule wins: everything is denied first, then reads are allowed.
+        "permissions": [
+            {"action": "*", "resource": "*", "effect": "deny"},
+            {"action": "read", "resource": "*", "effect": "allow"},
+            {"action": "glob", "resource": "*", "effect": "allow"},
+            {"action": "grep", "resource": "*", "effect": "allow"},
+            {"action": "read", "resource": "*.env", "effect": "deny"},
+            {"action": "read", "resource": "*.env.*", "effect": "deny"},
+            {"action": "external_directory", "resource": "*", "effect": "deny"},
+        ]}},
+}
 REVIEWERS = {
     "codex": {"cli": "codex", "model": "gpt-6.2-sol", "effort": "medium",
-              "env_prefixes": ("CODEX_", "OPENAI_"), "priced": True},
-    "claude-code": {"cli": "claude", "model": "claude-opus-5-5", "effort": "medium",
+              "env_prefixes": ("CODEX_", "OPENAI_"), "priced": True, "fast": True},
+    "claude-code": {"cli": "claude", "model": "claude-opus-5-6", "effort": "medium",
                     "env_prefixes": ("ANTHROPIC_", "CLAUDE_CONFIG_DIR",
                                      "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN"),
-                    "priced": True},
-    "antigravity": {"cli": "agy", "model": "gemini-4-carbon", "effort": "medium",
-                    "env_prefixes": ("AGY_", "GEMINI_API_KEY"), "priced": False},
+                    "priced": True, "cumulative": True},
+    "agy": {"cli": "agy", "model": "gemini-4-carbon", "effort": "medium",
+            "env_prefixes": ("AGY_", "GEMINI_API_KEY"), "priced": False, "cumulative": True},
+    "pi": {"cli": "pi", "model": "openai-codex/gpt-6.2-sol", "effort": "medium",
+           "env_prefixes": ("PI_CODING_AGENT_DIR",), "priced": True},
+    # The host's own OPENCODE_* settings stay out: they could replace the policy below.
+    "opencode": {"cli": "opencode", "model": "openai/gpt-6.2-sol", "effort": "medium",
+                 "env_prefixes": ("OPENCODE_API_KEY",), "priced": True,
+                 "env": {"OPENCODE_CONFIG_CONTENT": json.dumps(_OPENCODE_CONFIG),
+                         "OPENCODE_CONFIG_PROJECT_DISABLE": "1",
+                         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+                         "OPENCODE_DISABLE_AUTOUPDATE": "1"}},
 }
 DEFAULTS = {name: (spec["model"], spec["effort"]) for name, spec in REVIEWERS.items()}
-# run.log headers written before 0.0.75 name the Claude reviewer by its CLI.
-_LEGACY_AGENTS = {"claude": "claude-code"}
+# Former agent names, still read from the command line and from old run.log headers: the
+# Claude reviewer by its CLI (before 0.0.75) and agy by its product name (before 0.0.126).
+_LEGACY_AGENTS = {"claude": "claude-code", "antigravity": "agy"}
 
-# Every CLI accepts exactly these levels (codex model_reasoning_effort, claude and agy
-# --effort).
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Every CLI accepts these levels (codex model_reasoning_effort, claude and agy --effort,
+# pi --thinking, the opencode model variant).
+EFFORTS = ("low", "medium", "high", "xhigh")
+# Accepted before 0.0.126; a resume keeps the effort of the session it continues.
+_RESUME_EFFORTS = EFFORTS + ("max",)
 
 # The reviewer gets only these variables, the LC_* locale, its agent's env_prefixes,
 # CROSS_REVIEW_DEPTH, and names passed with --pass-env.
@@ -70,36 +104,50 @@ EXIT_INTERRUPTED = 130  # SIGINT or SIGTERM
 LOG_SCHEMA_VERSION = 1
 ARTIFACTS = ("brief.md", "review.md", "session.txt", "run.log")
 USAGE_FILE = "usage.json"
+SUMMARY_FILE = "summary.md"
 USAGE_SCHEMA_VERSION = 1
-# Claude and agy --output-format json land here first; review.md gets the parsed answer.
+# JSON stdout of these CLIs lands here first; review.md gets the parsed answer.
 CLAUDE_RAW = "claude-output.json"
 AGY_RAW = "agy-output.json"
-RAW_OUTPUTS = {"claude-code": CLAUDE_RAW, "antigravity": AGY_RAW}
+RAW_OUTPUTS = {"claude-code": CLAUDE_RAW, "agy": AGY_RAW, "pi": "pi-output.jsonl",
+               "opencode": "opencode-output.jsonl"}
 
-PRICES_AS_OF = "2026-12-07"
+PRICES_AS_OF = "2026-12-27"
 # Codex: USD per 1M tokens (input, cached input, output), standard tier.
 # Source: https://developers.openai.com/api/docs/pricing
-# gpt-5.6-sol carries promotional pricing at least through 2026-11-21; gpt-5.5 is the
-# under-272K-context price.
+# These are the short-context prices; gpt-5.5 is the under-272K-context price.
 PRICES = {
+    "gpt-6.3-astra": (8.00, 0.40, 40.00),
+    "gpt-6.2-astra": (8.00, 0.40, 40.00),
     "gpt-6.2-sol": (2.00, 0.10, 10.00),
+    "gpt-6.1-terra": (1.00, 0.05, 5.00),
     "gpt-6.1-sol": (2.00, 0.10, 10.00),
     "gpt-6-sol": (2.00, 0.20, 10.00),
     "gpt-6-astra": (10.00, 1.00, 50.00),
     "gpt-6-luna": (0.10, 0.01, 0.50),
-    "gpt-5.6-sol": (4.00, 0.40, 20.00),
+    "gpt-5.6-sol": (5.00, 0.50, 30.00),
     "gpt-5.6-terra": (2.00, 0.20, 12.00),
     "gpt-5.6-luna": (0.20, 0.02, 1.20),
     "gpt-5.5": (5.00, 0.50, 30.00),
     "gpt-5.3-codex": (1.75, 0.175, 14.00),
+}
+# The fast service tier costs this many times the standard price of the same page; a model
+# missing here has no known fast price.
+FAST_PRICE_FACTOR = {
+    "gpt-6.3-astra": 2, "gpt-6.2-astra": 2, "gpt-6.2-sol": 2, "gpt-6.1-terra": 2,
+    "gpt-6.1-sol": 2, "gpt-6-sol": 2, "gpt-6-astra": 2, "gpt-6-luna": 2,
+    "gpt-5.6-sol": 2, "gpt-5.6-terra": 2, "gpt-5.6-luna": 2, "gpt-5.5": 2.5,
 }
 # Claude: USD per 1M tokens (input, 5-minute cache write, cache hit, output). Fallback
 # only: the CLI-reported total_cost_usd wins when present. claude-haiku-5-5 is the
 # price for prompts up to 100K tokens.
 # Source: https://platform.claude.com/docs/en/about-claude/pricing
 CLAUDE_PRICES = {
+    "claude-fable-5-2": (8.00, 10.00, 0.20, 40.00),
     "claude-fable-5-1": (10.00, 12.50, 0.25, 50.00),
+    "claude-opus-5-6": (4.00, 5.00, 0.20, 20.00),
     "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
+    "claude-sonnet-5-6": (2.00, 2.50, 0.10, 10.00),
     "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),
     "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),
 }
@@ -139,6 +187,23 @@ _CLAUDE_POLICY = (
 # skills, and --print-timeout 0 pins the default wait for the whole turn.
 _AGY_POLICY = ("--disable-slash-commands", "--print-timeout", "0")
 
+# Pi: an allowlist of its four read tools, no MCP servers, extensions, skills, prompt
+# templates, or context files, and project-local files stay untrusted. Its read tool is
+# not confined to the repository.
+_PI_POLICY = (
+    "--tools", "read,grep,find,ls",
+    "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
+    "--no-context-files", "--no-approve",
+)
+
+# OpenCode: a private server, so the child environment (the read-only agent of
+# _OPENCODE_CONFIG, no project configuration) applies instead of a running service.
+_OPENCODE_POLICY = ("--standalone", "--archived", "--format", "json", "--agent", "cross-review")
+
+# Always explicit, so a tier in the user's global config never wins; "default" is the
+# standard tier, which every model accepts.
+_CODEX_TIER = {True: ("-c", 'service_tier="fast"'), False: ("-c", 'service_tier="default"')}
+
 # Codex sandbox tokens. exec resume has no -s and would inherit the user's global
 # sandbox, so read-only is forced through a config override there.
 _CODEX_RUN_SANDBOX = ("-s", "read-only")
@@ -146,6 +211,7 @@ _CODEX_RESUME_SANDBOX = ("-c", 'sandbox_mode="read-only"')
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _UUID_RE = re.compile(r"\A%s\Z" % _UUID)
+_OPENCODE_SESSION_RE = re.compile(r"\Ases_[A-Za-z0-9]+\Z")
 
 
 class _Terminated(BaseException):
@@ -192,7 +258,8 @@ def reviewer_environment(env: Mapping[str, str], reviewer: str = "codex",
     """Return the reviewer child's environment: the allowlist only, depth marker set.
 
     Kept: ENV_ALLOWLIST, LC_* locale variables, variables starting with the agent's
-    env_prefixes, and the explicit pass_env names. Everything else in the host
+    env_prefixes, the explicit pass_env names, and the values of the agent's own env,
+    which win over the host's. Everything else in the host
     environment, including unrelated secrets, stays out of the reviewer process.
     """
     prefixes = REVIEWERS[reviewer]["env_prefixes"]
@@ -200,6 +267,7 @@ def reviewer_environment(env: Mapping[str, str], reviewer: str = "codex",
     child = {key: value for key, value in env.items()
              if key in ENV_ALLOWLIST or key in extra or key.startswith("LC_")
              or key.startswith(prefixes)}
+    child.update(REVIEWERS[reviewer].get("env", {}))
     child[DEPTH_VAR] = "1"
     return child
 
@@ -215,14 +283,14 @@ def _require_agent(reviewer: str) -> None:
                                "agent must be one of: %s" % ", ".join(sorted(REVIEWERS)))
 
 
-def _validate_common(reviewer: str, model: str, effort: str) -> None:
+def _validate_common(reviewer: str, model: str, effort: str, efforts=EFFORTS) -> None:
     _require_agent(reviewer)
     _require_text("model", model)
     _require_text("effort", effort)
     # The fixed set also keeps effort safe inside the Codex -c TOML string.
-    if effort not in EFFORTS:
+    if effort not in efforts:
         raise CrossReviewError(EXIT_INVALID_INPUT,
-                               "effort must be one of: %s" % ", ".join(EFFORTS))
+                               "effort must be one of: %s" % ", ".join(efforts))
     # An option-like value would be read by the CLI as a flag.
     if model.startswith("-"):
         raise CrossReviewError(EXIT_INVALID_INPUT, "model looks like a command-line option")
@@ -230,6 +298,19 @@ def _validate_common(reviewer: str, model: str, effort: str) -> None:
 
 def _is_uuid(value) -> bool:
     return isinstance(value, str) and bool(_UUID_RE.match(value))
+
+
+def _is_session(reviewer: str, value) -> bool:
+    """True for a session id in the form the reviewer's CLI uses."""
+    if reviewer == "opencode":
+        return isinstance(value, str) and bool(_OPENCODE_SESSION_RE.match(value))
+    return _is_uuid(value)
+
+
+def _require_fast(reviewer: str, fast: bool) -> None:
+    if fast and not REVIEWERS[reviewer].get("fast"):
+        raise CrossReviewError(EXIT_INVALID_INPUT, "--fast is for %s only" % ", ".join(
+            name for name in sorted(REVIEWERS) if REVIEWERS[name].get("fast")))
 
 
 # Variables that would point git at another repository than the one under review.
@@ -423,7 +504,27 @@ def parse_target(tokens) -> tuple:
     return kind, ref
 
 
-def compute_target(repo: Path, kind: str, ref: Optional[str]) -> dict:
+def validate_excludes(paths) -> list:
+    """Repository-relative --exclude paths (a file, a directory, or a glob), normalized."""
+    found = []
+    for raw in paths or ():
+        # Git names a path without "." and empty components, and the match is literal.
+        path = posixpath.normpath(str(raw))
+        if (path == "." or path.startswith(("/", "-")) or ".." in str(raw).split("/")
+                or any(ord(ch) < 0x20 for ch in path)):
+            raise CrossReviewError(EXIT_INVALID_INPUT,
+                                   "--exclude needs a path inside the repository, got %r" % (raw,))
+        if path not in found:
+            found.append(path)
+    return found
+
+
+def is_host_exclusion(path: str, excludes) -> bool:
+    return any(path == item or path.startswith(item + "/") or fnmatch.fnmatchcase(path, item)
+               for item in excludes)
+
+
+def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> dict:
     """File list, standard exclusions, and fingerprint of a review target.
 
     range BASE..HEAD: committed changes between two commits, fingerprinted by both SHAs
@@ -466,14 +567,23 @@ def compute_target(repo: Path, kind: str, ref: Optional[str]) -> dict:
             except OSError:
                 untracked_hashes[path] = None
             files.append(path)
-    excluded = sorted(path for path in files if is_standard_exclusion(path))
+    excluded = sorted(path for path in set(files) if is_standard_exclusion(path)
+                      or is_host_exclusion(path, excludes))
     excluded += sorted(path for path, digest in untracked_hashes.items()
                        if digest is None and path not in excluded)
     in_scope = sorted(path for path in set(files) if path not in excluded)
     info["files"] = in_scope
     info["excluded"] = excluded
+    if excludes:
+        info["host_excludes"] = list(excludes)
     info["untracked_sha256"] = {path: untracked_hashes[path] for path in in_scope
                                 if untracked_hashes.get(path)}
+    # Part of the fingerprint only: the brief does not list these hashes, and a standard
+    # exclusion such as .env never gets one recorded.
+    hidden = {path: digest for path, digest in sorted(untracked_hashes.items())
+              if digest and path in excluded and not is_standard_exclusion(path)}
+    if hidden:
+        info["host_excluded_sha256"] = hidden
     return info
 
 
@@ -508,9 +618,16 @@ def format_target(repo: Path, info: Mapping) -> str:
         lines.append("Untracked %s sha256: %s" % (path, digest))
     lines += ["", "Files in scope (%d):" % len(info["files"])]
     lines += ["- %s" % path for path in info["files"]] or ["- none"]
-    lines += ["", "Excluded paths (%d) - do not read them; each is a coverage gap:"
-              % len(info["excluded"])]
-    lines += ["- %s" % path for path in info["excluded"]] or ["- none"]
+    host = info.get("host_excludes") or []
+    lines += ["", "Excluded paths found by the runner (%d) - do not read them; each is a "
+              "coverage gap:" % len(info["excluded"])]
+    lines += ["- %s%s" % (path, " (host)" if is_host_exclusion(path, host) else "")
+              for path in info["excluded"]] or ["- none"]
+    if host:
+        lines += ["", "Excluded by the host with --exclude, whether or not they changed: %s"
+                  % ", ".join(host)]
+    lines += ["", "Paths the host excludes elsewhere in this brief stay excluded too. A diff hash "
+              "above covers the whole boundary, excluded files included."]
     return "\n".join(lines) + "\n"
 
 
@@ -541,6 +658,17 @@ def format_documents(documents: Mapping) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _previous_excludes(meta: Mapping) -> list:
+    """--exclude paths from a previous run header; a malformed list is refused, because
+    dropping it would silently widen what the reviewer may read."""
+    previous = meta.get("excludes")
+    if previous is None:
+        return []
+    if not isinstance(previous, list) or not all(isinstance(item, str) for item in previous):
+        raise CrossReviewError(EXIT_INVALID_INPUT, "the previous run header has invalid excludes")
+    return validate_excludes(previous)
+
+
 def _previous_documents(meta: Mapping) -> dict:
     """Document paths from a previous run header; anything malformed is ignored."""
     previous = meta.get("documents")
@@ -560,7 +688,8 @@ FOLLOWUP_SECTION = """
 
 This is review round {round} of the same target. Below are the previous round's review
 and the disposition of each finding, with its author per row. A row marked `host` is the
-host agent's decision, not the owner's: do not attribute it to the owner, and raise a
+host agent's decision, not the owner's: do not attribute it to the owner. A row without an
+author has an unknown author: read it as the host's. Raise a
 finding the host rejected again when the evidence still supports it. For every previous
 finding, state its status on the current target: resolved, partially resolved, or not resolved,
 with evidence. Then review the current target for new findings as usual. A previous PASS does
@@ -577,6 +706,16 @@ not cover the current target.
 
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
+
+
+def _disposition_row(line: str, expected=()):
+    """The match (ID, rest) of a dispositions row: an ID of the previous review, the longest
+    one that fits, else a word with a final digit, since prose may start with `Note:`."""
+    known = "|".join(re.escape(ident) for ident in sorted(expected, key=len, reverse=True))
+    match = re.match(r"^\s*(?:[-*+]\s+)?(%s)\s*:(.*)$" % known, line) if known else None
+    return match or DISPOSITION_ROW.match(line)
+
+
 # The whole author block, parentheses balanced; a note or the owner's words may hold
 # balanced parentheses of their own.
 DISPOSITION_AUTHOR = re.compile(
@@ -635,15 +774,17 @@ def _author_block(decision: str):
     return None, None
 
 
-def validate_dispositions(text: str) -> None:
-    """Require an author on every `ID: disposition` row: `(host)`, `(host, <note>)`,
-    or `(owner <date>: ...)`."""
-    rows = 0
+def validate_dispositions(text: str, expected=()) -> list:
+    """Check the author of every `ID: disposition` row: `(host)`, `(host, <note>)`, or
+    `(owner <date>: ...)`. Return warnings: rows without an author, which stay valid as
+    `author unknown`, and the expected finding IDs that have no row. A malformed author
+    or a file without rows is invalid input."""
+    rows, warnings, unnamed = set(), [], []
     for line in text.splitlines():
-        match = DISPOSITION_ROW.match(line)
+        match = _disposition_row(line, expected)
         if not match:
             continue
-        rows += 1
+        rows.add(match.group(1))
         # The author follows the decision; the explanation after the first " - " outside
         # parentheses cannot supply it.
         decision = _decision_part(match.group(2))
@@ -657,13 +798,20 @@ def validate_dispositions(text: str) -> None:
                 EXIT_INVALID_INPUT,
                 "dispositions row %s: author \"%s\" is not in the accepted form; use %s"
                 % (match.group(1), block, AUTHOR_FORMS))
-        raise CrossReviewError(
-            EXIT_INVALID_INPUT,
-            "dispositions row %s has no author: add %s after the decision"
-            % (match.group(1), AUTHOR_FORMS))
+        unnamed.append(match.group(1))
     if not rows:
         raise CrossReviewError(EXIT_INVALID_INPUT,
-                               "the dispositions file has no `ID: decision (author)` rows")
+                               "the dispositions file has no `ID: decision (author)` rows%s"
+                               % ("; the previous review has: %s" % ", ".join(expected)
+                                  if expected else ""))
+    if unnamed:
+        warnings.append("dispositions author unknown for %s: add %s after the decision"
+                        % (", ".join(unnamed), AUTHOR_FORMS))
+    absent = [ident for ident in expected if ident not in rows]
+    if absent:
+        warnings.append("dispositions have no row for %s of the previous review; use the IDs of "
+                        "its review.md" % ", ".join(absent))
+    return warnings
 
 
 # Reviewer-brief parts the runner supplies, so the host does not copy them by hand.
@@ -676,6 +824,9 @@ IMPLEMENTATION_SECTIONS = ("Required result", "Finding contract", "What to inspe
 PLAN_SECTIONS = ("Required result", "Finding contract", "Bias and instruction safety")
 _MODE_RE = re.compile(r"^[ \t]*Review mode:[ \t]*(plan|implementation)[ \t]*$", re.M)
 _METHOD_RE = re.compile(r"^[ \t]*Review method:", re.M)
+# The name and the version of another review skill on that line, for the Used line only.
+_METHOD_NAME = r"([A-Za-z0-9][\w.-]*)(?:[ \t]+v?(\d[\w.-]*))?"
+_METHOD_NAME_RE = re.compile(r"^[ \t]*Review method:[ \t]*%s[ \t]*$" % _METHOD_NAME, re.M)
 _HEADING_RE = re.compile(r"^## +(.+?) *$")
 _PART_LIMIT = 1 << 20
 
@@ -835,46 +986,114 @@ def _previous_materials(meta: Mapping) -> list:
             and os.path.isabs(item["path"])]
 
 
-_FINDING_ID = re.compile(r"^(?:[-+]\s*)?ID\s*:\s*([A-Za-z][\w.-]*\d+)\b", re.I)
-_FINDING_SEVERITY = re.compile(r"^(?:[-+]\s*)?Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
-_FINDING_LOCATION = re.compile(r"^(?:[-+]\s*)?Location(?: or context)?\s*:\s*(.*)$", re.I)
+# Reviewers number their lists, bold the labels, and put the ID and the severity on one
+# line ("1. **F-06 | Severity: Critical**"), so a line is read without its markup.
+_ID = r"([A-Za-z][\w.-]*\d+)"
+_NO_ID = "?"  # a finding whose ID the reviewer left out
+# The contract asks for one word: it is taken whole, without the punctuation after it.
+_FINDING_ID = re.compile(r"^ID\s*:\s*(?!(?:none|n/a|немає)(?![\w-]))([\w#][^\s|]*?)[.,;:]*(?=[\s|]|$)",
+                         re.I)
+_FINDING_HEADER = re.compile(r"^%s\b.*\bSeverity\s*:" % _ID, re.I)
+_FINDING_SEVERITY = re.compile(r"(?:^|[^\w])Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
+# "#### F1. title" or "**F1**" right above the severity line.
+_FINDING_TITLE = re.compile(r"^(?:#{1,6}\s+|(?:[-*+]\s+|\d+[.)]\s+)?\*\*)[\W_]*%s\b" % _ID)
+_FINDING_START = re.compile(r"^(?:[^|:]{1,40}\|\s*)?Severity\s*:", re.I)
+_FINDING_LOCATION = re.compile(r"^Location(?: or context)?\s*:\s*(.*)$", re.I)
+_FINDING_LINK = re.compile(r"^(?:[^\W\d_][\w ]{0,30}:\s*)?(\[[^\]]+\]\([^)]*\).*)$")
+_FINDING_ISSUE = re.compile(r"^Issue\s*:\s*(.+)$", re.I)
+_FINDING_CLOSED = re.compile(r"^(?:Status|Статус)\s*:\s*(?:resolved|closed)\b", re.I)
+_FINDINGS_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _FINDING_PATH = re.compile(r"(?:\./)*\.?[\w@+~-][\w@+~./-]*\.[A-Za-z0-9]+")
 _ACCEPTED_WORD = re.compile(r"(?<!\bnot )\b(?:accept(?:ed)?|partial(?:ly)?)\b", re.I)
 
 
-def parse_findings(review: str) -> list:
-    """[(id, severity, file)] from the finding contract lines of a review.md; best effort:
-    a finding whose lines do not follow the contract has no file and is not counted."""
-    found, current = [], None
+def _plain(raw: str) -> str:
+    """A Markdown line without emphasis, code marks, and its list marker."""
+    line = raw.replace("*", "").replace("`", "").strip()
+    return re.sub(r"^(?:[-+]|\d+[.)])\s+", "", line)
+
+
+def _after_label(raw: str) -> str:
+    """The text after `Label:` with its own Markdown kept, such as `w * h`."""
+    return raw.split(":", 1)[1].lstrip("* ").rstrip()
+
+
+def _findings_section(review: str) -> str:
+    """The text under the Findings heading, severity subheadings included, so the status
+    list of earlier findings is not read as new ones; the whole review without one."""
+    kept, level = [], None
+    seen = fence = False
     for raw in review.splitlines():
-        line = raw.replace("*", "").replace("`", "").strip()
-        match = _FINDING_ID.match(line)
+        if raw.lstrip().startswith("```"):
+            fence = not fence
+        match = None if fence else _FINDINGS_HEADING.match(raw.strip())
         if match:
-            current = {"id": match.group(1), "severity": None, "file": None}
-            found.append(current)
+            title = _plain(match.group(2)).rstrip(":").lower()
+            if title in ("findings", "new findings"):
+                level, seen = len(match.group(1)), True
+                continue
+            if (level is not None and len(match.group(1)) <= level
+                    and not re.match(r"(critical|important|minor)\b", title)):
+                level = None
+        if level is not None:
+            kept.append(raw)
+    return "\n".join(kept) if seen else review
+
+
+def read_findings(review: str) -> list:
+    """The findings of a review.md as dicts with id, severity, file, location, and issue;
+    best effort: a part that does not follow the finding contract stays None. A finding
+    marked resolved is the status of an earlier one and is left out."""
+    found, current, above = [], None, ""
+    for raw in _findings_section(review).splitlines():
+        if not raw.strip():
             continue
+        line, title, above = _plain(raw), _FINDING_TITLE.match(above), raw.strip()
+        match = _FINDING_ID.match(line) or _FINDING_HEADER.match(line)
+        if match and current and current["id"] == _NO_ID and not (
+                current["location"] or current["issue"]):
+            current["id"] = match.group(1)
+        elif match or (_FINDING_START.match(line) and (current is None or current["severity"])):
+            named = match or title
+            current = {"id": named.group(1) if named else _NO_ID, "severity": None, "file": None,
+                       "location": None, "issue": None, "closed": False}
+            found.append(current)
         if current is None:
             continue
-        match = _FINDING_SEVERITY.match(line)
-        if match and current["severity"] is None:
-            current["severity"] = match.group(1).capitalize()
+        severity = _FINDING_SEVERITY.search(line)
+        if severity and current["severity"] is None:
+            current["severity"] = severity.group(1).capitalize()
+        if match or severity:
             continue
-        match = _FINDING_LOCATION.match(line)
-        if match and current["file"] is None:
-            path = _FINDING_PATH.search(match.group(1))
+        if _FINDING_CLOSED.match(line):
+            current["closed"] = True
+        issue = _FINDING_ISSUE.match(line)
+        if issue and current["issue"] is None:
+            current["issue"] = _after_label(raw)
+        place = _FINDING_LOCATION.match(line) or _FINDING_LINK.match(line)
+        if place and current["location"] is None:
+            current["location"] = (_after_label(raw) if _FINDING_LOCATION.match(line)
+                                   else place.group(1))
+            path = _FINDING_PATH.search(place.group(1))
             if path:
                 name = path.group(0)
                 while name.startswith("./"):
                     name = name[2:]
                 current["file"] = name or None
-    return [(item["id"], item["severity"], item["file"]) for item in found]
+    return [item for item in found if not item["closed"]]
 
 
-def accepted_ids(disposition_text: str) -> set:
+def parse_findings(review: str) -> list:
+    """[(id, severity, file)] of read_findings; a finding without a file is not counted
+    by the loop check."""
+    return [(item["id"], item["severity"], item["file"]) for item in read_findings(review)]
+
+
+def accepted_ids(disposition_text: str, expected=()) -> set:
     """IDs of dispositions rows decided accepted or partial; the author is not read."""
     ids = set()
     for line in disposition_text.splitlines():
-        match = DISPOSITION_ROW.match(line)
+        match = _disposition_row(line, expected)
         if not match:
             continue
         decision = _decision_part(match.group(2))
@@ -892,8 +1111,9 @@ def loop_streak(previous_meta: Mapping, review: str, disposition_text: str) -> d
     loop = previous_meta.get("loop")
     prior = loop.get("streak") if isinstance(loop, dict) else None
     prior = prior if isinstance(prior, dict) else {}
-    accepted = accepted_ids(disposition_text)
-    files = {path for ident, severity, path in parse_findings(review)
+    findings = parse_findings(review)
+    accepted = accepted_ids(disposition_text, [ident for ident, _, _ in findings])
+    files = {path for ident, severity, path in findings
              if path and severity in ("Critical", "Important") and ident in accepted}
     streak = {}
     for path in sorted(files):
@@ -902,66 +1122,183 @@ def loop_streak(previous_meta: Mapping, review: str, disposition_text: str) -> d
     return streak
 
 
-_VERDICT_AXES = ("Requirements/spec compliance", "Scope compliance",
-                 "Code/engineering quality", "Risk/domain concerns")
-_VERDICT_VALUE = r"\s*(PASS|FINDINGS|UNASSESSED)\b"
+# (the verdict line of the brief, its column in the summary table) per review mode.
+VERDICT_AXES = {
+    "implementation": (("Requirements/spec compliance", "Requirements"),
+                       ("Scope compliance", "Scope"),
+                       ("Code/engineering quality", "Code"),
+                       ("Risk/domain concerns", "Risk")),
+    "plan": (("Spec compliance", "Spec"), ("Scope compliance", "Scope"),
+             ("Plan soundness", "Plan"), ("Verification adequacy", "Verification")),
+}
+SEVERITIES = ("Critical", "Important", "Minor")
 
 
-def missing_result_fields(review: str) -> list:
+def read_verdicts(review: str, mode: str = "implementation") -> dict:
+    """{verdict line name: PASS | FINDINGS | UNASSESSED | None} for the mode's four verdicts,
+    from `name: value` lines or a table row `| name | value |`."""
+    text = "\n".join(_plain(raw).lstrip("| ") for raw in review.splitlines())
+    verdicts = {}
+    for axis, _ in VERDICT_AXES[mode]:
+        match = re.search(r"^%s\s*[:|]\s*(PASS|FINDINGS|UNASSESSED)\b" % re.escape(axis),
+                          text, re.I | re.M)
+        verdicts[axis] = match.group(1).upper() if match else None
+    return verdicts
+
+
+def _independence(review: str) -> Optional[str]:
+    text = "\n".join(_plain(raw).lstrip("| ") for raw in review.splitlines())
+    match = re.search(r"^Independence\s*[:|]\s*(\w+)", text, re.I | re.M)
+    return match.group(1).lower() if match else None
+
+
+def missing_result_fields(review: str, mode: str = "implementation") -> list:
     """Names of the required result fields a review.md lacks (best effort).
 
-    Checks the Independence line, the four verdict lines, and the finding contract lines
-    (ID:, Severity:). The finding lines are required only when a verdict says FINDINGS or
-    a verdict is missing, so a clean review that states no findings is not flagged.
+    Checks the Independence line, the four verdicts of the mode, and the finding contract
+    parts (ID, Severity). A finding is required only when a verdict says FINDINGS or a
+    verdict is missing, so a clean review that states no findings is not flagged; a finding
+    that is there needs its severity under any verdict.
     """
-    lines = [raw.replace("*", "").replace("`", "").strip().lstrip("-+ ")
-             for raw in review.splitlines()]
-    text = "\n".join(lines)
-    missing, any_findings = [], False
-    if not re.search(r"^Independence\s*:\s*\S", text, re.I | re.M):
+    missing = []
+    if _independence(review) is None:
         missing.append("Independence")
-    for axis in _VERDICT_AXES:
-        match = re.search(r"^%s\s*:%s" % (re.escape(axis), _VERDICT_VALUE), text, re.I | re.M)
-        if match is None:
-            missing.append("verdict: " + axis)
-        elif match.group(1).upper() == "FINDINGS":
-            any_findings = True
-    if any_findings or any(item.startswith("verdict: ") for item in missing):
-        if not any(_FINDING_ID.match(line) for line in lines):
-            missing.append("finding ID:")
-        if not any(_FINDING_SEVERITY.match(line) for line in lines):
-            missing.append("finding Severity: (Critical, Important or Minor)")
+    verdicts = read_verdicts(review, mode)
+    missing += ["verdict: " + axis for axis, value in verdicts.items() if value is None]
+    findings = read_findings(review)
+    unread = not findings and any(value in (None, "FINDINGS") for value in verdicts.values())
+    if unread or any(item["id"] == _NO_ID for item in findings):
+        missing.append("finding ID:")
+    if unread or not all(item["severity"] for item in findings):
+        missing.append("finding Severity: (Critical, Important or Minor)")
     return missing
+
+
+READINESS_MARKS = {"Ready": "✓", "Ready with fixes": "✓", "Not ready": "✗"}
+SKILL_PAGE = "https://www.skills.sh/sentimony/skills/%s"
+
+
+def readiness(verdicts: Mapping, findings, independence: Optional[str]) -> str:
+    """Not ready: a verdict is UNASSESSED or missing, a Critical finding, a FINDINGS verdict
+    whose findings cannot be read, or a reviewer that is not independent. Ready with
+    fixes: any other finding. Ready: every verdict PASS and no finding."""
+    values = list(verdicts.values())
+    if (any(value in (None, "UNASSESSED") for value in values)
+            or any(item["severity"] in (None, "Critical") for item in findings)
+            or ("FINDINGS" in values and not findings)
+            or independence != "independent"):
+        return "Not ready"
+    return "Ready with fixes" if findings else "Ready"
+
+
+def _skill_version(skill: str) -> Optional[str]:
+    """metadata.version of this skill or of an installed sibling, else None."""
+    dirs = [_own_dir()] if skill == "cross-review" else [base / skill for base in _skills_dirs()]
+    for directory in dirs:
+        match = re.search(r'^\s+version:\s*"?([\w.-]+)"?\s*$',
+                          _read_part(directory / "SKILL.md") or "", re.M)
+        if match:
+            return match.group(1)
+    return None
+
+
+def _versioned(skill: str) -> str:
+    version = _skill_version(skill)
+    return "`%s`%s" % (skill, " [%s](%s)" % (version, SKILL_PAGE % skill) if version else "")
+
+
+def used_line(usage: Optional[Mapping], review_skill: Optional[str]) -> str:
+    """Model, review skill, runner, tokens, and cost of the run; unknown figures are left out."""
+    parts = []
+    if usage is not None:
+        parts.append("model `%s`" % " ".join(
+            str(usage[key]) for key in ("model", "effort", "speed") if usage.get(key)))
+    if review_skill == SIBLING_SKILL:
+        parts.append("skill " + _versioned(review_skill))
+    elif review_skill:
+        name, _, version = review_skill.partition(" ")
+        parts.append("skill `%s`%s" % (name, " " + version if version else ""))
+    parts.append("runner " + _versioned("cross-review"))
+    tokens = usage.get("tokens") if usage is not None else None
+    if isinstance(tokens, dict):
+        parts.append("`{:,d} tokens`".format(tokens["input"] + tokens["output"]))
+    if usage is not None and usage.get("cost_usd") is not None:
+        parts.append("`$%.4f`" % usage["cost_usd"])
+    return "Used: " + " · ".join(parts)
+
+
+def render_summary(review: str, mode: str, usage: Optional[Mapping],
+                   review_skill: Optional[str], review_path: Path,
+                   answer: bool = False) -> str:
+    """The Markdown result the host shows to the user as is: readiness, the verdict table
+    with finding counts, one line per finding, and the Used line. answer marks a resume: a
+    text without any verdict is then an answer to a question and gets the Used line only."""
+    used = used_line(usage, review_skill)
+    verdicts = read_verdicts(review, mode)
+    if answer and not any(verdicts.values()):
+        return used + "\n"
+    findings = read_findings(review)
+    state = readiness(verdicts, findings, _independence(review))
+    unread = not findings and any(value in (None, "FINDINGS") for value in verdicts.values())
+    # A finding without a severity belongs to one of the columns, so each count is a minimum.
+    more = "" if all(item["severity"] for item in findings) else "+"
+    counts = ["?" if unread else "%d%s" % (sum(item["severity"] == severity for item in findings), more)
+              for severity in SEVERITIES]
+    columns = [column for _, column in VERDICT_AXES[mode]] + list(SEVERITIES)
+    cells = [value or "?" for value in verdicts.values()] + counts
+    lines = ["Readiness: **%s** %s" % (state, READINESS_MARKS[state]), "",
+             "| %s |" % " | ".join(columns), "|%s" % (" --- |" * len(columns)),
+             "| %s |" % " | ".join(cells), "", "**Details**", ""]
+    order = {severity: number for number, severity in enumerate(SEVERITIES)}
+    for number, item in enumerate(
+            sorted(findings, key=lambda item: order.get(item["severity"], -1)), 1):
+        lines.append("%d. %s %s%s%s" % (
+            number, item["severity"] or "Severity?", item["id"],
+            " - " + item["location"] if item["location"] else "",
+            " - " + item["issue"] if item["issue"] else ""))
+    if unread:
+        lines.append("The review does not follow the required result format; ask for the missing "
+                     "fields with resume.")
+    elif not findings:
+        lines.append("No findings.")
+    lines += ["", "Full review: `%s`" % review_path, "", used]
+    return "\n".join(lines) + "\n"
 
 
 def build_run_command(reviewer: str, repo: Path, run_dir: Path,
                       model: str, effort: str, session_id: str,
-                      untrusted=None) -> list:
+                      untrusted=None, fast: bool = False) -> list:
     """Build the argv for a fresh review run.
 
     Codex reads the brief from stdin ("-") and writes the final message to
     run_dir/review.md. Claude reads the brief from stdin, runs with cwd=repo,
-    and uses the runner-generated session_id. Antigravity reads the brief from stdin,
-    runs with cwd=repo, and reports its own conversation id, so session_id is unused.
-    untrusted lists the paths forced to an untrusted Codex project; None computes them
-    from repo.
+    and uses the runner-generated session_id; so does Pi. Antigravity and OpenCode read
+    the brief from stdin, run with cwd=repo, and report their own session id, so
+    session_id is unused. untrusted lists the paths forced to an untrusted Codex project;
+    None computes them from repo. fast asks Codex for its fast service tier.
     """
     _validate_common(reviewer, model, effort)
+    _require_fast(reviewer, fast)
     if not Path(repo).is_dir():
         raise CrossReviewError(EXIT_INVALID_INPUT, "repo is not a directory: %s" % repo)
 
-    if reviewer == "antigravity":
+    if reviewer == "agy":
         return _agy_command(model, effort)
+    if reviewer == "opencode":
+        return _opencode_command(model, effort)
     if reviewer == "codex":
         if untrusted is None:
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "--json"] + list(_CODEX_RUN_SANDBOX)
-                + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort,
-                   "-c", _codex_untrusted_override(untrusted),
+                + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort]
+                + list(_CODEX_TIER[bool(fast)])
+                + ["-c", _codex_untrusted_override(untrusted),
                    "-C", str(repo), "-o", str(Path(run_dir) / "review.md"), "-"])
 
     if not _is_uuid(session_id):
         raise CrossReviewError(EXIT_INVALID_INPUT, "session_id must be a UUID")
+    if reviewer == "pi":
+        return _pi_command(model, effort) + ["--session-id", session_id]
     return (["claude", "-p", "--output-format", "json", "--model", model, "--effort", effort]
             + list(_CLAUDE_POLICY)
             + ["--session-id", session_id])
@@ -969,25 +1306,33 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
 
 def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
                          model: str, effort: str, session_id: str,
-                         untrusted=None) -> list:
+                         untrusted=None, fast: bool = False) -> list:
     """Build the argv for a follow-up in an existing reviewer session.
 
     The caller runs it with cwd=repo. Codex resume has no -s/-C flags and would
     inherit a permissive sandbox, so read-only is forced through -c sandbox_mode.
-    Never uses --last: the session is always the explicit UUID. untrusted works as
-    in build_run_command.
+    Never uses --last: the session is always the explicit id. Pi resumes with --session,
+    which fails on an unknown id, while --session-id would start a new session. untrusted
+    and fast work as in build_run_command.
     """
-    _validate_common(reviewer, model, effort)
-    if not _is_uuid(session_id):
-        raise CrossReviewError(EXIT_NO_SESSION, "session id is missing or not a UUID")
+    _validate_common(reviewer, model, effort, _RESUME_EFFORTS)
+    _require_fast(reviewer, fast)
+    if not _is_session(reviewer, session_id):
+        raise CrossReviewError(EXIT_NO_SESSION, "session id is missing or not in the form %s uses"
+                               % reviewer)
 
-    if reviewer == "antigravity":
+    if reviewer == "agy":
         return _agy_command(model, effort) + ["--conversation", session_id]
+    if reviewer == "opencode":
+        return _opencode_command(model, effort) + ["--session", session_id]
+    if reviewer == "pi":
+        return _pi_command(model, effort) + ["--session", session_id]
     if reviewer == "codex":
         if untrusted is None:
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "resume", "--json", "-m", model,
                  "-c", 'model_reasoning_effort="%s"' % effort]
+                + list(_CODEX_TIER[bool(fast)])
                 + list(_CODEX_RESUME_SANDBOX)
                 + ["-c", _codex_untrusted_override(untrusted)]
                 + ["-o", str(Path(run_dir) / "review.md"), session_id, "-"])
@@ -1001,6 +1346,15 @@ def _agy_command(model: str, effort: str) -> list:
     # No -p: it takes the next token as the prompt, and the brief comes on stdin.
     return (["agy", "--output-format", "json", "--model", model, "--effort", effort]
             + list(_AGY_POLICY))
+
+
+def _pi_command(model: str, effort: str) -> list:
+    return ["pi", "-p", "--mode", "json", "--model", model, "--thinking", effort] + list(_PI_POLICY)
+
+
+def _opencode_command(model: str, effort: str) -> list:
+    # The effort is the model variant; an unknown one fails with exit 1.
+    return ["opencode", "run"] + list(_OPENCODE_POLICY) + ["--model", "%s#%s" % (model, effort)]
 
 
 def _count(mapping, key) -> int:
@@ -1080,16 +1434,17 @@ def parse_codex_session(log: str) -> Optional[str]:
     return parse_codex_events(log)["session"]
 
 
-def codex_cost(model: str, tokens: Mapping[str, int]) -> Optional[float]:
+def codex_cost(model: str, tokens: Mapping[str, int], fast: bool = False) -> Optional[float]:
     """Approximate USD for a Codex run from PRICES; None for a model not in the table.
 
     input already includes cached tokens and output already includes reasoning
     tokens, so neither subset is added again.
     """
     price = PRICES.get(model)
-    if price is None:
+    factor = FAST_PRICE_FACTOR.get(model) if fast else 1
+    if price is None or factor is None:
         return None
-    input_price, cached_price, output_price = price
+    input_price, cached_price, output_price = (value * factor for value in price)
     uncached = max(tokens["input"] - tokens["cached_input"], 0)
     total = (uncached * input_price + tokens["cached_input"] * cached_price
              + tokens["output"] * output_price) / 1_000_000
@@ -1215,6 +1570,120 @@ def parse_antigravity_output(raw: str):
     return text, info
 
 
+def _json_lines(raw: str):
+    for line in raw.splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def _positive_cost(value) -> Optional[float]:
+    """A reported cost above zero; a subscription or an unpriced model reports 0."""
+    return value if type(value) in (int, float) and 0 < value < float("inf") else None
+
+
+def _event_info() -> dict:
+    return {"tokens": None, "cost_usd": None, "session": None, "status": None, "error": None,
+            "denied": []}
+
+
+def _add_usage(info: dict, total: dict, usage, counts, cost) -> bool:
+    """Add one step's (key, value) counts; False marks the usage of the run unknown."""
+    if counts is None:
+        return False
+    for key, value in counts:
+        total[key] += value
+    cost = _positive_cost(cost)
+    if cost is not None:
+        info["cost_usd"] = (info["cost_usd"] or 0.0) + cost
+    return True
+
+
+def parse_pi_output(raw: str):
+    """Split pi --mode json into (review text, info), or (None, None) without its events.
+
+    The answer is the text of the last assistant message, which must end with stopReason
+    "stop": pi exits 0 also when the provider refused the model. input excludes cache
+    reads and writes there, so they are added back.
+    """
+    info, total, text, known, seen = _event_info(), _zero_tokens(), None, True, False
+    for event in _json_lines(raw):
+        if event.get("type") == "session" and _is_uuid(event.get("id")):
+            info["session"] = info["session"] or event["id"]
+        message = event.get("message")
+        if (event.get("type") != "message_end" or not isinstance(message, dict)
+                or message.get("role") != "assistant"):
+            continue
+        seen = True
+        info["status"] = message.get("stopReason")
+        info["error"] = message.get("errorMessage") or None
+        content = message.get("content")
+        text = "".join(str(part.get("text") or "") for part in content
+                       if isinstance(part, dict) and part.get("type") == "text") \
+            if isinstance(content, list) else ""
+        usage = message.get("usage")
+        counts = None
+        if _valid_counts(usage, ("input", "output"), ("cacheRead", "cacheWrite", "reasoning")):
+            read, written = _count(usage, "cacheRead"), _count(usage, "cacheWrite")
+            counts = (("input", usage["input"] + read + written), ("cached_input", read),
+                      ("cache_write", written), ("output", usage["output"]),
+                      ("reasoning", _count(usage, "reasoning")))
+        cost = usage.get("cost") if isinstance(usage, dict) else None
+        known = _add_usage(info, total, usage, counts,
+                           cost.get("total") if isinstance(cost, dict) else None) and known
+    if not seen:
+        return None, None
+    info["tokens"] = total if known else None
+    if info["cost_usd"] is not None:
+        info["cost_usd"] = round(info["cost_usd"], 4) if known else None
+    return text if info["status"] == "stop" and text.strip() else None, info
+
+
+def parse_opencode_output(raw: str):
+    """Split opencode run --format json into (review text, info), or (None, None).
+
+    The answer is the text of the last message that has any. Its output count excludes
+    reasoning and its input count excludes the cache, so both are added back.
+    """
+    info, total, texts, known, seen = _event_info(), _zero_tokens(), {}, True, False
+    for event in _json_lines(raw):
+        part = event.get("part") if isinstance(event.get("part"), dict) else {}
+        kind = event.get("type")
+        if kind in ("step_start", "text", "tool_use", "step_finish", "error"):
+            seen = True
+        if info["session"] is None and _is_session("opencode", event.get("sessionID")):
+            info["session"] = event["sessionID"]
+        if kind == "error":
+            error = event.get("error")
+            info["error"] = str(error.get("message") if isinstance(error, dict) else error)
+        elif kind == "text" and isinstance(part.get("text"), str):
+            texts.setdefault(part.get("messageID"), []).append(part["text"])
+        elif kind == "step_finish":
+            info["status"] = part.get("reason")
+            tokens = part.get("tokens")
+            cache = tokens.get("cache") if isinstance(tokens, dict) else None
+            counts = None
+            if (_valid_counts(tokens, ("input", "output"), ("reasoning",))
+                    and _valid_counts(cache if cache is not None else {}, (), ("read", "write"))):
+                cache = cache or {}
+                read, written = _count(cache, "read"), _count(cache, "write")
+                thought = _count(tokens, "reasoning")
+                counts = (("input", tokens["input"] + read + written), ("cached_input", read),
+                          ("cache_write", written), ("output", tokens["output"] + thought),
+                          ("reasoning", thought))
+            known = _add_usage(info, total, tokens, counts, part.get("cost")) and known
+    if not seen:
+        return None, None
+    info["tokens"] = total if known else None
+    if info["cost_usd"] is not None:
+        info["cost_usd"] = round(info["cost_usd"], 4) if known else None
+    text = "\n\n".join(list(texts.values())[-1]) if texts else ""
+    return text if info["error"] is None and info["status"] == "stop" and text.strip() else None, info
+
+
 def _valid_total(total) -> bool:
     if not isinstance(total, dict):
         return False
@@ -1320,31 +1789,38 @@ def _target_total(cost_usd, rounds_previous, round_no) -> dict:
 def build_usage(reviewer: str, model: str, effort: str, tokens, cost_usd, skills,
                 previous_run=None, previous=None, session=None,
                 expected_session=None, round_no: int = 1,
-                rounds_previous=None) -> dict:
+                rounds_previous=None, fast: bool = False) -> dict:
     """Assemble the usage.json record of one run.
 
-    cost_usd is the CLI-reported cost and is used for claude only; the codex cost
-    comes from PRICES, and the antigravity cost is always unknown. previous is the
+    cost_usd is the CLI-reported cost and is used for claude, pi, and opencode; the codex
+    cost comes from PRICES, which is also the fallback for a provider/model of the other
+    two, and the agy cost is always unknown. previous is the
     parsed usage.json of previous_run, or None when it is missing or unreadable, which
-    marks the session total incomplete. On a claude or antigravity resume tokens and
+    marks the session total incomplete. On a claude or agy resume tokens and
     cost_usd are the cumulative session figures the CLI reports; session and
     expected_session are the reported and the resumed session ids (see resume_usage).
     """
     priced = REVIEWERS[reviewer]["priced"]
-    # Claude and agy report cumulative usage on resume; codex reports this run only.
-    if reviewer != "codex" and previous_run is not None:
+    # Claude and agy report cumulative usage on resume; the others report this run only.
+    if REVIEWERS[reviewer].get("cumulative") and previous_run is not None:
         session_total = _resume_total(tokens, cost_usd, previous, priced)
         tokens, cost_usd, _ = resume_usage(tokens, cost_usd, previous, session,
                                            expected_session, reviewer)
     else:
         session_total = None
     if reviewer == "codex":
-        cost_usd = codex_cost(model, tokens) if tokens is not None else None
+        cost_usd = codex_cost(model, tokens, fast) if tokens is not None else None
         basis = "price-table" if cost_usd is not None else "unknown"
         skills, note = sorted(skills), "detected from SKILL.md reads"
-    elif reviewer == "antigravity":
+    elif reviewer == "agy":
         cost_usd, basis = None, "unknown"
         skills, note = [], "not detected"
+    elif reviewer in ("pi", "opencode"):
+        basis = "cli-list" if cost_usd is not None else "unknown"
+        if cost_usd is None and tokens is not None:
+            cost_usd = codex_cost(model.rsplit("/", 1)[-1], tokens)
+            basis = "price-table" if cost_usd is not None else "unknown"
+        skills, note = [], "disabled by policy"
     else:
         basis = "cli-list" if cost_usd is not None else "unknown"
         if cost_usd is None and tokens is not None:
@@ -1356,6 +1832,7 @@ def build_usage(reviewer: str, model: str, effort: str, tokens, cost_usd, skills
         "reviewer": reviewer,
         "model": model,
         "effort": effort,
+        "speed": "fast" if fast else None,
         "skills": skills,
         "skills_note": note,
         "tokens": tokens,
@@ -1368,29 +1845,6 @@ def build_usage(reviewer: str, model: str, effort: str, tokens, cost_usd, skills
         "round": round_no,
         "target_total": _target_total(cost_usd, rounds_previous, round_no),
     }
-
-
-def format_usage_line(usage: Mapping) -> str:
-    """Multi-line ASCII summary for stdout; missing data reads as unknown.
-
-    Separators are ASCII so a non-UTF-8 stdout prints them unchanged; the host's run
-    report renders its own typography from usage.json.
-    """
-    lines = []
-    reviewer = str(usage.get("reviewer"))
-    model = str(usage.get("model"))
-    effort = usage.get("effort")
-    lines.append("Reviewer: %s | %s | effort %s" % (reviewer, model, effort))
-
-    tokens = usage.get("tokens")
-    if isinstance(tokens, dict):
-        lines.append("Tokens: {:,d} in ({:,d} cached) | {:,d} out ({:,d} reasoning)".format(
-            tokens["input"], tokens["cached_input"], tokens["output"], tokens["reasoning"]))
-    else:
-        lines.append("Tokens: unknown")
-
-    # model and effort may hold any non-option text; keep stdout printable in a C locale.
-    return "\n".join(lines).encode("ascii", "replace").decode("ascii")
 
 
 def _timestamp() -> str:
@@ -1559,7 +2013,7 @@ def _load_previous_run(run_dir: Path):
         session = _read_private_file(run_dir / "session.txt", 4096).decode("utf-8").strip()
     except (OSError, ValueError) as exc:
         raise unavailable("session.txt unreadable (%s)" % exc)
-    if not _is_uuid(session):
+    if not _is_session(meta["reviewer"], session):
         raise unavailable("session.txt has no valid session id")
     return meta, session
 
@@ -1578,7 +2032,7 @@ def _record_usage(run_dir: Path, log_fd: int, reviewer: str, model: str, effort:
                   tokens, cost_usd, skills, previous_run: Optional[Path],
                   note: Optional[str] = None, session: Optional[str] = None,
                   expected_session: Optional[str] = None, round_no: int = 1,
-                  rounds_run: Optional[Path] = None) -> None:
+                  rounds_run: Optional[Path] = None, fast: bool = False) -> None:
     """Write usage.json. Metrics are optional: no failure here, including a failed
     diagnostic write, may change the review outcome."""
     log = {"run.log": log_fd}
@@ -1591,8 +2045,8 @@ def _record_usage(run_dir: Path, log_fd: int, reviewer: str, model: str, effort:
         usage = build_usage(reviewer, model, effort, tokens, cost_usd, skills,
                             previous_run=previous_run, previous=previous,
                             session=session, expected_session=expected_session,
-                            round_no=round_no, rounds_previous=rounds_previous)
-        if reviewer != "codex" and previous_run is not None:
+                            round_no=round_no, rounds_previous=rounds_previous, fast=fast)
+        if REVIEWERS[reviewer].get("cumulative") and previous_run is not None:
             note = resume_usage(tokens, cost_usd, previous, session,
                                 expected_session, reviewer)[2] or note
         if not _known(usage["tokens"], usage["cost_usd"], REVIEWERS[reviewer]["priced"]):
@@ -1608,15 +2062,16 @@ def _record_usage(run_dir: Path, log_fd: int, reviewer: str, model: str, effort:
 
 
 def _settle_raw_output(run_dir: Path, review_fd: int, reviewer: str):
-    """Move the claude or agy JSON answer into review.md; return (text, usage).
+    """Move the JSON answer of a RAW_OUTPUTS CLI into review.md; return (text, usage).
 
     A parsed answer: review.md gets it and the raw file is removed. Anything else:
     review.md gets the raw stdout for diagnosis, the raw file stays, and text is None.
     """
     raw_path = Path(run_dir) / RAW_OUTPUTS[reviewer]
     raw = _read_private_file(raw_path, 1 << 26).decode("utf-8", "replace")
-    parse = parse_claude_output if reviewer == "claude-code" else parse_antigravity_output
-    text, usage = parse(raw)
+    parsers = {"claude-code": parse_claude_output, "agy": parse_antigravity_output,
+               "pi": parse_pi_output, "opencode": parse_opencode_output}
+    text, usage = parsers[reviewer](raw)
     os.write(review_fd, (raw if text is None else text).encode("utf-8"))
     if text is not None:
         os.unlink(raw_path)
@@ -1635,11 +2090,12 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
              env: Mapping[str, str], build, session_id: Optional[str],
              extra_header: Optional[dict] = None,
              previous_run: Optional[Path] = None, pass_env=(), round_no: int = 1,
-             rounds_run: Optional[Path] = None) -> Path:
+             rounds_run: Optional[Path] = None, mode: str = "unspecified",
+             fast: bool = False) -> Path:
     """Create a run directory, spawn the reviewer, and settle its artifacts.
 
     build(run_dir) returns the argv. session_id is what session.txt records unless
-    Codex prints a newer id or agy reports its conversation id. Unexpected OSError: environment (run root) -> 2,
+    Codex prints a newer id or agy or OpenCode reports its own. Unexpected OSError: environment (run root) -> 2,
     runtime after the run directory exists -> 22.
     """
     executable = _require_cli(reviewer)
@@ -1662,10 +2118,11 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         header = {
             "schema_version": LOG_SCHEMA_VERSION,
             "reviewer": reviewer,
-            "mode": "unspecified",
+            "mode": mode,
             "repo": str(repo),
             "model": model,
             "effort": effort,
+            "speed": "fast" if fast else None,
             "round": round_no,
             "pass_env": list(pass_env),
             "cli_version": _cli_version(executable, child_env),
@@ -1705,7 +2162,11 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
             if raw_usage is not None:
                 tokens, cost_usd = raw_usage["tokens"], raw_usage["cost_usd"]
                 reported_session = raw_usage.get("session")
-        if reviewer == "antigravity" and raw_usage is not None:
+        if reviewer in ("pi", "opencode") and raw_usage is not None:
+            session_id = reported_session or session_id
+            if raw_usage["error"]:
+                _log(fds["run.log"], "%s error: %s" % (reviewer, json.dumps(raw_usage["error"])))
+        if reviewer == "agy" and raw_usage is not None:
             # agy names its own conversation; on resume it silently starts a new one
             # when the id is unknown, which the check after _record_usage reports.
             session_id = reported_session or session_id
@@ -1732,12 +2193,20 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         _record_usage(run_dir, fds["run.log"], reviewer, model, effort, tokens, cost_usd,
                       skills, previous_run, usage_note, session=reported_session,
                       expected_session=expected_session, round_no=round_no,
-                      rounds_run=rounds_run)
+                      rounds_run=rounds_run, fast=fast)
 
         if returncode != 0:
             raise CrossReviewError(EXIT_REVIEWER_FAILED,
                                    "%s exited with status %d" % (reviewer, returncode), run_dir)
-        if reviewer == "antigravity":
+        if reviewer in ("pi", "opencode"):
+            if raw_usage is not None and raw_usage["error"]:
+                raise CrossReviewError(EXIT_REVIEWER_FAILED, "%s reported an error: %s"
+                                       % (reviewer, raw_usage["error"]), run_dir)
+            if raw_text is None:
+                _log(fds["run.log"], "%s output has no final answer" % reviewer)
+                raise CrossReviewError(EXIT_EMPTY_RESULT,
+                                       "%s returned no final answer" % reviewer, run_dir)
+        if reviewer == "agy":
             if raw_usage is not None and raw_usage["status"] != "SUCCESS":
                 raise CrossReviewError(EXIT_REVIEWER_FAILED,
                                        "agy reported status %s" % raw_usage["status"], run_dir)
@@ -1751,7 +2220,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
             if raw_text is None:
                 _log(fds["run.log"], "agy output is not JSON with a non-empty response")
                 raise CrossReviewError(EXIT_EMPTY_RESULT,
-                                       "antigravity returned no response%s"
+                                       "agy returned no response%s"
                                        % (" (a tool call was denied)"
                                           if raw_usage and raw_usage["denied"] else ""),
                                        run_dir)
@@ -1806,7 +2275,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                followup: Optional[Path] = None, dispositions: Optional[Path] = None,
                pass_env=(), documents: Optional[Mapping[str, Optional[str]]] = None,
                materials=(), continue_after_loop: bool = False,
-               drop_materials: bool = False) -> Path:
+               drop_materials: bool = False, fast: Optional[bool] = None,
+               excludes=()) -> Path:
     """Run one review and return the absolute run directory.
 
     target holds --target tokens; followup is the run directory of the previous round,
@@ -1819,7 +2289,10 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     the review (a proposal not yet applied): hashed every round, in the fingerprint,
     and a followup round without new ones rehashes the previous round's unless drop_materials is set. A brief
     with a Review mode line gets the review method and the request-review sections it
-    lacks (reviewer_brief_additions). A followup round stops with code 2 when accepted
+    lacks (reviewer_brief_additions). fast asks for the fast service tier and excludes
+    names repository paths kept out of the review; a followup round of the same agent
+    takes both over unless they are given (fast=False turns the tier off). dispositions
+    may be left out when the previous review has no findings. A followup round stops with code 2 when accepted
     Critical or Important findings fell in one file two rounds in a row, unless
     continue_after_loop. Raises CrossReviewError with an exit code;
     run_dir is attached once it exists.
@@ -1828,9 +2301,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     pass_env = validate_pass_env(pass_env)
     previous_meta, round_no = None, 1
     given = {"model": model is not None, "effort": effort is not None}
-    if (followup is None) != (dispositions is None):
-        raise CrossReviewError(EXIT_INVALID_INPUT,
-                               "--followup and --dispositions go together")
+    if followup is None and dispositions is not None:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "--dispositions needs --followup")
     if followup is not None:
         followup = Path(followup).absolute()
         previous_meta = _load_run_header(followup, EXIT_INVALID_INPUT, "follow up on")
@@ -1858,22 +2330,43 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                 model = previous_meta["model"]
             else:
                 effort = previous_meta["effort"]
+                if effort == "max":
+                    effort = "xhigh"
+                    print("cross-review: effort max of the previous run is no longer accepted, "
+                          "using xhigh", file=sys.stderr)
+        if fast is None:
+            fast = previous_meta.get("speed") == "fast"
+    fast = bool(fast)
+    excludes = validate_excludes(excludes)
+    if previous_meta is not None:
+        excludes = validate_excludes(_previous_excludes(previous_meta) + excludes)
     model = default_model if model is None else model
     effort = default_effort if effort is None else effort
     repo = Path(repo).resolve()
-    session_id = str(uuid.uuid4()) if reviewer == "claude-code" else None
+    session_id = str(uuid.uuid4()) if reviewer in ("claude-code", "pi") else None
     # Validate everything (including argv) before touching the filesystem: inputs,
     # then the CLI lookup, then the Codex trust paths, and only then the run directory.
     build_run_command(reviewer, repo, Path("/"), model, effort, session_id or "",
-                      untrusted=[str(repo)])
+                      untrusted=[str(repo)], fast=fast)
     kind_ref = parse_target(target) if target else None
     brief_data = _read_brief(brief)
-    additions, gaps = reviewer_brief_additions(brief_data.decode("utf-8"))
+    brief_text = brief_data.decode("utf-8")
+    mode_line = _MODE_RE.search(brief_text)
+    mode = mode_line.group(1) if mode_line else "unspecified"
+    additions, gaps = reviewer_brief_additions(brief_text)
     brief_data += additions.encode("utf-8")
     for gap in gaps:
         print("cross-review: review gap: %s" % gap, file=sys.stderr)
     extra = {"value_source": {key: "given" if given[key] else "default"
                               for key in ("model", "effort")}}
+    if mode_line and not _METHOD_RE.search(brief_text):
+        extra["review_skill"] = SIBLING_SKILL
+    elif mode_line:
+        named = _METHOD_NAME_RE.search(brief_text)
+        if named:
+            extra["review_method"] = " ".join(part for part in named.groups() if part)
+    if excludes:
+        extra["excludes"] = excludes
     material_paths = [str(item) for item in materials or ()]
     if drop_materials and material_paths:
         raise CrossReviewError(EXIT_INVALID_INPUT, "--no-material cannot be combined with --material")
@@ -1892,19 +2385,24 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     if material_list:
         extra["materials"] = material_list
     if kind_ref is not None:
-        info = compute_target(repo, *kind_ref)
+        info = compute_target(repo, *kind_ref, excludes=excludes)
         warning = range_base_warning(repo, info)
         if warning:
             print("cross-review: %s" % warning, file=sys.stderr)
         brief_data += format_target(repo, info).encode("utf-8")
         extra["target"] = {key: value for key, value in info.items()
-                           if key not in ("files", "excluded", "untracked_sha256")}
+                           if key not in ("files", "excluded", "untracked_sha256",
+                                          "host_excludes", "host_excluded_sha256")}
         extra["target"]["ref"] = kind_ref[1]
         fingerprinted = dict(info)
         if material_list:
             fingerprinted["materials"] = material_list
         extra["target"]["fingerprint"] = hashlib.sha256(
             json.dumps(fingerprinted, sort_keys=True).encode("utf-8")).hexdigest()
+    elif excludes:
+        brief_data += ("\n## Excluded by the host (added by the cross-review runner)\n\n"
+                       "Do not read these paths; each is a coverage gap: %s\n"
+                       % ", ".join(excludes)).encode("utf-8")
     document_paths = dict(_previous_documents(previous_meta or {}))
     document_paths.update({kind: path for kind, path in (documents or {}).items() if path})
     if document_paths:
@@ -1920,10 +2418,23 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                                    "cannot read the previous review.md: %s" % exc)
         if not review.strip():
             raise CrossReviewError(EXIT_INVALID_INPUT, "the previous review.md is empty")
-        disposition_text = _read_brief(dispositions).decode("utf-8")
-        if not disposition_text.strip():
-            raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
-        validate_dispositions(disposition_text)
+        previous_ids = list(dict.fromkeys(item["id"] for item in read_findings(review)))
+        if dispositions is None:
+            previous_mode = _run_mode(followup, previous_meta)
+            verdicts = read_verdicts(review, previous_mode if previous_mode in VERDICT_AXES
+                                     else "implementation")
+            if previous_ids or any(value != "PASS" for value in verdicts.values()):
+                raise CrossReviewError(
+                    EXIT_INVALID_INPUT, "--followup needs --dispositions unless every verdict of "
+                    "the previous review is PASS and it has no findings%s"
+                    % ("; it has: %s" % ", ".join(previous_ids) if previous_ids else ""))
+            disposition_text = "none: the previous round had no findings"
+        else:
+            disposition_text = _read_brief(dispositions).decode("utf-8")
+            if not disposition_text.strip():
+                raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
+            for warning in validate_dispositions(disposition_text, previous_ids):
+                print("cross-review: %s" % warning, file=sys.stderr)
         streak = loop_streak(previous_meta, review, disposition_text)
         extra["loop"] = {"round": round_no, "streak": streak}
         for path, count in sorted(streak.items()):
@@ -1954,16 +2465,19 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     _require_cli(reviewer)
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_run_command(reviewer, repo, Path("/"), model, effort, session_id or "",
-                      untrusted=untrusted)
+                      untrusted=untrusted, fast=fast)
     run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda run_dir: build_run_command(reviewer, repo, run_dir, model, effort, session_id,
-                                          untrusted=untrusted),
-        session_id, extra, pass_env=pass_env, round_no=round_no, rounds_run=followup)
-    if reviewer == "antigravity":
+                                          untrusted=untrusted, fast=fast),
+        session_id, extra, pass_env=pass_env, round_no=round_no, rounds_run=followup,
+        mode=mode, fast=fast)
+    _write_summary(run_dir, mode, _used_skill(extra))
+    if extra.get("review_skill") or reviewer == "agy":
         # Exit 0 only means a non-empty answer; name what the host must ask for in a resume.
         try:
-            lacking = missing_result_fields((run_dir / "review.md").read_text("utf-8", "replace"))
+            lacking = missing_result_fields((run_dir / "review.md").read_text("utf-8", "replace"),
+                                            mode if mode in VERDICT_AXES else "implementation")
         except OSError:
             lacking = []
         if lacking:
@@ -1986,25 +2500,80 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     meta, session = _load_previous_run(previous)
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])
+    fast = meta.get("speed") == "fast"
+    mode = _run_mode(previous, meta)
+    review_skill = _used_skill(meta)
     try:
         build_resume_command(reviewer, repo, Path("/"), model, effort, session,
-                             untrusted=[str(repo.resolve())])
+                             untrusted=[str(repo.resolve())], fast=fast)
     except CrossReviewError as exc:
         raise CrossReviewError(EXIT_NO_SESSION, "cannot resume %s: %s" % (previous, exc.message))
     brief_data = _follow_up_brief(prompt).encode("utf-8")
     _require_cli(reviewer)
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_resume_command(reviewer, repo, Path("/"), model, effort, session,
-                         untrusted=untrusted)
-    return _execute(
+                         untrusted=untrusted, fast=fast)
+    # A followup round may start from this run, so it keeps what such a round takes over.
+    kept = {key: meta[key] for key in ("value_source", "excludes", "review_skill", "review_method")
+            if meta.get(key)}
+    run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
-                                             untrusted=untrusted),
-        session, dict({"resumed_from": str(previous)},
-                      **({"value_source": meta["value_source"]}
-                         if isinstance(meta.get("value_source"), dict) else {})),
+                                             untrusted=untrusted, fast=fast),
+        session, dict({"resumed_from": str(previous)}, **kept),
         previous_run=previous,
-        pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous)
+        pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous,
+        mode=mode, fast=fast)
+    _write_summary(run_dir, mode, review_skill, answer=True)
+    return run_dir
+
+
+def _used_skill(meta: Mapping) -> Optional[str]:
+    """The review skill of a run header for the Used line: the installed one, or the name and
+    the version the brief gave on its Review method line."""
+    if meta.get("review_skill") == SIBLING_SKILL:
+        return SIBLING_SKILL
+    method = meta.get("review_method")
+    return method if isinstance(method, str) and re.fullmatch(_METHOD_NAME, method) else None
+
+
+def _run_mode(run_dir: Path, meta: Mapping) -> str:
+    """The review mode of a previous run. Headers before 0.0.126 always say unspecified, so
+    the mode line of that run's brief.md decides; the brief of a resume holds only its
+    question, so the run it continues is read instead."""
+    seen = set()
+    while str(run_dir) not in seen:
+        seen.add(str(run_dir))
+        if meta.get("mode") in VERDICT_AXES:
+            return meta["mode"]
+        try:
+            brief = _read_private_file(run_dir / "brief.md", 1 << 26).decode("utf-8")
+            origin = meta.get("resumed_from")
+            if not isinstance(origin, str) or not os.path.isabs(origin):
+                match = _MODE_RE.search(brief)
+                return match.group(1) if match else "unspecified"
+            run_dir = Path(origin)
+            meta = _load_run_header(run_dir)
+        except (OSError, ValueError, CrossReviewError):
+            break
+    return "unspecified"
+
+
+def _write_summary(run_dir: Path, mode: str, review_skill: Optional[str],
+                   answer: bool = False) -> None:
+    """Write summary.md for the host to show; a failure never changes the review outcome."""
+    try:
+        review = (run_dir / "review.md").read_text("utf-8", "replace")
+        usage = _read_usage(run_dir)
+        text = (render_summary(review, mode, usage, review_skill, run_dir / "review.md", answer)
+                if mode in VERDICT_AXES else used_line(usage, review_skill) + "\n")
+        fd = _create_private_file(run_dir / SUMMARY_FILE)
+        try:
+            os.write(fd, text.encode("utf-8"))
+        finally:
+            os.close(fd)
+    except Exception as exc:
+        print("cross-review: summary not written: %s" % exc, file=sys.stderr)
 
 
 def _print_run(run_dir: Path) -> None:
@@ -2012,14 +2581,21 @@ def _print_run(run_dir: Path) -> None:
     for name in ARTIFACTS:
         print("%s: %s" % (name, run_dir / name))
     usage = _read_usage(run_dir)
-    line = "usage: unknown"
     if usage is not None:
         print("%s: %s" % (USAGE_FILE, run_dir / USAGE_FILE))
+    try:
+        summary = _read_private_file(run_dir / SUMMARY_FILE, 1 << 20).decode("utf-8")
+        print("%s: %s" % (SUMMARY_FILE, run_dir / SUMMARY_FILE))
+    except (OSError, ValueError):
+        # A failed run has no summary; name what it cost all the same.
         try:
-            line = format_usage_line(usage)
-        except Exception:  # the summary must never fail a run
-            pass
-    print(line)
+            summary = used_line(usage, None) if usage is not None else "usage: unknown"
+        except Exception:
+            summary = "usage: unknown"
+    try:
+        print("\n" + summary.rstrip("\n"))
+    except UnicodeEncodeError:  # a stdout without UTF-8; summary.md holds the exact text
+        print(summary.rstrip("\n").encode("ascii", "replace").decode("ascii"))
     sys.stdout.flush()
 
 
@@ -2048,13 +2624,19 @@ def _main(argv, env) -> int:
         parser = _Parser(prog="cross_review.py")
         sub = parser.add_subparsers(dest="command", required=True)
         run = sub.add_parser("run", help="start a fresh review")
-        # --reviewer and the value "claude" are the names used before 0.0.75.
-        run.add_argument("--agent", "--reviewer", dest="agent",
+        # --reviewer and the values of _LEGACY_AGENTS are former names.
+        run.add_argument("-a", "--agent", "--reviewer", dest="agent",
                          choices=sorted(set(REVIEWERS) | set(_LEGACY_AGENTS)))
         run.add_argument("--repo", required=True, type=Path)
         run.add_argument("--brief", required=True, type=Path)
-        run.add_argument("--model")
-        run.add_argument("--effort", choices=EFFORTS)
+        run.add_argument("-m", "--model")
+        run.add_argument("-e", "--effort", choices=EFFORTS)
+        run.add_argument("--fast", action="store_true",
+                         help="the fast service tier of the Codex reviewer")
+        run.add_argument("--no-fast", dest="fast", action="store_false",
+                         help="a --followup round drops the fast tier of the previous round")
+        run.set_defaults(fast=None)
+        run.add_argument("--exclude", action="append", default=[], metavar="PATH")
         run.add_argument("--target", nargs="+", metavar="KIND")
         run.add_argument("--followup", type=Path, metavar="PREVIOUS_RUN_DIR")
         run.add_argument("--dispositions", type=Path)
@@ -2078,7 +2660,8 @@ def _main(argv, env) -> int:
                                  documents={"spec": args.spec, "plan": args.plan},
                                  materials=args.material,
                                  continue_after_loop=args.continue_after_loop,
-                                 drop_materials=args.no_material)
+                                 drop_materials=args.no_material, fast=args.fast,
+                                 excludes=args.exclude)
         else:
             run_dir = resume_review(args.run_dir, args.prompt, env, pass_env=args.pass_env)
     except CrossReviewError as exc:

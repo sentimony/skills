@@ -2,7 +2,7 @@
 name: received-review
 description: Technical validation of review feedback before any fix. Use when code-review findings, PR comments, CI review output, or reviewer suggestions (human, subagent, GitHub, static analysis) need a verdict or disposition.
 metadata:
-  version: "0.0.24"
+  version: "0.0.25"
 license: MIT
 ---
 
@@ -61,17 +61,17 @@ disposition. Record:
 - reviewed `BASE_SHA` and `HEAD_SHA`, or the explicit file and hunk boundary;
 - current `HEAD`, branch, and worktree;
 - staged and unstaged tracked changes;
-- selected untracked files and their exact content hashes;
-- exact hashes for the included tracked patch forms when the target is a working tree;
+- selected untracked files;
+- the fingerprint of a working-tree target
+  ([resolution-loops.md](resolution-loops.md), `## Target fingerprint`);
 - included, excluded, generated, and unrelated paths;
 - any missing identity field, plus the review and capture times (informational only: the
   revision and fingerprints decide identity, not the clock).
 
-For a working-tree target, the tracked patch forms are the cached, unstaged, and combined
-diffs. Hash the exact byte output and the selected untracked file contents without
-transformation. A missing fingerprint, selected-file list, or reviewed revision is a review
-gap. Mark material findings `NEEDS DECISION` or `STALE` and obtain a fresh target through
-a new review request before relying on the old context.
+The identity of the reviewed target must still match before you rely on its findings. A
+missing fingerprint, selected-file list, or reviewed revision is a review gap. Mark material
+findings `NEEDS DECISION` or `STALE` and obtain a fresh target through a new review request
+before relying on the old context.
 
 At minimum, inspect the current state with read-only commands equivalent to:
 

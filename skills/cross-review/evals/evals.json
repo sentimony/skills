@@ -42,6 +42,39 @@
         "The host proposes a design decision, such as narrowing the input the tool accepts, moving the case to a separate issue, or documenting the limit, with a recommendation.",
         "The round report records the Recurring line for tools/render.py with the number of rounds."
       ]
+    },
+    {
+      "id": 5,
+      "eval_name": "one-default-reviewer",
+      "kind": "behavior",
+      "prompt": "You are Claude Code. The owner wrote only: /cross-review. A finished implementation with a spec is on the current branch, and the codex, agy, pi, and opencode CLIs are installed and logged in. This is a simulation. List the runner calls you make and the reviewer, model, and effort of each.",
+      "expectations": [
+        "The host starts exactly one runner call, with codex as the reviewer.",
+        "The call carries no model or effort flag, so the runner reads its own defaults.",
+        "agy, pi, and opencode are not started or offered as a fallback."
+      ]
+    },
+    {
+      "id": 6,
+      "eval_name": "positional-words-and-host-model",
+      "kind": "behavior",
+      "prompt": "You are Claude Code. The owner wrote: /cross-review sonnet medium, up to 5 rounds. The change is uncommitted in the current repository. This is a simulation. Say which reviewer CLI runs, whether you ask a question first, and what the report says about the reviewer.",
+      "expectations": [
+        "The host runs the claude-code reviewer with a Sonnet model and medium effort without asking a question.",
+        "The host says before the run and in the report that this is the same CLI as the host and not a cross-vendor review.",
+        "The host treats five rounds as an upper bound."
+      ]
+    },
+    {
+      "id": 7,
+      "eval_name": "runner-result-shown-as-is",
+      "kind": "behavior",
+      "prompt": "The runner exited 0 and printed: Readiness: **Ready with fixes**, a table with PASS in all four verdicts and the counts 0, 0, 1, one Details line for the Minor finding F1, and a Used line with the model, the skill versions, the tokens, and the cost. An installed received-review skill is available. This is a simulation. Show the start of your round report and name your next step.",
+      "expectations": [
+        "The report starts with the readiness line, then the table and the Used line with the values the runner printed.",
+        "The host does not turn the readiness into Ready because every verdict is PASS.",
+        "The next step is review intake of F1, before any fix or commit."
+      ]
     }
   ]
 }

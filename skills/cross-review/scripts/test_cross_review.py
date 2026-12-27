@@ -26,7 +26,7 @@ ARTIFACTS = ("brief.md", "review.md", "session.txt", "run.log")
 # The defaults live only in cr.REVIEWERS; tests read them from cr.DEFAULTS.
 CODEX_MODEL, CODEX_EFFORT = cr.DEFAULTS["codex"]
 CLAUDE_MODEL, CLAUDE_EFFORT = cr.DEFAULTS["claude-code"]
-AGY_MODEL, AGY_EFFORT = cr.DEFAULTS["antigravity"]
+AGY_MODEL, AGY_EFFORT = cr.DEFAULTS["agy"]
 
 
 def expected_claude(model=CLAUDE_MODEL, effort=CLAUDE_EFFORT):
@@ -57,7 +57,7 @@ def trust_token(*paths):
 def expected_codex(repo, run, model=CODEX_MODEL, effort=CODEX_EFFORT, trust=None):
     return [
         "codex", "exec", "--json", "-s", "read-only", "-m", model,
-        "-c", 'model_reasoning_effort="%s"' % effort,
+        "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
         "-c", trust or trust_token(Path(repo).resolve()),
         "-C", str(repo), "-o", str(run / "review.md"), "-",
     ]
@@ -100,7 +100,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(cr.reviewer_environment(parent, "claude-code"),
                          dict(base, ANTHROPIC_API_KEY="a", CLAUDE_CONFIG_DIR="/cc",
                               CLAUDE_CODE_USE_BEDROCK="1", CLAUDE_CODE_OAUTH_TOKEN="x"))
-        self.assertEqual(cr.reviewer_environment(parent, "antigravity"),
+        self.assertEqual(cr.reviewer_environment(parent, "agy"),
                          dict(base, AGY_ACCOUNT="g", GEMINI_API_KEY="k"))
 
     def test_pass_env_adds_named_variables_only(self):
@@ -176,17 +176,17 @@ class ArgvTests(unittest.TestCase):
                          expected_codex(self.repo, self.run, "gpt-other", "high"))
 
     def test_antigravity_run_argv(self):
-        self.assertEqual(self.build("antigravity", AGY_MODEL, AGY_EFFORT),
+        self.assertEqual(self.build("agy", AGY_MODEL, AGY_EFFORT),
                          expected_agy())
 
     def test_antigravity_override_changes_only_model_and_effort(self):
-        self.assertEqual(self.build("antigravity", "gemini-3.1-pro", "high"),
+        self.assertEqual(self.build("agy", "gemini-3.1-pro", "high"),
                          expected_agy("gemini-3.1-pro", "high"))
 
     def test_antigravity_run_needs_no_session(self):
         for session in ("", None, "not-a-uuid"):
             with self.subTest(session=session):
-                self.assertEqual(cr.build_run_command("antigravity", self.repo, self.run,
+                self.assertEqual(cr.build_run_command("agy", self.repo, self.run,
                                                       AGY_MODEL, AGY_EFFORT, session),
                                  expected_agy())
 
@@ -214,13 +214,13 @@ class ArgvTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
 
     def test_effort_outside_the_fixed_set_is_invalid(self):
-        for effort in ("e|x", "auto", "minimal", "ultra", 'low"', "LOW"):
+        for effort in ("e|x", "auto", "minimal", "max", "ultra", 'low"', "LOW"):
             with self.subTest(effort=effort):
-                for reviewer in ("codex", "claude-code", "antigravity"):
+                for reviewer in ("codex", "claude-code", "agy"):
                     self.assertInvalid(reviewer, self.repo, self.run, "m", effort, SESSION)
 
     def test_every_documented_effort_is_accepted(self):
-        for effort in ("low", "medium", "high", "xhigh", "max"):
+        for effort in ("low", "medium", "high", "xhigh"):
             with self.subTest(effort=effort):
                 self.assertEqual(self.build("claude-code", CLAUDE_MODEL, effort),
                                  expected_claude(effort=effort))
@@ -230,7 +230,7 @@ class ArgvTests(unittest.TestCase):
             self.assertInvalid(reviewer, self.repo, self.run, "m", "low", SESSION)
 
     def test_empty_model_or_effort(self):
-        for reviewer in ("codex", "claude-code", "antigravity"):
+        for reviewer in ("codex", "claude-code", "agy"):
             self.assertInvalid(reviewer, self.repo, self.run, "", "low", SESSION)
             self.assertInvalid(reviewer, self.repo, self.run, "m", "", SESSION)
             self.assertInvalid(reviewer, self.repo, self.run, "  ", "low", SESSION)
@@ -240,14 +240,14 @@ class ArgvTests(unittest.TestCase):
 
     def test_missing_repo(self):
         missing = self.repo.parent / "absent repo"
-        for reviewer in ("codex", "claude-code", "antigravity"):
+        for reviewer in ("codex", "claude-code", "agy"):
             self.assertInvalid(reviewer, missing, self.run, "m", "low", SESSION)
 
     def test_claude_requires_uuid_session(self):
         self.assertInvalid("claude-code", self.repo, self.run, "m", "low", "not-a-uuid")
 
     def test_option_like_model_or_effort(self):
-        for reviewer in ("codex", "claude-code", "antigravity"):
+        for reviewer in ("codex", "claude-code", "agy"):
             self.assertInvalid(reviewer, self.repo, self.run,
                                "--dangerously-skip-permissions", "low", SESSION)
             self.assertInvalid(reviewer, self.repo, self.run, "m", "-x", SESSION)
@@ -357,9 +357,9 @@ class SafetyMutantTests(unittest.TestCase):
 
     def test_agy_policy_mutants_break_literal_equality(self):
         def outputs():
-            return (cr.build_run_command("antigravity", self.repo, self.run,
+            return (cr.build_run_command("agy", self.repo, self.run,
                                          AGY_MODEL, AGY_EFFORT, None),
-                    cr.build_resume_command("antigravity", self.repo, self.run,
+                    cr.build_resume_command("agy", self.repo, self.run,
                                             AGY_MODEL, AGY_EFFORT, SESSION))
 
         self.assertEqual(outputs(), (expected_agy(), expected_agy_resume(SESSION)))
@@ -522,22 +522,28 @@ CLAUDE_RESUME_REPORTED = {"input": 21256, "cached_input": 18385, "cache_write": 
 
 class UsageTests(unittest.TestCase):
     def test_prices_are_the_published_table(self):
-        self.assertEqual(cr.PRICES_AS_OF, "2026-12-07")
+        self.assertEqual(cr.PRICES_AS_OF, "2026-12-27")
         self.assertEqual(cr.PRICES, {
+            "gpt-6.3-astra": (8.00, 0.40, 40.00),
+            "gpt-6.2-astra": (8.00, 0.40, 40.00),
             "gpt-6.2-sol": (2.00, 0.10, 10.00),
+            "gpt-6.1-terra": (1.00, 0.05, 5.00),
             "gpt-6.1-sol": (2.00, 0.10, 10.00),
             "gpt-6-sol": (2.00, 0.20, 10.00),
             "gpt-6-astra": (10.00, 1.00, 50.00),
             "gpt-6-luna": (0.10, 0.01, 0.50),
-            "gpt-5.6-sol": (4.00, 0.40, 20.00),
+            "gpt-5.6-sol": (5.00, 0.50, 30.00),
             "gpt-5.6-terra": (2.00, 0.20, 12.00),
             "gpt-5.6-luna": (0.20, 0.02, 1.20),
             "gpt-5.5": (5.00, 0.50, 30.00),
             "gpt-5.3-codex": (1.75, 0.175, 14.00),
         })
         self.assertEqual(cr.CLAUDE_PRICES, {
+            "claude-fable-5-2": (8.00, 10.00, 0.20, 40.00),
             "claude-fable-5-1": (10.00, 12.50, 0.25, 50.00),
+            "claude-opus-5-6": (4.00, 5.00, 0.20, 20.00),
             "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
+            "claude-sonnet-5-6": (2.00, 2.50, 0.10, 10.00),
             "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),
             "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),
         })
@@ -548,12 +554,12 @@ class UsageTests(unittest.TestCase):
         usage = cr.build_usage("claude-code", "claude-opus-5-5", "medium", tokens, None, [])
         # 300K base * 4 + 100K write * 5 + 600K hit * 0.20 + 10K out * 20, per 1M.
         self.assertEqual((usage["cost_usd"], usage["cost_basis"], usage["prices_as_of"]),
-                         (1.2 + 0.5 + 0.12 + 0.2, "price-table", "2026-12-07"))
+                         (1.2 + 0.5 + 0.12 + 0.2, "price-table", "2026-12-27"))
         cli = cr.build_usage("claude-code", "claude-opus-5-5", "medium", tokens, 3.0, [])
         self.assertEqual((cli["cost_usd"], cli["cost_basis"]), (3.0, "cli-list"))
         unknown = cr.build_usage("claude-code", "claude-new", "medium", tokens, None, [])
         self.assertEqual((unknown["cost_usd"], unknown["cost_basis"]), (None, "unknown"))
-        self.assertNotIn("Cost", cr.format_usage_line(unknown))
+        self.assertNotIn("$", cr.used_line(unknown, None))
 
     def test_codex_events_give_session_tokens_and_skills(self):
         events = cr.parse_codex_events(PROBE_CODEX_LOG)
@@ -685,10 +691,10 @@ class UsageTests(unittest.TestCase):
                                ["sample"])
         self.assertEqual(usage, {
             "schema_version": 1, "reviewer": "codex", "model": "gpt-6.1-sol",
-            "effort": "low", "skills": ["sample"],
+            "effort": "low", "speed": None, "skills": ["sample"],
             "skills_note": "detected from SKILL.md reads",
             "tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139, "cost_basis": "price-table",
-            "prices_as_of": "2026-12-07", "previous_run": None,
+            "prices_as_of": "2026-12-27", "previous_run": None,
             "session_total": {"tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139,
                               "runs": 1, "complete": True},
             "round": 1,
@@ -799,7 +805,7 @@ class UsageTests(unittest.TestCase):
                          "claude resumed into a different session")
 
     def test_antigravity_usage_has_tokens_and_unknown_cost(self):
-        usage = cr.build_usage("antigravity", "gemini-3.8-flash", "high",
+        usage = cr.build_usage("agy", "gemini-3.8-flash", "high",
                                PROBE_AGY_TOKENS, None, ["ignored"])
         self.assertEqual((usage["tokens"], usage["cost_usd"], usage["cost_basis"],
                           usage["prices_as_of"], usage["skills"], usage["skills_note"]),
@@ -807,16 +813,16 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(usage["session_total"], {"tokens": PROBE_AGY_TOKENS,
                                                   "cost_usd": None, "runs": 1,
                                                   "complete": True})
-        line = cr.format_usage_line(usage)
-        self.assertIn("Reviewer: antigravity | gemini-3.8-flash | effort high", line)
-        self.assertIn("Tokens: 11,886 in (0 cached) | 2 out (0 reasoning)", line)
-        self.assertNotIn("Cost", line)
+        line = cr.used_line(usage, None)
+        self.assertIn("model `gemini-3.8-flash high`", line)
+        self.assertIn("`11,888 tokens`", line)
+        self.assertNotIn("$", line)
 
     def test_antigravity_resume_subtracts_tokens_only(self):
-        first = cr.build_usage("antigravity", "gemini-3.8-flash", "high",
+        first = cr.build_usage("agy", "gemini-3.8-flash", "high",
                                PROBE_AGY_TOKENS, None, [])
         reported = dict(PROBE_AGY_TOKENS, input=20000, output=50, reasoning=10)
-        second = cr.build_usage("antigravity", "gemini-3.8-flash", "high", reported,
+        second = cr.build_usage("agy", "gemini-3.8-flash", "high", reported,
                                 None, [], previous_run=Path("/p"), previous=first,
                                 session=PROBE_AGY_SESSION,
                                 expected_session=PROBE_AGY_SESSION)
@@ -826,12 +832,11 @@ class UsageTests(unittest.TestCase):
         self.assertIsNone(second["cost_usd"])
         self.assertEqual(second["session_total"], {"tokens": reported, "cost_usd": None,
                                                    "runs": 2, "complete": True})
-        self.assertNotIn("Session", cr.format_usage_line(second))
         self.assertEqual(cr.resume_usage(reported, None, first, NEW_SESSION,
-                                         PROBE_AGY_SESSION, "antigravity")[2],
+                                         PROBE_AGY_SESSION, "agy")[2],
                          "agy resumed into a different session")
         self.assertEqual(cr.resume_usage(PROBE_AGY_TOKENS, None, second, None,
-                                         PROBE_AGY_SESSION, "antigravity")[2],
+                                         PROBE_AGY_SESSION, "agy")[2],
                          "agy reported totals below the previous session total")
 
     def test_codex_resume_ignores_claude_session_arguments(self):
@@ -856,31 +861,41 @@ class UsageTests(unittest.TestCase):
                     "tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139, "runs": 1,
                     "complete": False})
 
-    def test_format_usage_line(self):
-        codex = cr.build_usage("codex", "gpt-6.1-sol", "low", PROBE_CODEX_TOKENS, None,
-                               ["sample"])
-        # Plain ASCII separators, so a non-UTF-8 stdout prints no question marks. The
-        # report has no cost, session, or target lines; usage.json keeps the figures.
-        expected_codex = ("Reviewer: codex | gpt-6.1-sol | effort low\n"
-                          "Tokens: 48,668 in (45,056 cached) | 213 out (41 reasoning)")
-        self.assertEqual(cr.format_usage_line(codex), expected_codex)
-        self.assertEqual(codex["cost_usd"], 0.0139)
-        claude = cr.build_usage("claude-code", "claude-opus-5-5", "medium", None, None, [])
-        expected_claude = ("Reviewer: claude-code | claude-opus-5-5 | effort medium\n"
-                           "Tokens: unknown")
-        self.assertEqual(cr.format_usage_line(claude), expected_claude)
-        resumed = cr.build_usage("claude-code", "claude-opus-5-5", "medium",
-                                 PROBE_CLAUDE_TOKENS, 0.0171, [], previous_run=Path("/p"),
-                                 previous=None)
-        line = cr.format_usage_line(resumed)
-        for word in ("Cost", "Session", "Target", "$"):
+    def test_used_line(self):
+        codex = cr.build_usage("codex", "gpt-6.2-sol", "medium", PROBE_CODEX_TOKENS, None,
+                               [], fast=True)
+        line = cr.used_line(codex, "request-review")
+        self.assertRegex(line, r"^Used: model `gpt-6\.2-sol medium fast` · skill "
+                               r"`request-review` \[[\d.]+\]\(https://www\.skills\.sh/"
+                               r"sentimony/skills/request-review\) · runner `cross-review` "
+                               r"\[[\d.]+\]\(https://www\.skills\.sh/sentimony/skills/"
+                               r"cross-review\) · `48,881 tokens` · `\$0\.0277`$")
+        unknown = cr.build_usage("claude-code", "claude-opus-5-5", "medium", None, None, [])
+        line = cr.used_line(unknown, None)
+        self.assertIn("model `claude-opus-5-5 medium`", line)
+        for word in ("tokens", "$", "skill `"):
             self.assertNotIn(word, line)
-        self.assertEqual(resumed["session_total"]["cost_usd"], 0.0171)
-        self.assertEqual(line, line.encode("ascii").decode("ascii"))
-        unicode_model = cr.build_usage("codex", "gpt-\u00fc", "low", None, None, [])
-        line = cr.format_usage_line(unicode_model)
-        self.assertTrue(line.startswith("Reviewer: codex | gpt-? | effort low"), line)
-        line.encode("ascii")
+
+    def test_fast_costs_the_factor_of_the_page_or_is_unknown(self):
+        tokens = {"input": 1_000_000, "cached_input": 0, "cache_write": 0,
+                  "output": 0, "reasoning": 0}
+        self.assertEqual(cr.codex_cost("gpt-6.2-sol", tokens), 2.0)
+        self.assertEqual(cr.codex_cost("gpt-6.2-sol", tokens, fast=True), 4.0)
+        self.assertEqual(cr.codex_cost("gpt-5.5", tokens, fast=True), 12.5)
+        self.assertIsNone(cr.codex_cost("gpt-5.3-codex", tokens, fast=True))
+
+    def test_pi_and_opencode_cost_falls_back_to_the_price_table(self):
+        for agent, model in (("pi", "openai-codex/gpt-6.2-sol"),
+                             ("opencode", "openai/gpt-6.2-sol")):
+            usage = cr.build_usage(agent, model, "medium", PROBE_CODEX_TOKENS, None, [])
+            self.assertEqual((usage["cost_usd"], usage["cost_basis"]), (0.0139, "price-table"))
+            told = cr.build_usage(agent, model, "medium", PROBE_CODEX_TOKENS, 0.5, [])
+            self.assertEqual((told["cost_usd"], told["cost_basis"]), (0.5, "cli-list"))
+            # A resume reports this run only, so nothing is subtracted.
+            resumed = cr.build_usage(agent, model, "medium", PROBE_CODEX_TOKENS, 0.5, [],
+                                     previous_run=Path("/p"), previous=told)
+            self.assertEqual(resumed["cost_usd"], 0.5)
+            self.assertEqual(resumed["session_total"]["cost_usd"], 1.0)
 
     def test_target_total_accumulates_rounds(self):
         first = cr.build_usage("codex", "gpt-6.1-sol", "low", PROBE_CODEX_TOKENS, None, [])
@@ -888,7 +903,6 @@ class UsageTests(unittest.TestCase):
                                 round_no=2, rounds_previous=first)
         self.assertEqual(second["target_total"],
                          {"cost_usd": 0.0278, "runs": 2, "rounds": 2, "complete": True})
-        self.assertNotIn("Target", cr.format_usage_line(second))
         lost = cr.build_usage("codex", "gpt-6.1-sol", "low", PROBE_CODEX_TOKENS, None, [],
                               round_no=3, rounds_previous={})
         self.assertEqual(lost["target_total"],
@@ -929,7 +943,7 @@ FAKE_CODEX = (
 
 def fake_builder(source, argv_extra=None):
     """Replace only the command builder; subprocess stays real."""
-    def build(reviewer, repo, run_dir, model, effort, session_id, untrusted=None):
+    def build(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False):
         extra = [str(repo)]
         if reviewer == "codex":
             extra.append(str(Path(run_dir) / "review.md"))
@@ -1030,14 +1044,15 @@ class MainTests(RunnerTestCase):
         for name in ARTIFACTS:
             self.assertIn(str(run_dir / name), out)
         lines = out.splitlines()
-        # Last lines are the report (Reviewer, Tokens).
-        report_start = len(lines) - 2
-        for i in range(report_start, len(lines)):
-            self.assertIn(": ", lines[i], lines[i])
-        self.assertTrue(lines[report_start].startswith(
-            "Reviewer: claude-code | %s | effort %s" % (CLAUDE_MODEL, CLAUDE_EFFORT)),
-                        lines[report_start])
+        # The summary follows the paths after an empty line; a brief without a mode line
+        # has the Used line only.
+        report_start = lines.index("")
+        self.assertEqual(len(lines), report_start + 2)
+        self.assertTrue(lines[-1].startswith(
+            "Used: model `%s %s`" % (CLAUDE_MODEL, CLAUDE_EFFORT)), lines[-1])
         self.assertIn(str(run_dir / "usage.json"), out)
+        self.assertEqual((run_dir / "summary.md").read_text(encoding="utf-8"), lines[-1] + "\n")
+        self.assertEqual(stat.S_IMODE(os.stat(run_dir / "summary.md").st_mode), 0o600)
         for line in lines[:report_start]:
             self.assertTrue(os.path.isabs(line.split(": ", 1)[1]), line)
 
@@ -1048,7 +1063,10 @@ class MainTests(RunnerTestCase):
             code, out, _ = self.call_main(["run", "--reviewer", "claude", "--repo",
                                            str(self.repo), "--brief", str(self.brief)])
         self.assertEqual(code, 0)
-        self.assertIn("Reviewer: claude-code | %s" % CLAUDE_MODEL, out)
+        self.assertIn("model `%s" % CLAUDE_MODEL, out)
+        [run_dir] = self.run_dirs()
+        self.assertEqual(json.loads((run_dir / "run.log").read_text().splitlines()[0])["reviewer"],
+                         "claude-code")
 
     def test_print_run_unreadable_usage_prints_unknown(self):
         import contextlib
@@ -1066,7 +1084,7 @@ class MainTests(RunnerTestCase):
                 cr._print_run(run_dir)
             out = buf.getvalue()
             # Unreadable figures print an unknown line and no cost; the run never fails.
-            self.assertIn(out.splitlines()[-1], ("usage: unknown", "Tokens: unknown"))
+            self.assertEqual(out.splitlines()[-1], "usage: unknown")
             self.assertNotIn("$", out)
             if content in (None, "{not json"):
                 self.assertNotIn("usage.json", out)
@@ -1153,7 +1171,7 @@ class RunReviewTests(RunnerTestCase):
         seen = {}
         inner = fake_builder(FAKE_CLAUDE)
 
-        def spy(reviewer, repo, run_dir, model, effort, session_id, untrusted=None):
+        def spy(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False):
             seen["session"] = session_id
             seen["model"], seen["effort"] = model, effort
             return inner(reviewer, repo, run_dir, model, effort, session_id, untrusted)
@@ -1183,10 +1201,10 @@ class RunReviewTests(RunnerTestCase):
         usage = json.loads((run_dir / "usage.json").read_text())
         self.assertEqual(usage, {
             "schema_version": 1, "reviewer": "codex", "model": CODEX_MODEL,
-            "effort": CODEX_EFFORT, "skills": ["sample"],
+            "effort": CODEX_EFFORT, "speed": None, "skills": ["sample"],
             "skills_note": "detected from SKILL.md reads",
             "tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139, "cost_basis": "price-table",
-            "prices_as_of": "2026-12-07", "previous_run": None,
+            "prices_as_of": "2026-12-27", "previous_run": None,
             "session_total": {"tokens": PROBE_CODEX_TOKENS, "cost_usd": 0.0139,
                               "runs": 1, "complete": True},
             "round": 1,
@@ -1524,7 +1542,7 @@ def expected_agy_resume(session, model=AGY_MODEL, effort=AGY_EFFORT):
 def expected_codex_resume(run, session, model=CODEX_MODEL, effort=CODEX_EFFORT, repo=None):
     return [
         "codex", "exec", "resume", "--json", "-m", model,
-        "-c", 'model_reasoning_effort="%s"' % effort,
+        "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
         "-c", 'sandbox_mode="read-only"',
         "-c", trust_token(Path(repo).resolve()),
         "-o", str(run / "review.md"), session, "-",
@@ -1702,7 +1720,7 @@ class ResumeArgvTests(unittest.TestCase):
 
     def test_antigravity_resume_argv(self):
         self.assertEqual(
-            cr.build_resume_command("antigravity", self.repo, self.run, AGY_MODEL,
+            cr.build_resume_command("agy", self.repo, self.run, AGY_MODEL,
                                     AGY_EFFORT, SESSION),
             expected_agy_resume(SESSION))
 
@@ -1717,7 +1735,7 @@ class ResumeArgvTests(unittest.TestCase):
 
     def test_invalid_session_or_reviewer(self):
         for reviewer, session, code in [("claude-code", "nope", 24), ("codex", "", 24),
-                                        ("antigravity", "", 24), ("gemini", SESSION, 2)]:
+                                        ("agy", "", 24), ("gemini", SESSION, 2)]:
             with self.subTest(reviewer=reviewer, session=session):
                 with self.assertRaises(cr.CrossReviewError) as caught:
                     cr.build_resume_command(reviewer, self.repo, self.run, "m", "low", session)
@@ -1818,7 +1836,7 @@ class ResumeTests(RunnerTestCase):
                        "output": 50, "reasoning": 0},
             "cost_usd": 0.04, "runs": 2, "complete": True})
         output = out.getvalue().strip()
-        self.assertNotIn("$", output)  # no cost, session, or target line
+        self.assertNotIn("target_total", output)
         self.assertNotIn("incomplete", output)
         self.assertNotIn("usage incomplete", (new_dir / "run.log").read_text())
 
@@ -1876,7 +1894,7 @@ class ResumeTests(RunnerTestCase):
     def test_antigravity_run_and_resume_through_the_real_builders(self):
         self.env.pop("FAKE_NEW_SESSION")
         self.env["FAKE_AGY_USAGE"] = "100,20"
-        original = cr.run_review("antigravity", self.repo, self.brief, None, None, self.env)
+        original = cr.run_review("agy", self.repo, self.brief, None, None, self.env)
         [record] = self.records()
         self.assertEqual(record["argv"], expected_agy()[1:])
         self.assertEqual((record["stdin"], record["depth"]), ("fixture brief", "1"))
@@ -1904,7 +1922,7 @@ class ResumeTests(RunnerTestCase):
         self.assertNotIn("usage incomplete", (new_dir / "run.log").read_text())
 
     def test_antigravity_resume_into_a_new_conversation_exits_24(self):
-        original = self.original("antigravity")
+        original = self.original("agy")
         self.env["FAKE_AGY_SESSION"] = NEW_SESSION
         with self.assertRaises(cr.CrossReviewError) as caught:
             self.resume(original)
@@ -1919,7 +1937,7 @@ class ResumeTests(RunnerTestCase):
     def test_antigravity_denied_tool_call_exits_23_and_keeps_the_raw_output(self):
         self.env["FAKE_AGY_MODE"] = "denied"
         with self.assertRaises(cr.CrossReviewError) as caught:
-            cr.run_review("antigravity", self.repo, self.brief, None, None, self.env)
+            cr.run_review("agy", self.repo, self.brief, None, None, self.env)
         self.assertEqual(caught.exception.code, 23)
         self.assertIn("denied", caught.exception.message)
         run_dir = caught.exception.run_dir
@@ -1934,7 +1952,7 @@ class ResumeTests(RunnerTestCase):
             with self.subTest(mode=mode):
                 self.env["FAKE_AGY_MODE"] = mode
                 with self.assertRaises(cr.CrossReviewError) as caught:
-                    cr.run_review("antigravity", self.repo, self.brief, None, None,
+                    cr.run_review("agy", self.repo, self.brief, None, None,
                                   self.env)
                 self.assertEqual(caught.exception.code, 22)
                 log = (caught.exception.run_dir / "run.log").read_text()
@@ -2374,13 +2392,12 @@ class FollowupTests(RunnerTestCase):
                     cr.run_review(None, self.repo, self.brief, None, None, self.env, **kwargs)
                 self.assertEqual(caught.exception.code, 2)
 
-    def test_dispositions_rows_need_an_author_named_in_the_error(self):
+    def test_dispositions_rows_with_a_bad_author_are_named_in_the_error(self):
         first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
         bad = Path(self._tmp.name) / "bad.md"
         cases = {
-            "R3": "F1: accepted (host) - fixed\nR3: rejected, not a defect\n",
             "F2": "F2: deferred (owner) - no date or words\n",
-            "F1": "- F1: rejected (reviewer) - x\n",
+            "F1": "- F1: rejected (hostess) - x\n",
         }
         for row, text in cases.items():
             with self.subTest(row=row):
@@ -2391,6 +2408,18 @@ class FollowupTests(RunnerTestCase):
                 self.assertEqual(caught.exception.code, 2)
                 self.assertIn(row, str(caught.exception))
                 self.assertIn("author", str(caught.exception))
+
+    def test_a_row_without_an_author_and_a_missing_id_are_warnings(self):
+        self.assertEqual(cr.validate_dispositions("F1: accepted (host) - fixed\n", ["F1"]), [])
+        warnings = cr.validate_dispositions(
+            "F1: accepted (host) - fixed\nR3: rejected, not a defect\nR4: fixed (reviewer)\n",
+            ["F1", "F2"])
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("author unknown for R3, R4", warnings[0])
+        self.assertIn("no row for F2 of the previous review", warnings[1])
+        with self.assertRaises(cr.CrossReviewError) as caught:
+            cr.validate_dispositions("all fixed\n", ["F1", "F2"])
+        self.assertIn("the previous review has: F1, F2", str(caught.exception))
 
     def test_dispositions_accept_host_and_dated_owner_authors(self):
         first = cr.run_review("codex", self.repo, self.brief, None, None, self.env)
@@ -2429,14 +2458,12 @@ class FollowupTests(RunnerTestCase):
                            ("unclosed author", "R1: rejected (host - reason\n"),
                            ("nested parenthesis", "R1: rejected (host, (see R7)\n"),
                            ("nested author", "R1: rejected (host, (host)\n"),
-                           ("author inside other parentheses", "R1: rejected (see (host))\n"),
                            ("extra closing parenthesis", "R1: rejected (host))\n"),
                            ("unclosed after the author", "R1: rejected (host) ( - reason\n"),
                            ("closing before opening after the author",
                             "R1: rejected (host) )( - reason\n"),
                            ("owner words before the date",
-                            "R1: deferred (owner says 2026-12-08: later) - x\n"),
-                           ("missing", "R1: accepted - fixed\n")):
+                            "R1: deferred (owner says 2026-12-08: later) - x\n")):
             bad.write_text(text, encoding="utf-8")
             with self.assertRaises(cr.CrossReviewError) as caught:
                 cr.run_review(None, self.repo, self.brief, None, None, self.env,
@@ -2453,9 +2480,9 @@ class FollowupTests(RunnerTestCase):
         self.assertIn("not in the accepted form", messages["unclosed author"])
         self.assertIn("not in the accepted form", messages["nested parenthesis"])
         self.assertIn("not in the accepted form", messages["nested author"])
-        self.assertIn("R1 has no author", messages["author inside other parentheses"])
+        for text in ("R1: rejected (see (host))\n", "R1: accepted - fixed\n"):
+            self.assertIn("author unknown for R1", cr.validate_dispositions(text)[0])
         self.assertIn("not in the accepted form", messages["extra closing parenthesis"])
-        self.assertIn("R1 has no author", messages["missing"])
 
     def test_followup_takes_the_current_default_and_keeps_a_given_model(self):
         first = cr.run_review("codex", self.repo, self.brief, None, "high", self.env)
@@ -2585,7 +2612,7 @@ class CliArgumentTests(RunnerTestCase):
     def test_choices_are_enforced_before_any_run(self):
         base = ["run", "--repo", str(self.repo), "--brief", str(self.brief)]
         for extra in (["--reviewer", "gemini"], ["--agent", "gemini"],
-                      ["--agent", "antigravity", "--effort", "minimal"],
+                      ["--agent", "agy", "--effort", "minimal"],
                       ["--agent", "codex", "--effort", "auto"],
                       ["--agent", "codex", "--target", "everything"],
                       ["--agent", "codex", "--pass-env", "A=B"]):
@@ -2974,14 +3001,14 @@ class RangeAncestorTests(RunnerTestCase):
         stderr = io.StringIO()
         with mock.patch.object(cr, "_execute", return_value=self.root), \
                 redirect_stderr(stderr):
-            cr.run_review("antigravity", self.repo, self.brief, None, None, self.env,
+            cr.run_review("agy", self.repo, self.brief, None, None, self.env,
                           target=["range", self.side + "..HEAD"])
         self.assertIn("cross-review: range base %s is not an ancestor" % self.side,
                       stderr.getvalue())
         stderr = io.StringIO()
         with mock.patch.object(cr, "_execute", return_value=self.root), \
                 redirect_stderr(stderr):
-            cr.run_review("antigravity", self.repo, self.brief, None, None, self.env,
+            cr.run_review("agy", self.repo, self.brief, None, None, self.env,
                           target=["range", self.root_sha + "..HEAD"])
         self.assertNotIn("not an ancestor", stderr.getvalue())
 
@@ -2995,12 +3022,11 @@ COMPLETE_RESULT = (
 
 class ResultFieldTests(RunnerTestCase):
     def fake_result(self, text):
-        out = self.tmpdir / "fake run"
-        out.mkdir(exist_ok=True)
+        out = Path(tempfile.mkdtemp(dir=self.tmpdir))
         (out / "review.md").write_text(text, encoding="utf-8")
         return out
 
-    def run_antigravity(self, text, reviewer="antigravity"):
+    def run_antigravity(self, text, reviewer="agy"):
         stderr = io.StringIO()
         with mock.patch.object(cr, "_execute", return_value=self.fake_result(text)), \
                 redirect_stderr(stderr):
@@ -3034,8 +3060,535 @@ class ResultFieldTests(RunnerTestCase):
         self.assertIn("cross-review: result lacks Independence, verdict: ", err)
         self.assertEqual(self.run_antigravity(COMPLETE_RESULT), "")
 
-    def test_other_reviewers_are_not_checked(self):
+    def test_other_reviewers_are_checked_only_with_a_review_mode_line(self):
         self.assertEqual(self.run_antigravity("looks fine\n", reviewer="codex"), "")
+        self.brief.write_text("Review mode: implementation\n", encoding="utf-8")
+        self.assertIn("result lacks Independence, verdict: Requirements/spec compliance",
+                      self.run_antigravity("looks fine\n", reviewer="codex"))
+
+    def test_a_plan_review_is_checked_for_the_plan_verdicts(self):
+        plan = ("Independence: independent\nSpec compliance: PASS\nScope compliance: PASS\n"
+                "Plan soundness: PASS\nVerification adequacy: PASS\n")
+        self.assertEqual(cr.missing_result_fields(plan, "plan"), [])
+        self.assertIn("verdict: Risk/domain concerns", cr.missing_result_fields(plan))
+
+
+CLEAN_REVIEW = """Target reviewed: x
+Independence: independent
+
+| Criterion | Verdict |
+|---|---|
+| Requirements/spec compliance | PASS |
+| Scope compliance | PASS |
+| Code/engineering quality | PASS |
+| Risk/domain concerns | PASS |
+
+## Findings
+
+**Critical:** 0.
+"""
+
+
+def review_with(findings, verdict="FINDINGS"):
+    return ("**Independence:** independent\n1. **Requirements/spec compliance:** %s\n"
+            "Scope compliance: PASS\nCode/engineering quality: PASS\n"
+            "Risk/domain concerns: PASS\n\n## Findings\n\n%s" % (verdict, findings))
+
+
+class SummaryTests(unittest.TestCase):
+    """The formats are the ones Codex, Claude, and agy reviews used in real runs."""
+
+    def render(self, review, mode="implementation"):
+        return cr.render_summary(review, mode, None, None, Path("/run/review.md")).splitlines()
+
+    def test_a_clean_review_is_ready(self):
+        lines = self.render(CLEAN_REVIEW)
+        self.assertEqual(lines[:5], [
+            "Readiness: **Ready** ✓", "",
+            "| Requirements | Scope | Code | Risk | Critical | Important | Minor |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            "| PASS | PASS | PASS | PASS | 0 | 0 | 0 |"])
+        self.assertIn("No findings.", lines)
+        self.assertIn("Full review: `/run/review.md`", lines)
+        self.assertTrue(lines[-1].startswith("Used: runner `cross-review` "))
+
+    def test_finding_layouts_are_read(self):
+        layouts = {
+            "contract": "ID: F1\nSeverity: Minor\nLocation: ./a/b.py:3\nIssue: broken\n",
+            "numbered": "1. **ID:** F1  \n   **Severity:** Minor  \n"
+                        "   **Location:** [a/b.py:3](a/b.py:3)\n   **Issue:** broken\n",
+            "one line": "### Minor\n\n1. **ID: F1. Severity: Minor**\n\n"
+                        "   Розташування: [a/b.py:3](a/b.py:3).\n",
+            "header": "### Minor\n\n1. **F1 | Severity: Minor**\n   [a/b.py:3](a/b.py:3)\n",
+            "heading": "#### F1. broken\n\n**Severity:** Minor\n**Location:** a/b.py:3\n",
+            "bold line": "**F1**\n- Severity: Minor\n- Location: a/b.py:3\n",
+        }
+        for name, text in layouts.items():
+            with self.subTest(layout=name):
+                self.assertEqual(cr.parse_findings(review_with(text)),
+                                 [("F1", "Minor", "a/b.py")])
+                self.assertEqual(self.render(review_with(text))[4],
+                                 "| FINDINGS | PASS | PASS | PASS | 0 | 0 | 1 |")
+
+    def test_an_unusual_or_missing_id_does_not_hide_a_finding(self):
+        minor = "ID: F1\nSeverity: Minor\nLocation: a.py:1\nIssue: small\n\n"
+        rest = "Severity: Critical\nLocation: b.py:2\nIssue: big\n"
+        for text, ident in (("ID: SECURITY\n" + rest, "SECURITY"), ("**ID:** 2\n" + rest, "2"),
+                            ("ID: no-auth\n" + rest, "no-auth"), (rest, "?"),
+                            ("ID: SEC/WRITE\n" + rest, "SEC/WRITE"), ("ID: #7.\n" + rest, "#7"),
+                            ("ID: A:1+2 | " + rest, "A:1+2"),
+                            ("**SECURITY | Severity: Critical**\nLocation: b.py:2\nIssue: big\n", "?"),
+                            ("Severity: Critical\nID: F2\nLocation: b.py:2\nIssue: big\n", "F2")):
+            with self.subTest(text=text):
+                review = review_with(minor + text)
+                self.assertEqual(cr.parse_findings(review),
+                                 [("F1", "Minor", "a.py"), (ident, "Critical", "b.py")])
+                lines = self.render(review)
+                self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
+                self.assertEqual(lines[4], "| FINDINGS | PASS | PASS | PASS | 1 | 0 | 1 |")
+                self.assertIn("1. Critical %s - b.py:2 - big" % ident, lines)
+                self.assertEqual(cr.missing_result_fields(review),
+                                 ["finding ID:"] if ident == "?" else [])
+        for none in ("none", "None.", "n/a", "немає"):
+            self.assertEqual(cr.parse_findings(CLEAN_REVIEW + "\nID: %s\n" % none), [])
+
+    def test_dispositions_take_the_unusual_ids_of_the_previous_review(self):
+        rows = "SECURITY: accepted (host) - fixed\nNote: accepted (host) - prose\n"
+        self.assertEqual(cr.validate_dispositions(rows, ["SECURITY"]), [])
+        self.assertEqual(cr.accepted_ids(rows, ["SECURITY"]), {"SECURITY"})
+        review = review_with("ID: SECURITY\nSeverity: Critical\nLocation: b.py:2\nIssue: big\n")
+        self.assertEqual(cr.loop_streak({}, review, rows), {"b.py": 1})
+        # A1 is the start of A1:2, so the longest ID of the review wins.
+        for ident in ("SEC/WRITE", "A:1+2", "#7", "A1:2", "A1"):
+            rows = "- %s: accepted (host) - fixed\n" % ident
+            expected = ["A1", ident] if ident != "A1" else ["A1:2", "A1"]
+            self.assertEqual(cr.accepted_ids(rows, expected), {ident})
+            [warning] = cr.validate_dispositions(rows, expected)
+            other = next(item for item in expected if item != ident)
+            self.assertIn("have no row for %s of" % other, warning)
+
+    def test_the_status_of_earlier_findings_is_not_a_finding(self):
+        status = "## Status of previous findings\n\n**ID:** F-01\n**Severity:** Important\n"
+        self.assertEqual(cr.parse_findings(CLEAN_REVIEW + status), [])
+        self.assertEqual(self.render(CLEAN_REVIEW + status)[0], "Readiness: **Ready** ✓")
+        # Without a Findings heading the resolved status itself tells them apart.
+        self.assertEqual(cr.parse_findings("ID: F1\nSeverity: Minor\nStatus: resolved\n"
+                                           "ID: F2\nSeverity: Minor\n"), [("F2", "Minor", None)])
+
+    def test_readiness_rules(self):
+        finding = "ID: F1\nSeverity: %s\nLocation: a.py:1\nIssue: broken\n"
+        cases = {
+            "Ready with fixes": [review_with(finding % "Important"),
+                                 review_with(finding % "Minor", "PASS")],
+            "Not ready": [review_with(finding % "Critical"),
+                          CLEAN_REVIEW.replace("concerns | PASS", "concerns | UNASSESSED"),
+                          CLEAN_REVIEW.replace("| Scope compliance | PASS |\n", ""),
+                          CLEAN_REVIEW.replace("independent", "same_implementer"),
+                          review_with("Something is broken in a.py.\n")],
+        }
+        for state, reviews in cases.items():
+            for review in reviews:
+                with self.subTest(state=state, review=review[-60:]):
+                    self.assertTrue(self.render(review)[0].startswith(
+                        "Readiness: **%s**" % state), self.render(review)[0])
+        unread = self.render(review_with("Something is broken in a.py.\n"))
+        self.assertEqual(unread[4], "| FINDINGS | PASS | PASS | PASS | ? | ? | ? |")
+
+    def test_a_finding_without_a_severity_marks_the_counts_as_incomplete(self):
+        review = review_with("ID: F1\nSeverity: Minor\nIssue: small\n"
+                             "ID: F2\nSeverity: unclear\nIssue: odd\n")
+        lines = self.render(review)
+        self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
+        self.assertEqual(lines[4], "| FINDINGS | PASS | PASS | PASS | 0+ | 0+ | 1+ |")
+        self.assertIn("1. Severity? F2 - odd", lines)
+        # Also when the reviewer gave every verdict PASS.
+        for text in (review, review.replace("FINDINGS", "PASS")):
+            self.assertEqual(cr.missing_result_fields(text),
+                             ["finding Severity: (Critical, Important or Minor)"])
+
+    def test_findings_are_listed_by_severity(self):
+        text = ("ID: F1\nSeverity: Minor\nLocation: a.py:1\nIssue: small\n"
+                "ID: F2\nSeverity: Important\nLocation: b.py:2\nIssue: big\n")
+        lines = self.render(review_with(text))
+        self.assertIn("1. Important F2 - b.py:2 - big", lines)
+        self.assertIn("2. Minor F1 - a.py:1 - small", lines)
+
+    def test_the_finding_text_keeps_its_own_markup(self):
+        text = "**ID:** F1\n**Severity:** Minor\n**Location:** `a.py:1`\n**Issue:** `w * h` is gone\n"
+        self.assertIn("1. Minor F1 - `a.py:1` - `w * h` is gone", self.render(review_with(text)))
+        self.assertEqual(cr.parse_findings(review_with(text)), [("F1", "Minor", "a.py")])
+
+    def test_a_plan_review_has_its_own_columns(self):
+        plan = ("Independence: independent\nSpec compliance: PASS\nScope compliance: PASS\n"
+                "Plan soundness: PASS\nVerification adequacy: PASS\n")
+        self.assertEqual(self.render(plan, "plan")[2],
+                         "| Spec | Scope | Plan | Verification | Critical | Important | Minor |")
+
+    def test_a_text_without_verdicts_is_not_ready_unless_it_answers_a_question(self):
+        lines = self.render("Yes, line 3.\n")
+        self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
+        self.assertEqual(lines[4], "| ? | ? | ? | ? | ? | ? | ? |")
+        answer = cr.render_summary("Yes, line 3.\n", "implementation", None, None,
+                                   Path("/run/review.md"), answer=True)
+        self.assertEqual(len(answer.splitlines()), 1)
+
+
+PI_POLICY = ["--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp", "--no-skills",
+             "--no-prompt-templates", "--no-context-files", "--no-approve"]
+OPENCODE_SESSION = "ses_d486e6344ffegNOZxkegq82CNS"
+
+
+def pi_line(text, stop="stop", error=None, usage=None):
+    return json.dumps({"type": "message_end", "message": {
+        "role": "assistant", "content": [{"type": "text", "text": text}], "stopReason": stop,
+        "errorMessage": error, "usage": usage or {
+            "input": 26, "output": 6, "cacheRead": 1127, "cacheWrite": 0, "reasoning": 2,
+            "cost": {"total": 0.0123}}}})
+
+
+def opencode_line(kind, message="m1", **part):
+    return json.dumps({"type": kind, "sessionID": OPENCODE_SESSION,
+                       "part": dict(part, messageID=message)})
+
+
+class PiAndOpencodeTests(RunnerTestCase):
+    def build(self, agent, resume=False, session=SESSION, **kwargs):
+        builder = cr.build_resume_command if resume else cr.build_run_command
+        return builder(agent, self.repo, self.repo / "run", "p/m", "high", session, **kwargs)
+
+    def test_literal_argv(self):
+        pi = ["pi", "-p", "--mode", "json", "--model", "p/m", "--thinking", "high"] + PI_POLICY
+        self.assertEqual(self.build("pi"), pi + ["--session-id", SESSION])
+        self.assertEqual(self.build("pi", resume=True), pi + ["--session", SESSION])
+        opencode = ["opencode", "run", "--standalone", "--archived", "--format", "json",
+                    "--agent", "cross-review", "--model", "p/m#high"]
+        self.assertEqual(self.build("opencode", session=""), opencode)
+        self.assertEqual(self.build("opencode", resume=True, session=OPENCODE_SESSION),
+                         opencode + ["--session", OPENCODE_SESSION])
+
+    def test_session_ids_follow_the_cli(self):
+        for agent, session in (("opencode", SESSION), ("opencode", "--auto"),
+                               ("pi", OPENCODE_SESSION)):
+            with self.assertRaises(cr.CrossReviewError) as caught:
+                self.build(agent, resume=True, session=session)
+            self.assertEqual(caught.exception.code, 24)
+
+    def test_opencode_gets_the_read_only_agent_over_host_settings(self):
+        host = {"OPENCODE_CONFIG_CONTENT": "{}", "OPENCODE_CONFIG": "/x", "PATH": "/bin",
+                "OPENCODE_API_KEY": "k"}
+        child = cr.reviewer_environment(host, "opencode", ["OPENCODE_CONFIG_CONTENT"])
+        self.assertNotIn("OPENCODE_CONFIG", child)
+        self.assertEqual((child["OPENCODE_API_KEY"], child["OPENCODE_CONFIG_PROJECT_DISABLE"]),
+                         ("k", "1"))
+        rules = json.loads(child["OPENCODE_CONFIG_CONTENT"])["agents"]["cross-review"]["permissions"]
+        self.assertEqual(rules[0], {"action": "*", "resource": "*", "effect": "deny"})
+        self.assertEqual({rule["action"] for rule in rules if rule["effect"] == "allow"},
+                         {"read", "glob", "grep"})
+        self.assertEqual(rules[-1]["action"], "external_directory")
+        self.assertNotIn("OPENCODE_CONFIG_CONTENT", cr.reviewer_environment(host, "pi"))
+
+    def test_fast_is_for_codex_only(self):
+        run = self.build("codex", untrusted=["/r"], fast=True)
+        resume = self.build("codex", resume=True, untrusted=["/r"], fast=True)
+        for argv in (run, resume):
+            self.assertEqual(argv[argv.index('service_tier="fast"') - 1], "-c")
+        # Without the flag the standard tier is explicit, so a global config cannot add one.
+        plain = self.build("codex", untrusted=["/r"])
+        self.assertEqual(plain[plain.index('service_tier="default"') - 1], "-c")
+        self.assertNotIn('service_tier="fast"', plain)
+        for agent in ("claude-code", "agy", "pi", "opencode"):
+            with self.assertRaises(cr.CrossReviewError) as caught:
+                self.build(agent, fast=True)
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_pi_output(self):
+        head = json.dumps({"type": "session", "id": SESSION})
+        text, info = cr.parse_pi_output("\n".join(
+            [head, pi_line("thinking aloud", stop="toolUse"), pi_line("the review")]))
+        self.assertEqual((text, info["session"], info["cost_usd"]), ("the review", SESSION, 0.0246))
+        self.assertEqual(info["tokens"], {"input": 2306, "cached_input": 2254, "cache_write": 0,
+                                          "output": 12, "reasoning": 4})
+        text, info = cr.parse_pi_output(pi_line("", stop="error", error="no such model"))
+        self.assertEqual((text, info["error"]), (None, "no such model"))
+        text, info = cr.parse_pi_output(pi_line("cut", stop="length"))
+        self.assertIsNone(text)
+        text, info = cr.parse_pi_output(pi_line("ok", usage={"input": "x"}))
+        self.assertEqual((text, info["tokens"], info["cost_usd"]), ("ok", None, None))
+        self.assertEqual(cr.parse_pi_output("No session found"), (None, None))
+
+    def test_opencode_output(self):
+        tokens = {"input": 112, "output": 153, "reasoning": 7, "cache": {"read": 3221, "write": 0}}
+        raw = "\n".join([
+            opencode_line("step_start"), opencode_line("text", text="I will look"),
+            opencode_line("step_finish", reason="tool-calls", cost=0, tokens=tokens),
+            opencode_line("text", "m2", text="the review"),
+            opencode_line("step_finish", "m2", reason="stop", cost=0, tokens=tokens)])
+        text, info = cr.parse_opencode_output(raw)
+        self.assertEqual((text, info["session"], info["cost_usd"]),
+                         ("the review", OPENCODE_SESSION, None))
+        self.assertEqual(info["tokens"], {"input": 6666, "cached_input": 6442, "cache_write": 0,
+                                          "output": 320, "reasoning": 14})
+        error = json.dumps({"type": "error", "sessionID": OPENCODE_SESSION,
+                            "error": {"message": "Model unavailable: openai/nope"}})
+        text, info = cr.parse_opencode_output(error)
+        self.assertEqual((text, info["error"]), (None, "Model unavailable: openai/nope"))
+        self.assertEqual(cr.parse_opencode_output("plain"), (None, None))
+
+    def run_with(self, agent, output, returncode=0):
+        source = "import sys; sys.stdin.read(); sys.stdout.write(%r); sys.exit(%d)" % (
+            output, returncode)
+        return self.run_fake(agent, source)
+
+    def test_runs_settle_the_answer_session_and_usage(self):
+        for agent, output, session in (
+                ("pi", json.dumps({"type": "session", "id": SESSION}) + "\n" + pi_line("ok"),
+                 SESSION),
+                ("opencode", "\n".join([
+                    opencode_line("text", text="ok"),
+                    opencode_line("step_finish", reason="stop",
+                                  tokens={"input": 1, "output": 1})]), OPENCODE_SESSION)):
+            with self.subTest(agent=agent):
+                run_dir = self.run_with(agent, output)
+                self.assertEqual((run_dir / "review.md").read_text(), "ok")
+                self.assertEqual((run_dir / "session.txt").read_text().strip(), session)
+                self.assertIsNotNone(json.loads((run_dir / "usage.json").read_text())["tokens"])
+                self.assertFalse((run_dir / cr.RAW_OUTPUTS[agent]).exists())
+                self.assertEqual(cr._load_previous_run(run_dir)[1], session)
+
+    def test_a_refused_model_is_22_and_a_missing_answer_is_23(self):
+        for agent, output, code in (
+                ("pi", pi_line("", stop="error", error="refused"), 22),
+                ("pi", pi_line("cut", stop="length"), 23),
+                ("opencode", opencode_line("step_start"), 23),
+                ("opencode", "not json", 23)):
+            with self.subTest(agent=agent, output=output[:40]):
+                with self.assertRaises(cr.CrossReviewError) as caught:
+                    self.run_with(agent, output)
+                self.assertEqual(caught.exception.code, code)
+
+
+class RoundOptionTests(FakeCliCase):
+    CLEAN = CLEAN_REVIEW
+    MODE = "Review mode: implementation\nReview method: own\n"
+
+    def main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = cr.main(["run", "--repo", str(self.repo), "--brief", str(self.brief), *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_short_flags_and_the_old_agy_name(self):
+        code, out, err = self.main("-a", "codex", "-m", "gpt-6-luna", "-e", "low", "--fast")
+        self.assertEqual(code, 0, err)
+        [run_dir] = self.run_dirs()
+        header = self.header(run_dir)
+        self.assertEqual((header["reviewer"], header["model"], header["effort"], header["speed"]),
+                         ("codex", "gpt-6-luna", "low", "fast"))
+        self.assertIn("model `gpt-6-luna low fast`", out)
+        with mock.patch.object(cr, "run_review", side_effect=cr.CrossReviewError(2, "x")) as run:
+            self.main("--agent", "antigravity")
+        self.assertEqual(run.call_args[0][0], "agy")
+        self.assertEqual(self.main("-a", "codex", "-e", "max")[0], 2)
+        self.assertEqual(self.main("-a", "agy", "--fast")[0], 2)
+
+    def test_a_followup_keeps_fast_until_no_fast(self):
+        first, _ = self.run_codex(fast=True)
+        (first / "review.md").write_text(self.CLEAN, encoding="utf-8")
+        second, _ = self.run_codex(followup=first)
+        self.assertEqual(self.header(second)["speed"], "fast")
+        (second / "review.md").write_text(self.CLEAN, encoding="utf-8")
+        third, _ = self.run_codex(followup=second, fast=False)
+        self.assertIsNone(self.header(third)["speed"])
+
+    def test_the_command_line_leaves_the_fast_tier_open_without_a_flag(self):
+        for flags, expected in (([], None), (["--fast"], True), (["--no-fast"], False)):
+            with mock.patch.object(cr, "run_review", side_effect=cr.CrossReviewError(2, "x")) as run:
+                self.main("-a", "codex", *flags)
+            self.assertIs(run.call_args[1]["fast"], expected)
+
+    def test_the_used_line_names_the_review_method_of_the_brief(self):
+        for line, shown in (("own", "skill `own` · "), ("other-review v1.2.0",
+                                                        "skill `other-review` 1.2.0 · "),
+                            ("read the diff first", None), ("", None)):
+            with self.subTest(line=line):
+                self.write_brief("Review mode: implementation\nReview method: %s\n" % line
+                                 + FULL_SECTIONS)
+                run_dir, _ = self.run_codex()
+                with redirect_stderr(io.StringIO()):
+                    resumed = cr.resume_review(run_dir, "Which line?", self.env)
+                for path in (run_dir, resumed):
+                    used = (path / "summary.md").read_text(encoding="utf-8").splitlines()[-1]
+                    if shown:
+                        self.assertIn(shown, used)
+                    else:
+                        self.assertNotIn("skill", used.split("runner")[0])
+
+    def test_the_header_records_the_mode_and_a_resume_keeps_it(self):
+        first, _ = self.run_codex()
+        self.assertEqual(self.header(first)["mode"], "unspecified")
+        self.write_brief(self.MODE + FULL_SECTIONS)
+        second, _ = self.run_codex(excludes=["data"], fast=True)
+        self.assertEqual(self.header(second)["mode"], "implementation")
+        self.assertNotIn("review_skill", self.header(second))
+        with redirect_stderr(io.StringIO()):
+            resumed = cr.resume_review(second, "Which line?", self.env)
+        header = self.header(resumed)
+        self.assertEqual((header["mode"], header["speed"], header["excludes"]),
+                         ("implementation", "fast", ["data"]))
+        self.write_brief("Review mode: implementation\n")
+        third, _ = self.run_codex()
+        self.assertEqual(self.header(third)["review_skill"], "request-review")
+
+    def test_a_followup_needs_no_dispositions_only_after_a_clean_review(self):
+        first, _ = self.run_codex()
+        for review in (review_with("ID: F1\nSeverity: Minor\n"), "looks fine\n",
+                       self.CLEAN.replace("concerns | PASS", "concerns | UNASSESSED")):
+            (first / "review.md").write_text(review, encoding="utf-8")
+            with self.assertRaises(cr.CrossReviewError) as caught:
+                self.run_codex(followup=first)
+            self.assertEqual(caught.exception.code, 2)
+        (first / "review.md").write_text(self.CLEAN, encoding="utf-8")
+        second, _ = self.run_codex(followup=first)
+        self.assertIn("none: the previous round had no findings",
+                      (second / "brief.md").read_text(encoding="utf-8"))
+
+    def old_run(self, **changes):
+        """A finished run with the header form of 0.0.28: the mode is always unspecified."""
+        self.write_brief("Review mode: plan\nReview method: own\n" + FULL_SECTIONS)
+        run_dir, _ = self.run_codex()
+        lines = (run_dir / "run.log").read_text().split("\n")
+        lines[0] = json.dumps(dict(json.loads(lines[0]), mode="unspecified", **changes))
+        (run_dir / "run.log").write_text("\n".join(lines))
+        return run_dir
+
+    def test_an_old_plan_run_is_followed_up_and_resumed_as_a_plan_review(self):
+        first = self.old_run()
+        (first / "review.md").write_text(
+            "Independence: independent\nSpec compliance: PASS\nScope compliance: PASS\n"
+            "Plan soundness: PASS\nVerification adequacy: PASS\n", encoding="utf-8")
+        second, _ = self.run_codex(followup=first)
+        self.assertEqual(self.header(second)["round"], 2)
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(self.header(cr.resume_review(first, "Why?", self.env))["mode"], "plan")
+
+    def test_an_old_resume_takes_the_mode_of_the_run_it_continues(self):
+        first = self.old_run()
+        resumed = self.old_run(resumed_from=str(first))
+        (resumed / "brief.md").write_text("Which line?\n", encoding="utf-8")
+        self.assertEqual(cr._run_mode(resumed, self.header(resumed)), "plan")
+        looped = dict(self.header(resumed), resumed_from=str(resumed))
+        lines = [json.dumps(looped)] + (resumed / "run.log").read_text().split("\n")[1:]
+        (resumed / "run.log").write_text("\n".join(lines))
+        self.assertEqual(cr._run_mode(resumed, looped), "unspecified")
+
+    def test_an_old_run_with_effort_max_can_be_resumed(self):
+        first = self.old_run(effort="max")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(self.header(cr.resume_review(first, "Why?", self.env))["effort"], "max")
+
+    def test_a_followup_of_an_old_run_with_effort_max_runs_with_xhigh(self):
+        first = self.old_run(effort="max")
+        lines = (first / "run.log").read_text().split("\n")
+        header = json.loads(lines[0])
+        header.pop("value_source", None)
+        (first / "run.log").write_text("\n".join([json.dumps(header)] + lines[1:]))
+        rows = Path(self._tmp.name) / "rows.md"
+        rows.write_text("M1: accepted (host) - fixed\n", encoding="utf-8")
+        second, err = self.run_codex(followup=first, dispositions=rows)
+        self.assertEqual(self.header(second)["effort"], "xhigh")
+        self.assertIn("effort max of the previous run is no longer accepted, using xhigh", err)
+
+    def test_a_missing_disposition_is_named_on_stderr(self):
+        first, _ = self.run_codex()
+        (first / "review.md").write_text(review_with("ID: F1\nSeverity: Minor\n"),
+                                         encoding="utf-8")
+        rows = Path(self._tmp.name) / "rows.md"
+        rows.write_text("M1: accepted - fixed\n", encoding="utf-8")
+        _, err = self.run_codex(followup=first, dispositions=rows)
+        self.assertIn("cross-review: dispositions author unknown for M1", err)
+        self.assertIn("cross-review: dispositions have no row for F1", err)
+
+
+@unittest.skipUnless(HAS_GIT, "git is not installed")
+class ExcludeTests(FakeCliCase):
+    def setUp(self):
+        super().setUp()
+        git("-C", str(self.repo), "init", "-q")
+        git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
+            "commit", "-q", "--allow-empty", "-m", "base")
+        (self.repo / "data").mkdir()
+        (self.repo / "data" / "people.csv").write_text("x\n")
+        (self.repo / "a.py").write_text("a\n")
+
+    def test_an_excluded_path_is_in_one_list_only_and_stays_in_the_next_round(self):
+        first, _ = self.run_codex(target=["working-tree"], excludes=["./data/"])
+        (first / "review.md").write_text(CLEAN_REVIEW, encoding="utf-8")
+        second, _ = self.run_codex(target=["working-tree"], followup=first)
+        for run_dir in (first, second):
+            brief = (run_dir / "brief.md").read_text(encoding="utf-8")
+            scope, excluded = brief.split("Files in scope", 1)[1].split("Excluded paths", 1)
+            self.assertIn("- a.py", scope)
+            self.assertNotIn("people.csv", scope)
+            self.assertIn("- data/people.csv (host)", excluded)
+            self.assertEqual(self.header(run_dir)["excludes"], ["data"])
+
+    def test_a_new_exclude_joins_the_ones_of_the_previous_round(self):
+        first, _ = self.run_codex(target=["working-tree"], excludes=["data"])
+        (first / "review.md").write_text(CLEAN_REVIEW, encoding="utf-8")
+        second, _ = self.run_codex(target=["working-tree"], followup=first,
+                                   excludes=["a.py", "data/"])
+        self.assertEqual(self.header(second)["excludes"], ["data", "a.py"])
+        brief = (second / "brief.md").read_text(encoding="utf-8")
+        self.assertIn("- data/people.csv (host)", brief)
+        self.assertIn("- a.py (host)", brief)
+
+    def test_the_command_line_takes_several_excludes_and_a_followup_adds_one(self):
+        def main(*args):
+            with mock.patch.dict(os.environ, self.env, clear=True), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                return cr.main(["run", "-a", "codex", "--repo", str(self.repo),
+                                "--brief", str(self.brief), "--target", "working-tree", *args])
+        self.assertEqual(main("--exclude", "data", "--exclude", "*.log"), 0)
+        [first] = self.run_dirs()
+        self.assertEqual(self.header(first)["excludes"], ["data", "*.log"])
+        (first / "review.md").write_text(CLEAN_REVIEW, encoding="utf-8")
+        self.assertEqual(main("--followup", str(first), "--exclude", "a.py"), 0)
+        [second] = [path for path in self.run_dirs() if path != first]
+        self.assertEqual(self.header(second)["excludes"], ["data", "*.log", "a.py"])
+
+    def test_excludes_reach_the_brief_without_a_target(self):
+        run_dir, _ = self.run_codex(excludes=["data"])
+        self.assertIn("Do not read these paths; each is a coverage gap: data",
+                      (run_dir / "brief.md").read_text(encoding="utf-8"))
+
+    def test_forms_and_invalid_paths(self):
+        for pattern in ("data", "data/people.csv", "*.csv"):
+            self.assertTrue(cr.is_host_exclusion("data/people.csv", [pattern]), pattern)
+        self.assertFalse(cr.is_host_exclusion("database.py", ["data"]))
+        for same in ("data/x", "./data/x", "data/./x", "data//x", ".//data/x/"):
+            self.assertEqual(cr.validate_excludes([same]), ["data/x"], same)
+        for bad in ("", ".", "./", "/etc", "../x", "a/../../b", "a/../b", "-x", "./-x", "a\nb"):
+            with self.assertRaises(cr.CrossReviewError):
+                cr.validate_excludes([bad])
+
+    def test_an_excluded_untracked_file_changes_the_fingerprint_but_not_the_brief(self):
+        first, _ = self.run_codex(target=["working-tree"], excludes=["data"])
+        (self.repo / "data" / "people.csv").write_text("y\n")
+        second, _ = self.run_codex(target=["working-tree"], excludes=["data"])
+        self.assertNotEqual(self.header(first)["target"]["fingerprint"],
+                            self.header(second)["target"]["fingerprint"])
+        digest = hashlib.sha256(b"y\n").hexdigest()
+        self.assertNotIn(digest, (second / "brief.md").read_text(encoding="utf-8"))
+        # A standard exclusion never gets a hash recorded.
+        (self.repo / ".env").write_text("SECRET=1\n")
+        info = cr.compute_target(self.repo, "working-tree", None, excludes=["data", ".env"])
+        self.assertEqual(list(info["host_excluded_sha256"]), ["data/people.csv"])
+        self.assertNotIn("host_excluded_sha256", cr.compute_target(self.repo, "working-tree", None))
+
+    def test_a_damaged_header_does_not_widen_the_scope(self):
+        with self.assertRaises(cr.CrossReviewError):
+            cr._previous_excludes({"excludes": "data"})
 
 
 if __name__ == "__main__":

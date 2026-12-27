@@ -19,7 +19,7 @@ A public collection of agent skills, published on
 | `tdd` | implementing testable behavior changes, test first |
 | `debug` | investigating bugs, failures, flaky or unexpected behavior |
 | `request-review` | an implementation needs an independent review against its requirements and diff |
-| `cross-review` | a plan or implementation needs review by other agent CLIs (by default the opposite of Codex and Claude Code, plus Antigravity) |
+| `cross-review` | a plan or implementation needs review by another agent CLI (by default the opposite of Codex and Claude Code) |
 | `reverse-cross-review` | two independent agent CLI proposals need a third CLI's comparison |
 | `received-review` | review findings or PR comments need validation before any fix |
 | `verify-gate` | work is about to be called done, fixed, or mergeable |

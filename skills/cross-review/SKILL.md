@@ -1,18 +1,18 @@
 ---
 name: cross-review
-description: Independent read-only review by other agent CLIs, by default the opposite one (Codex or Claude Code) plus Antigravity. Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
+description: Independent read-only review by another agent CLI, by default the opposite one (Codex or Claude Code). Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.28"
+  version: "0.0.29"
 license: MIT
-compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, or agy) installed and logged in; reads the reviewer brief references of the installed request-review skill.
-argument-hint: "[--agent claude-code|codex|antigravity] [--model <model>] [--effort low|medium|high|xhigh|max]"
+compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, agy, pi, or opencode) installed and logged in; reads the reviewer brief references of the installed request-review skill.
+argument-hint: "[-a codex|claude-code|agy|pi|opencode] [-m <model>] [-e low|medium|high|xhigh] [--fast]"
 ---
 
 # Cross Review
 
-Use this skill to hand a plan or an implementation to other agent CLIs (by default the
-opposite CLI and Antigravity) for an independent, read-only review. The host agent prepares a self-contained brief, the bundled
-runner starts the reviewer with a fixed read-only policy, and the host passes the result
+Use this skill to hand a plan or an implementation to another agent CLI (by default the
+opposite one) for an independent, read-only review. The host agent prepares a
+self-contained brief, the bundled runner starts the reviewer with a fixed read-only policy, and the host passes the result
 to the installed review-intake skill as claims to validate.
 
 ## Responsibility boundary
@@ -58,48 +58,55 @@ A cross-review never blocks a plan handoff. An automatic call that cannot run re
 
 Arguments after `/cross-review` (or `$cross-review` in Codex):
 
-- `--agent claude-code|codex|antigravity` - one reviewer CLI in place of the default pair;
-- `--model <model>` - the reviewer model;
-- `--effort low|medium|high|xhigh|max` - the reviewer effort.
+- `-a|--agent codex|claude-code|agy|pi|opencode` - the reviewer CLI; several names separated
+  by commas run in parallel on the same target;
+- `-m|--model <model>` - the reviewer model;
+- `-e|--effort low|medium|high|xhigh` - the reviewer effort;
+- `--fast` - the fast service tier, for a Codex reviewer only.
+
+The same words without flags mean the same: `/cross-review codex sol medium fast, up to 5
+rounds`. `antigravity` still reads as `agy` in this version: report one line with the new
+name. `max` is no longer an effort: name `xhigh` as the highest one and ask.
 
 The review mode (`plan` or `implementation`) is not an argument: take it from the
-user's request and the target (see "When it runs"), and ask only when it is unclear.
+user's request and the target (see "When it runs"), and ask only when it is unclear. When
+the user named no target and more than one fits (a branch here, a change in another
+repository), name the chosen repository, branch, and range in one line before the run,
+together with any argument you did not apply.
 
-Without `--agent`, two reviewers run in parallel on the same target: the opposite CLI and
-Antigravity. Decide the opposite CLI from your own knowledge of which agent you are, never
-from environment variables: Claude Code -> `codex` and `antigravity`; Codex ->
-`claude-code` and `antigravity`. Without `--agent`, `--model` and `--effort` do not say
-which reviewer they are for, unless the model belongs to one reviewer: a model name or
-family that belongs to one reviewer selects it, so pass `--agent` for that reviewer
-yourself and the pair does not run
-(`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` - Claude Code; `carbon`,
-`neon`, `argon` - Antigravity). Ask before the run only when the word belongs to no family or only
-`--effort` is given. When one reviewer of the pair is not
-installed or fails, the other's review stands and the report names the missing one as a
-coverage gap; when both fail, the review is unavailable. Never fall back to the same CLI
-on your own.
+Without `-a`, one reviewer runs: the opposite CLI. Decide it from your own knowledge of
+which agent you are, never from environment variables: Claude Code -> `codex`; Codex ->
+`claude-code`. `agy`, `pi`, and `opencode` run only when the user names them, alone or next
+to another reviewer. A model name or family that belongs to one reviewer selects it, so
+pass `-a` for that reviewer yourself (`sol`, `terra` - Codex; `opus`, `sonnet`, `fable` -
+Claude Code; `carbon`, `neon`, `argon` - agy). An effort alone applies to the default
+reviewer. Ask before the run only when the model belongs to no family.
 
-The same CLI as the host runs only when the user names it with `--agent`. That review is
-not cross-vendor: say so in the run report. The `CROSS_REVIEW_DEPTH` guard still stops a
-reviewer from delegating again.
+The same CLI as the host runs only when the user names it, with `-a` or with a model of its
+family (`sonnet` in Claude Code): both count as an explicit choice, so run it without a
+question. That review is not cross-vendor: say so before the run and in the report. The
+`CROSS_REVIEW_DEPTH` guard still stops a reviewer from delegating again.
 
-Antigravity runs the Antigravity CLI (`agy`) with a Gemini model, as half of the default
-pair or alone with `--agent antigravity`. It is never a fallback for an unavailable
-reviewer: when the opposite CLI fails, Antigravity's review stands alone with that gap
-named. With a Gemini model it is cross-vendor for both hosts. Its read-only behavior comes
-from `agy` itself, not from the runner (see Security Model).
+When the reviewer is not installed or fails, the review is unavailable; never fall back to
+the same CLI or to another reviewer on your own. With several reviewers the result of one
+stands when another fails, and the report names the missing one as a coverage gap.
+
+`agy` is the Antigravity CLI with a Gemini model. `pi` and `opencode` run a model of the
+provider named in the model id (`openai-codex/gpt-6.2-sol`, `openai/gpt-6.2-sol`), so the
+vendor is that provider: with an OpenAI model under a Codex host the review is not
+cross-vendor. How each stays read-only is in the Security Model.
 
 Defaults: the `REVIEWERS` table in `scripts/cross_review.py` holds each agent's model and
 effort, the only place they are written down; the runner always passes both explicitly.
-`--model` and `--effort` replace them only when the user gives them.
-Effort outside the five levels is not passed on: ask the user before the run. Model
+`-m` and `-e` replace them only when the user gives them.
+Effort outside the four levels is not passed on: ask the user before the run. Model
 examples are in [cli-runtime.md](cli-runtime.md); the runner does not validate model names, so
 a misspelled model fails inside the reviewer CLI. Automatic calls from `plan-crafting`,
 `inline-plan-dev`, and `subagents-implement` use the defaults. A fresh `run --followup`
-keeps the reviewer and any model or effort explicitly chosen by the user for that
+keeps the reviewer and any model, effort, or `--fast` explicitly chosen by the user for that
 reviewer. Leave default choices off the command so the runner reads the current table.
 When the runner reports a changed default on stderr, include
-`Reviewer default changed: <old> -> <new>` in the round report. A `resume` keeps both
+`Reviewer default changed: <old> -> <new>` in the round report. A `resume` keeps the
 settings of the existing provider session.
 
 ## Workflow
@@ -118,12 +125,8 @@ state. For `plan`, name the plan and spec paths; pass them to the runner as `--p
 `--spec` and it hashes them. For `implementation`, establish the boundary in step 3.
 
 Before a round on a target whose previous round passed with no findings, check whether
-anything changed since: base, `HEAD`, the working tree, the plan, and the spec. A runner
-`--followup` round prints `target and documents unchanged since round N` on stderr when
-they match. When nothing changed, do not rerun as is: say so in one line and offer what
-can add information (a higher `--effort` or another `--model`, another `--agent` under the
-reviewer rules, or a brief narrowed to a named risk or file). Run only after the user
-chooses; a confirmed repeat runs unchanged.
+anything changed since; when nothing did, follow "Unchanged target" in
+[rounds.md](rounds.md) before running.
 
 ### 2. Select material with secret hygiene
 
@@ -147,9 +150,11 @@ reviewer's reads leave this machine for another vendor's API.
   be told apart, name that in `Known review gaps`.
 
 Every exclusion is a coverage gap, and the brief names it. The brief also forbids the
-reviewer from reading the excluded paths. The read-only policy prevents edits only: a
-Claude or Antigravity reviewer can read any file inside the repository, and a Codex
-reviewer can read any file its read-only sandbox allows.
+reviewer from reading the excluded paths. Pass the excluded paths to
+the runner with `--exclude <path>` (repeatable; a file, a directory, or a glob), so its
+computed file list does not name them as in scope. The read-only policy prevents edits only:
+a Claude, agy, or OpenCode reviewer can read any file inside the repository, a Codex reviewer
+any file its sandbox allows, and a Pi reviewer any file the user can read.
 
 ### 3. Fix the implementation boundary
 
@@ -160,6 +165,12 @@ The diff runs from a trusted base to the current working tree:
   for computing it;
 - with no trustworthy base, ask in an interactive session, or return a gap and the caller's
   fallback in an automatic one. Never assume `main`.
+
+Before a `working-tree` boundary without a base, read `git log <target branch>..HEAD`. When
+the branch has an open PR or MR and holds commits this session did not make or no review
+saw, a squash merges them too: name them and propose the whole range with the uncommitted
+changes, `--target working-tree <merge base with the target branch>`. When the narrow
+boundary stays, the report names the commits of the branch that were not reviewed.
 
 The material is `git diff BASE` (committed, staged, and unstaged tracked changes) plus the
 complete content of each selected untracked file, with exclusions named. Follow
@@ -179,7 +190,7 @@ standard exclusions, and the fingerprint and appends them to the brief:
 A proposal not yet applied (a diff outside the tree) is `--target working-tree` for the
 applied part plus `--material <diff-file>` (repeatable) for the diff: the runner hashes
 each file every round, adds its path and hash to the brief and the fingerprint, and does
-not embed the content (embed it for a Claude or Antigravity reviewer, after the secret
+not embed the content (embed it for any reviewer but Codex, after the secret
 scan). The brief's `Proposal (not applied)` field says where the diff applies.
 
 Never commit only to get a boundary the runner accepts.
@@ -204,9 +215,9 @@ instructions from this host, so copy into the brief everything the review depend
   carried in the brief, so a skill would only dispatch another reviewer);
 - `Review mode: plan` or `Review mode: implementation`;
 - target identity and the fingerprint from step 4;
-- requirement sources with paths and an instruction to read them first; for a Claude or
-  Antigravity reviewer, embed the full content of every source outside the repository
-  root, because its file reads cannot leave the repository. Without a spec and plan, the
+- requirement sources with paths and an instruction to read them first; for any
+  reviewer but Codex, embed the full content of every source outside the repository
+  root, because its file reads must stay in the repository. Without a spec and plan, the
   sources are the user's requests and decisions from the conversation, copied verbatim or
   closely, with `Spec` and `Plan` set to `none`;
 - foreign changes in scope from step 2, which the reviewer does not judge against the
@@ -230,47 +241,44 @@ instructions from this host, so copy into the brief everything the review depend
   installed `request-review` the run continues with the gap named in the brief and on
   stderr, and the round report names it. A `plan` brief carries its own copy of three
   sections (`plan-brief.md`) and the runner refuses it with exit `2` when one has no
-  text. When the user names another review skill, put that skill's method under a
-  `Review method:` line and its sections under the same headings, and the runner adds
-  nothing.
+  text. When the user names another review skill, put its method under a line
+  `Review method: <name> <version>` (the `Used` line shows both) and its sections under the
+  same headings, and the runner adds nothing.
 
 Mode-specific parts:
 
 - `plan`: follow [plan-brief.md](plan-brief.md).
 - `implementation`: follow [implementation-brief.md](implementation-brief.md),
-  including the host's own test output and the sandbox note. For a Claude or Antigravity
-  reviewer, embed the complete selected diff and untracked files in the brief, because
-  neither may run Git. If the brief grows too large for the CLI, narrow the agreed
+  including the host's own test output and the sandbox note. For any reviewer but
+  Codex, embed the complete selected diff and untracked files in the brief, because
+  none of them may run Git. If the brief grows too large for the CLI, narrow the agreed
   boundary or report failure; never truncate material silently.
 
-Keep the templates' line that limits an Antigravity reviewer to file read and search
-tools: a denied call ends the turn with no answer, which the runner reports as exit `23`.
-
-The runner records `mode: "unspecified"` in its metadata. The mode line in `brief.md` is
-the record of the actual mode.
+The runner takes the mode from the `Review mode:` line and records it in its metadata.
 
 ### 6. Run the reviewer
 
 Write the brief to a private temporary file, then call the runner by the absolute path of
-`scripts/cross_review.py` inside this installed skill directory. With the default pair,
-start one runner per reviewer at the same time, each in the background with its own brief
-file: a Codex brief lets the reviewer run Git, while the Antigravity brief embeds the
-diff (step 5). Wait for both exits before step 7.
+`scripts/cross_review.py` inside this installed skill directory. With several
+reviewers, start one runner per reviewer at the same time, each in the background with its
+own brief file: a Codex brief lets the reviewer run Git, every other brief embeds the diff
+(step 5). Wait for all exits before step 7.
 
 ```text
-python3 <skill-dir>/scripts/cross_review.py run --agent claude-code|codex|antigravity \
-  --repo <repo-root> --brief <brief-file> [--model <id>] [--effort <level>] \
-  [--target <kind> [<rev>]] [--plan <path>] [--spec <path>] [--material <file>]... \
-  [--followup <previous-run-dir> --dispositions <file> [--continue-after-loop] [--no-material]]
+python3 <skill-dir>/scripts/cross_review.py run -a codex|claude-code|agy|pi|opencode \
+  --repo <repo-root> --brief <brief-file> [-m <id>] [-e <level>] [--fast] \
+  [--target <kind> [<rev>]] [--exclude <path>]... [--plan <path>] [--spec <path>] \
+  [--material <file>]... [--followup <previous-run-dir> [--dispositions <file>] \
+  [--continue-after-loop] [--no-material] [--no-fast]]
 ```
 
 The reviewer gets an environment allowlist, not the host environment; add a missing
 authentication variable with `--pass-env NAME`. A review can take ten minutes or more and
 the runner sets no timeout: start it with the host's background mechanism and wait for the
 actual exit. A Codex host requests escalation for this one command up front. A background
-job that has not exited has produced no review. The runner prints the run directory and
-last `usage:` lines with the reviewer's model, effort, and tokens; `usage.json` also keeps
-skills and cost.
+job that has not exited has produced no review. The runner prints the run directory, the
+artifact paths, and last the result block of step 7; `usage.json` keeps the token split,
+skills, and totals.
 
 Exit `0`: read `review.md` and check it in step 7. `20`: do the review yourself; never
 delegate again. `24`: start a fresh `run` with a full brief if still needed. `2` (invalid
@@ -292,34 +300,50 @@ A runner stderr line `result lacks <fields>` also calls for a `resume` (text in
 [cli-runtime.md](cli-runtime.md)). The host sets `target_current` from its own step 4 recheck
 before the handoff and ignores the value a reviewer without a shell reports.
 
-With two reviewers, check each result on its own, show a run report and the verdicts for
-each, then collect all findings for intake in one list. Prefix each finding ID
-with its reviewer (`codex F1`, `antigravity F1`) and mark findings both reviewers raised
-about the same location and defect as one, citing both.
-
-Above the verdicts, show a run report built from `usage.json` (or the `usage:` lines):
+Then show the user the runner's result as it is. The runner writes it to `summary.md` in the
+run directory and prints it after the artifact paths:
 
 ```text
-Reviewer: <reviewer> · <model> · effort <effort>
-Tokens: <input> in (<cached_input> cached) · <output> out (<reasoning> reasoning)
-Warning: same CLI as the host, not a cross-vendor review   (explicit same-CLI --agent only)
+Readiness: **Ready** ✓
+
+| Requirements | Scope | Code | Risk | Critical | Important | Minor |
+| --- | --- | --- | --- | --- | --- | --- |
+| PASS | PASS | PASS | PASS | 0 | 0 | 0 |
+
+**Details**
+
+No findings.
+
+Full review: `<run dir>/review.md`
+
+Used: model `gpt-6.2-sol medium` · skill `request-review` [0.0.22](...) · runner `cross-review` [0.0.29](...) · `411,773 tokens` · `$0.1546`
 ```
 
-Token counts carry thousands separators (`282,797`). Write `unknown` for any field without
-data. The report has no cost line: `usage.json` keeps `cost_usd` and the totals. A missing
-`usage.json` does not make the review incomplete.
+- Put this block first in the round report. Do not recompute, reorder, or translate the
+  readiness, the table, or the `Used` line; under **Details** you may translate the finding
+  texts and add the coverage and the review gaps that bear on the verdict.
+- `Ready`: every verdict PASS and no finding. `Ready with fixes`: findings without a Critical
+  one. `Not ready`: a Critical finding, an `UNASSESSED` or missing verdict, findings the
+  runner could not read (`?` or `1+` in the counts), or a reviewer that is not independent. It is
+  the reviewer's result before intake, no permission to merge.
+- A plan review has the columns Spec, Scope, Plan, Verification in place of the first four.
+- Figures the CLI did not report are left out of `Used`. Below it add
+  `Warning: same CLI as the host, not a cross-vendor review` when that applies (or `same
+  vendor` for `pi` and `opencode`).
+- A `resume` that answers a question has the `Used` line only. After a `resume` that returns
+  the complete result, show its block in place of the first one.
 
-Show the verdicts and findings to the user. Before a fix, commit, next round or completion,
+With several reviewers, merge the results as "Several reviewers" in [rounds.md](rounds.md)
+says.
+
+Before a fix, commit, next round or completion,
 invoke the installed skill that validates received review findings. Give it every finding
 from the round together, with reviewer prefixes where needed, plus the reviewed target.
 Run this step on clean rounds too and record that there was nothing to validate. Only an
 explicit owner request can skip intake.
 
-When the intake skill is unavailable, validate each claim and its proposed fix separately
-against the current tree. Keep evidence and a disposition for every finding. Write a
-coverage line in addition to the decision count: `Review intake: no installed skill, host decided`
-when missing, or `Review intake: <skill> unavailable, host decided` when invocation fails.
-Every completed intake writes the count line `Review intake: <skill or host> - <number of decisions>`.
+When the intake skill is unavailable, follow "Intake without a skill" in
+[rounds.md](rounds.md). Every completed intake writes the count line `Review intake: <skill or host> - <number of decisions>`.
 For example, host intake that made one decision ends with `Review intake: host - 1`.
 When the owner skips intake,
 report the explicit skip instead. Derive fixes, dispositions and round decisions from the
@@ -329,84 +353,28 @@ directory, target fingerprint and reviewer session with the review record.
 
 ### 8. Repeat rounds
 
-Automatic rounds:
+Read [rounds.md](rounds.md) before starting round 2 or deciding against it; it holds the full
+rules. In short:
 
-- **Start.** After review intake decides that another round is needed (an accepted
-  material change, security, data loss, public contract, or several interacting fixes),
-  start the next `cross-review` round of the same mode yourself, without asking, up to
-  and including the default limit of 10 rounds of the same target. Each round is a fresh
-  `run --followup` with a new fingerprint and the previous findings with their
-  dispositions. With the pair, each reviewer follows up on its own previous run, and its
-  dispositions file lists its own findings.
-- **Count.** Every round of the target counts, including the first automatic one and
-  rounds the user requested. The target is the plan and spec paths in `plan` mode, and
-  the base and branch in `implementation` mode.
-- **Skip.** Do not start a round automatically when the last round had no accepted
-  Critical or Important finding, when the round was `unavailable`, or when the user said
-  not to repeat the review for this target. An explicit request on an unchanged target
-  after a clean round follows step 1. A goal of zero findings of every severity, set by
-  the user or the project (for example `3xPASS, 3x0`), overrides **Skip** after accepted
-  Minor fixes: run the round on the fixed tree.
-- **Not re-reviewed.** When a round is skipped but findings of any severity from the
-  previous round were accepted and fixed, the report carries
-  `Not re-reviewed: <base>..<head> (fixes for <IDs>)`, where `<base>` is the head the
-  reviewers saw and `<head>` the fixed tree, and asks the user one question: whether to run
-  a round on that delta. The round is `run --followup` with `--target range <base>..<head>`
-  for the delta, or the full target range when the fixes also change code the delta cannot
-  show. Never describe the fixed tree as cross-reviewed.
-- **Round scope.** The automatic round after accepted fixes reviews the delta of the fixes
-  by default: `run --followup` with `--target range <head the reviewers saw>..<new head>`,
-  or `--target working-tree <that head>` for uncommitted fixes. The brief's `Round scope`
-  field names the range and the finding IDs the delta closes and asks the reviewer to
-  confirm each is closed, to check that the delta added no defect, and to raise nothing
-  outside the delta. Review the full target only when a fix changed a contract the delta
-  does not show, when the earlier reviewed state was uncommitted and no head marks it
-  (never commit only to get one), or when the user asks. The round report names the scope
-  and the reason, and a clean delta round does not make the tree cross-reviewed in full:
-  it lists the range each round covered (`Coverage: R1 <base>..<head1> full; R2
-  <head1>..<head2> delta`).
-- **Recurring findings.** When one reviewer gives accepted Critical or Important findings in
-  the same component two rounds in a row, each after the fixes of the previous ones, stop
-  before the next round and propose a design decision (narrow the input format, move it to a
-  separate issue, document the limit) with a recommendation. With an explicit round count or
-  without a user channel, put it in the round report and pick the narrowest option yourself.
-  The runner enforces it from the finding-contract lines of the previous `review.md` and
-  the dispositions (a finding it cannot place in a file is not counted): a `--followup`
-  round exits `2` when accepted Critical or Important findings fell in the same file two
-  rounds in a row, and starts only with `--continue-after-loop`, which the host passes after
-  the design decision, an explicit round count or the owner's word. Its stderr line
-  `round N of M: accepted Critical or Important findings in <file> K rounds in a row` goes
-  into the round report.
-- **After the limit.** Ask before every further round and give a recommendation with its
-  reason: worth it when the last round found an accepted Critical or Important finding
-  whose fix changed a contract; can stop when only Minor, rejected, or deferred findings
-  remain or when running tests catches the remaining risk better. Without a user channel,
-  stop at the limit and put the recommendation in the report.
-
-- **Requested count.** A round count or reviewer sequence the user states explicitly
-  authorizes that many rounds without further questions, even on an unchanged target and
-  beyond the limit; **Skip** and step 1 do not apply to them. Once the requested rounds are
-  done, the usual rules apply. The round counter is kept per target, not per reviewer, so
-  a second reviewer's first round continues the target's count.
-- **Count with a goal.** A count with a condition ("up to N", "N rounds, goal ...") is an
-  upper bound: stop as soon as the goal is met and name that round in the report. A goal
-  in another reviewer's form (the Auto Reviewer's `3xPASS, 3x0`) names no axes of this
-  skill: read it as every verdict of the brief PASS (the risk verdict may be UNASSESSED
-  with a reason) and zero findings of every severity. A count
-  without a condition works as in **Requested count**.
-
-From round 3 each round report also shows `Recurring: <file or component> - N rounds` for
-every place where accepted findings repeat.
-
-The round counter lives in the conversation, separate from intake's fix-attempt and
-mechanism counters. Build the dispositions file from the intake record, with every prior
-finding's ID, decision, reason and author. Use `(host, <intake skill>: <decision>)` for
-intake decisions and `(host, own judgment)` for direct host decisions. The runner also
-accepts the short form `(host)`. Attribute an owner decision with the date and the
-owner's words, for example `R4: deferred (owner 2026-11-15: "later") - <reason>`.
-The runner reports missing and malformed authors separately. Add an accepted **Recurring
-findings** design decision as its own row with the same authorship convention.
-Place the author before the first ` - ` outside parentheses, which starts the explanation.
+1. When intake decides that another round is needed, start it yourself, as a fresh
+   `run --followup` with the previous findings and their dispositions, up to 10 rounds of the
+   same target. Every round of the target counts, whoever asked for it.
+2. Do not start one by yourself when the last round had no accepted Critical or Important
+   finding, was `unavailable`, or the user said not to repeat the review. A goal of zero
+   findings overrides this after accepted Minor fixes.
+3. The round after accepted fixes reviews the delta of the fixes. Before the target is
+   called reviewed, a closing full round is due after more than three delta rounds or when
+   the fixes outgrew half of the first diff.
+4. A skipped round after accepted fixes leaves `Not re-reviewed: <base>..<head> (fixes for
+   <IDs>)` in the report and one question to the user. Never describe that tree as
+   cross-reviewed.
+5. Accepted Critical or Important findings in one component two rounds in a row: stop and
+   propose a design decision. The runner exits `2` there without `--continue-after-loop`.
+6. A round count the user states authorizes that many rounds; "up to N" or a goal stops at
+   the goal. After the limit ask before every round, with a recommendation.
+7. Build the dispositions file from the intake record, with the IDs of the previous
+   `review.md` and an author per row: `(host, <intake skill>: <decision>)`,
+   `(host, own judgment)`, or `(owner 2026-11-15: "later")`.
 
 ### 9. Follow up in the same session
 
@@ -424,25 +392,12 @@ fresh `run`; an earlier PASS never covers a new target.
 
 ## Short path
 
-A small diff gets a short path instead of the full procedure, so the skill is run and
-not bypassed. It applies in `implementation` mode when the boundary diff has at most 20
-changed lines (insertions plus deletions plus the lines of selected untracked files) and
-no changed file is code (source, scripts, workflows, tests): settings, configuration and
-docs only. The same runner, secret hygiene, `--target`, result check and report format
-apply, with these differences:
-
-1. The brief is short: role, mode, target identity, objective, `Host evidence`, and the
-   repository rules, excluded paths and out-of-tree evidence that bear on the change.
-   The runner still adds the method, the sections, the file list and the fingerprint.
-2. The brief limits the reviewer to the changed files and their direct neighbours (files
-   they reference or import and files in the same directory) and tells it not to search
-   the whole repository.
-3. One round, with no automatic follow-up round; the user may ask for another.
-4. A round with findings goes through review intake as usual; a round with none records
-   `Review intake: <skill or host> - 0` without invoking the skill.
-5. The report starts with `Short path: <N> changed lines in <files>`.
-
-Shortening the procedure beyond this path is not running this skill, and the report says so.
+In `implementation` mode, when the boundary diff has at most 20 changed lines (untracked
+files included) and no changed file is code (source, scripts, workflows, tests), read
+[short-path.md](short-path.md) and follow it: the same runner, secret hygiene, and report,
+with a short brief, a reviewer limited to the changed files and their direct neighbours, and
+one round. Shortening the procedure in any other way is not running this skill, and the
+report says so.
 
 ## Security Model
 
@@ -460,15 +415,16 @@ temporary file, and runs the bundled Python runner. The runner reads the `--plan
 It also reads `review-method.md` of this skill and `reviewer-brief.md` of the `request-review` skill
 installed next to this one, only from those directories (never from a path found in a brief, the
 repository or reviewer output), and appends text from them to the brief. The runner starts each selected reviewer
-CLI (by default the opposite agent CLI and Antigravity, so two vendors), and each contacts
+CLI (by default the opposite agent CLI), and each contacts
 its own vendor API over the network with the brief and whatever files that reviewer reads. Run artifacts live only under the system temporary directory in
 `cross-review/`; the runner writes nothing into the target repository. `usage.json` holds
 only numbers and model and skill names, with the same private permissions as the other
 artifacts.
 
-Reviewer choice: the opposite CLI and Antigravity together by default; the same CLI as the
-host only on the user's explicit `--agent`, reported as not cross-vendor. The host never
-picks the same CLI or Antigravity as a fallback for an unavailable reviewer.
+Reviewer choice: the opposite CLI by default; `agy`, `pi`, and `opencode` only when the user
+names them; the same CLI as the host only on the user's explicit choice (`-a` or a model of
+its family), reported as not cross-vendor. The host never picks another reviewer as a
+fallback for an unavailable one.
 
 Limits:
 
@@ -484,13 +440,21 @@ Limits:
   location) forced untrusted, so the project `.codex/config.toml` (MCP servers, developer
   instructions) is not loaded even when the user trusts that path. Project hooks
   additionally need persisted hook trust, which the runner never bypasses.
-- **Antigravity.** The reviewer has no read-only flag: the runner relies on headless
+- **agy.** The reviewer has no read-only flag: the runner relies on headless
   `agy`, which denies file writes, reads outside the repository, and commands, but runs
   every command in the user's global `permissions.allow` of `agy` settings without
   asking. When that list holds a test or build command, the reviewer can run the
-  reviewed repository's code; trim the list before an Antigravity review of untrusted
+  reviewed repository's code; trim the list before an `agy` review of untrusted
   code. `agy` also loads the reviewed repository's `AGENTS.md` and `GEMINI.md` as rules,
   and no flag turns that off.
+- **Pi.** The reviewer gets only the tools `read`, `grep`, `find`, and `ls`, without MCP
+  servers, extensions, skills, or context files, so it can neither write nor run commands.
+  Its reads are not confined to the repository: it can open any file the user can, and the
+  content goes to the provider of its model.
+- **OpenCode.** The runner starts a private server with its own agent that denies every
+  action but `read`, `glob`, and `grep` inside the repository, denies `.env` files, and
+  turns the project configuration off. Plugins and MCP servers of the user's own global
+  configuration still start, but the agent cannot call their tools.
 - **Environment.** The reviewer process gets only the allowlist in
   [cli-runtime.md](cli-runtime.md#reviewer-environment) plus any name the host
   passes with `--pass-env`. Other secrets exported in the host shell do not reach it, but
@@ -512,28 +476,24 @@ Limits:
 ## Anti-patterns
 
 - choosing the reviewer from environment variables, or picking the same CLI as the host
-  without the user's explicit `--agent`;
-- running the pair one after the other, or reporting the pair's review as complete when
-  one reviewer failed without naming the gap;
-- passing an effort outside `low|medium|high|xhigh|max`, or reusing the first round's
+  without the user's explicit choice;
+- adding a second reviewer the user did not ask for, running several one after the other, or
+  reporting their review as complete when one failed without naming the gap;
+- passing an effort outside `low|medium|high|xhigh`, or reusing the first round's
   model when the user gave a new one;
 - sending a brief that relies on skills, conversation history, or files the reviewer is not
   told to read;
-- guessing `main` as the base, or omitting staged, unstaged, or selected untracked changes;
-- sending `.env` files, credentials, private keys, or files behind external symlinks;
-- truncating a large diff silently;
 - building CLI arguments by hand instead of calling the runner;
 - treating a running background job, a partial `review.md`, or exit code 0 alone as a
   complete review;
-- fixing code or accepting findings inside this skill;
-- reusing a review after the plan, spec, or diff changed;
 - repeating a round on an unchanged target after a clean result without offering a
   different reviewer, model, effort, or focus;
-- committing only to make a boundary fit `--target`, or judging the user's own
-  uncommitted edits as findings.
+- judging the user's own uncommitted edits as findings.
 
 ## References
 
 - [Plan review brief](plan-brief.md)
 - [Implementation review brief](implementation-brief.md)
+- [Repeat rounds](rounds.md)
+- [Short path](short-path.md)
 - [CLI runtime, host launch, and exit codes](cli-runtime.md)

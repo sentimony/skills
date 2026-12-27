@@ -2,7 +2,7 @@
 name: request-review
 description: Independent code review of an implementation against its requirements and the Git diff. Use when a completed or partially committed implementation, committed or in the working tree, needs that review.
 metadata:
-  version: "0.0.21"
+  version: "0.0.22"
 license: MIT
 ---
 
@@ -165,9 +165,11 @@ Apply the instruction boundary in `## Security Model` when composing the brief.
 The result must give four separate verdicts, each `PASS | FINDINGS | UNASSESSED`:
 Requirements/spec compliance, Scope compliance, Code/engineering quality, and Risk/domain
 concerns, and say whether the boundary and major changed components were inspected. A
-gap such as an unassessed migration rollback, security property, or relevant untracked
-file stays visible: the affected verdict is `UNASSESSED` (or `FINDINGS` when the gap is a
-defect), never a full `PASS`. `No comments` without verdicts is incomplete. Also report
+gap such as an unassessed migration rollback, security property, or relevant untracked file
+stays visible: the affected verdict is `UNASSESSED` (or `FINDINGS` when the gap is a
+defect) unless the diff, a test, or host evidence with its command and output covers it; then
+the verdict names that basis and the gap goes under `Review gaps`. `No comments` without
+verdicts is incomplete. Also report
 `independence` (`independent` or
 `same_implementer`, with the reason for any degradation) and `target_current` (`yes`, `no` or
 `unknown`: whether the reviewed target identity still equals the repository state when the result
@@ -201,6 +203,35 @@ and decides on re-review), passing `independence`, `coverage` and `target_curren
 `unknown` `target_current` after the host's recapture marks the result stale); this skill
 does none of that. Stay stateless by default: keep the
 identity and result in the workflow's review record, not a persistent `.review/` directory.
+
+### 8. Show the result
+
+Show the user the result in this form, before the findings go to whoever handles them:
+
+```text
+Readiness: **Ready** ✓
+
+| Requirements | Scope | Code | Risk | Critical | Important | Minor |
+| --- | --- | --- | --- | --- | --- | --- |
+| PASS | PASS | PASS | PASS | 0 | 0 | 0 |
+
+**Details**
+
+No findings.
+
+Used: model `claude-sonnet-5-6 medium` · skill `request-review` [0.0.22](https://www.skills.sh/sentimony/skills/request-review) · `299,338 tokens` · `$0.3732`
+```
+
+1. `Not ready` ✗: a Critical finding, an `UNASSESSED` or missing verdict, or a pass that is not
+   `independent`. `Ready with fixes` ✓: any other finding. `Ready` ✓: every verdict `PASS` and no
+   finding. The readiness is the reviewer's result, no permission to merge.
+2. The counts are the findings of this review, by the reviewer's severity.
+3. **Details** has one numbered line per finding, most severe first (severity, ID, location,
+   issue), then the target, the coverage, and the review gaps that bear on a verdict.
+4. `Used` names the reviewer's model and effort, this skill with its `metadata.version`, and the
+   tokens and cost the harness reported. Leave out a figure nobody reported; never estimate it.
+5. The labels, the verdicts, and the severity names stay in English; the prose follows the
+   user's language. A caller with its own output format gets that format instead.
 
 ## Composition boundaries
 

@@ -3,6 +3,14 @@
 Use this reference after findings have individual assessments. It keeps multi-finding work
 coherent, measurable, and bounded while leaving final completion proof to the completion verification.
 
+## Target fingerprint
+
+For a working-tree target the tracked patch forms are the cached, unstaged, and combined
+diffs (`git diff --cached --binary`, `git diff --binary`, `git diff HEAD --binary`). Hash the exact
+byte output of each included form and the contents of every selected untracked file, without
+transformation, and record the hashes with the file list. Compare them with the hashes of
+the reviewed target; when the review names other forms, recompute those.
+
 ## Lightweight resolution order
 
 Build a dependency-aware order before editing:

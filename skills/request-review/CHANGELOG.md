@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.22] - 2026-12-27 - [0.0.126]
+
+### Added
+
+1. Step 8 shows the result in one form: a `Readiness` line, a table with the four verdicts and the finding counts, **Details**, and a `Used` line with the model, the skill version, tokens, and cost.
+
+### Changed
+
+1. One rule for `UNASSESSED` on all four verdicts: a gap in the changed behavior that neither the diff, a test, nor host evidence with its command and output covers. A covered gap gives `PASS` with its basis and a line under `Review gaps` (ihororlovskyi/skills-aiassist#412).
+2. The brief asks for the `ID:`, `Severity:`, and `Location or context:` labels in English on lines of their own, whatever the language of the prose, and the ID as one word, such as `F1`.
+
 ## [0.0.21] - 2026-12-19 - [0.0.125]
 
 ### Added
