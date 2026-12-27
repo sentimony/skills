@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.23] - 2026-12-27 - [0.0.126]
+
+### Fixed
+
+- `scripts/commit-msg` with `core.commentChar=auto`: a changed file that holds a scissors line no longer sets the comment character through the diff of `git commit -v`. Before, the hook then checked the whole diff and could block a clean message.
+
 ## [0.0.22] - 2026-12-27 - [0.0.126]
 
 ### Fixed

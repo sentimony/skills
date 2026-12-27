@@ -118,6 +118,12 @@ class CommitMsgTest(unittest.TestCase):
             self.assertPassed(self.edited("Subject\n", "-v", "-v", config=(*config, "commit.cleanup=verbatim")))
         self.assertBlocked(self.commit(message="Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH)), 4)
 
+    def test_a_scissors_line_inside_the_diff_does_not_name_the_comment_character(self):
+        (self.repo / "a").write_text("%s\na %s b\n" % (SCISSORS, DASH), encoding="utf-8")
+        (self.repo / "b").write_text("b\n", encoding="utf-8")
+        self.git("add", "a", "b")
+        self.assertPassed(self.edited("Subject\n", "-v", config=("core.commentChar=auto",)))
+
     def test_the_log_of_a_submodule_below_the_scissors_line_is_not_the_message(self):
         sub = self.repo / "sub"
         self.git("init", "-q", str(sub))
