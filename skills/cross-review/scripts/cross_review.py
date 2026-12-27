@@ -77,6 +77,8 @@ _LEGACY_AGENTS = {"claude": "claude-code", "antigravity": "agy"}
 # Every CLI accepts these levels (codex model_reasoning_effort, claude and agy --effort,
 # pi --thinking, the opencode model variant).
 EFFORTS = ("low", "medium", "high", "xhigh")
+# Accepted before 0.0.126; a resume keeps the effort of the session it continues.
+_RESUME_EFFORTS = EFFORTS + ("max",)
 
 # The reviewer gets only these variables, the LC_* locale, its agent's env_prefixes,
 # CROSS_REVIEW_DEPTH, and names passed with --pass-env.
@@ -278,14 +280,14 @@ def _require_agent(reviewer: str) -> None:
                                "agent must be one of: %s" % ", ".join(sorted(REVIEWERS)))
 
 
-def _validate_common(reviewer: str, model: str, effort: str) -> None:
+def _validate_common(reviewer: str, model: str, effort: str, efforts=EFFORTS) -> None:
     _require_agent(reviewer)
     _require_text("model", model)
     _require_text("effort", effort)
     # The fixed set also keeps effort safe inside the Codex -c TOML string.
-    if effort not in EFFORTS:
+    if effort not in efforts:
         raise CrossReviewError(EXIT_INVALID_INPUT,
-                               "effort must be one of: %s" % ", ".join(EFFORTS))
+                               "effort must be one of: %s" % ", ".join(efforts))
     # An option-like value would be read by the CLI as a flag.
     if model.startswith("-"):
         raise CrossReviewError(EXIT_INVALID_INPUT, "model looks like a command-line option")
@@ -575,6 +577,11 @@ def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> di
         info["host_excludes"] = list(excludes)
     info["untracked_sha256"] = {path: untracked_hashes[path] for path in in_scope
                                 if untracked_hashes.get(path)}
+    # Part of the fingerprint only: the brief does not list these hashes, and a standard
+    # exclusion such as .env never gets one recorded.
+    info["host_excluded_sha256"] = {
+        path: digest for path, digest in sorted(untracked_hashes.items())
+        if digest and path in excluded and not is_standard_exclusion(path)}
     return info
 
 
@@ -1189,17 +1196,18 @@ def used_line(usage: Optional[Mapping], review_skill: Optional[str]) -> str:
 
 
 def render_summary(review: str, mode: str, usage: Optional[Mapping],
-                   review_skill: Optional[str], review_path: Path) -> str:
+                   review_skill: Optional[str], review_path: Path,
+                   answer: bool = False) -> str:
     """The Markdown result the host shows to the user as is: readiness, the verdict table
-    with finding counts, one line per finding, and the Used line. A review without any
-    verdict (an answer to a follow-up question) gets the Used line only."""
+    with finding counts, one line per finding, and the Used line. answer marks a resume: a
+    text without any verdict is then an answer to a question and gets the Used line only."""
     used = used_line(usage, review_skill)
     verdicts = read_verdicts(review, mode)
-    if not any(verdicts.values()):
+    if answer and not any(verdicts.values()):
         return used + "\n"
     findings = read_findings(review)
     state = readiness(verdicts, findings, _independence(review))
-    unread = "FINDINGS" in verdicts.values() and not findings
+    unread = not findings and any(value in (None, "FINDINGS") for value in verdicts.values())
     counts = ["?" if unread else str(sum(item["severity"] == severity for item in findings))
               for severity in SEVERITIES]
     columns = [column for _, column in VERDICT_AXES[mode]] + list(SEVERITIES)
@@ -1215,7 +1223,8 @@ def render_summary(review: str, mode: str, usage: Optional[Mapping],
             " - " + item["location"] if item["location"] else "",
             " - " + item["issue"] if item["issue"] else ""))
     if unread:
-        lines.append("The findings do not follow the finding contract; ask for them with resume.")
+        lines.append("The review does not follow the required result format; ask for the missing "
+                     "fields with resume.")
     elif not findings:
         lines.append("No findings.")
     lines += ["", "Full review: `%s`" % review_path, "", used]
@@ -1272,7 +1281,7 @@ def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
     which fails on an unknown id, while --session-id would start a new session. untrusted
     and fast work as in build_run_command.
     """
-    _validate_common(reviewer, model, effort)
+    _validate_common(reviewer, model, effort, _RESUME_EFFORTS)
     _require_fast(reviewer, fast)
     if not _is_session(reviewer, session_id):
         raise CrossReviewError(EXIT_NO_SESSION, "session id is missing or not in the form %s uses"
@@ -2341,7 +2350,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         brief_data += format_target(repo, info).encode("utf-8")
         extra["target"] = {key: value for key, value in info.items()
                            if key not in ("files", "excluded", "untracked_sha256",
-                                          "host_excludes")}
+                                          "host_excludes", "host_excluded_sha256")}
         extra["target"]["ref"] = kind_ref[1]
         fingerprinted = dict(info)
         if material_list:
@@ -2365,8 +2374,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
             raise CrossReviewError(EXIT_INVALID_INPUT, "the previous review.md is empty")
         previous_ids = list(dict.fromkeys(item["id"] for item in read_findings(review)))
         if dispositions is None:
-            verdicts = read_verdicts(review, previous_meta["mode"]
-                                     if previous_meta.get("mode") in VERDICT_AXES
+            previous_mode = _run_mode(followup, previous_meta)
+            verdicts = read_verdicts(review, previous_mode if previous_mode in VERDICT_AXES
                                      else "implementation")
             if previous_ids or any(value != "PASS" for value in verdicts.values()):
                 raise CrossReviewError(
@@ -2446,7 +2455,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])
     fast = meta.get("speed") == "fast"
-    mode = meta["mode"] if meta.get("mode") in VERDICT_AXES else "unspecified"
+    mode = _run_mode(previous, meta)
     review_skill = SIBLING_SKILL if meta.get("review_skill") == SIBLING_SKILL else None
     try:
         build_resume_command(reviewer, repo, Path("/"), model, effort, session,
@@ -2469,16 +2478,29 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous,
         mode=mode, fast=fast)
-    _write_summary(run_dir, mode, review_skill)
+    _write_summary(run_dir, mode, review_skill, answer=True)
     return run_dir
 
 
-def _write_summary(run_dir: Path, mode: str, review_skill: Optional[str]) -> None:
+def _run_mode(run_dir: Path, meta: Mapping) -> str:
+    """The review mode of a previous run. Headers before 0.0.126 always say unspecified, so
+    the mode line of that run's brief.md decides."""
+    if meta.get("mode") in VERDICT_AXES:
+        return meta["mode"]
+    try:
+        match = _MODE_RE.search(_read_private_file(run_dir / "brief.md", 1 << 26).decode("utf-8"))
+    except (OSError, ValueError, CrossReviewError):
+        match = None
+    return match.group(1) if match else "unspecified"
+
+
+def _write_summary(run_dir: Path, mode: str, review_skill: Optional[str],
+                   answer: bool = False) -> None:
     """Write summary.md for the host to show; a failure never changes the review outcome."""
     try:
         review = (run_dir / "review.md").read_text("utf-8", "replace")
         usage = _read_usage(run_dir)
-        text = (render_summary(review, mode, usage, review_skill, run_dir / "review.md")
+        text = (render_summary(review, mode, usage, review_skill, run_dir / "review.md", answer)
                 if mode in VERDICT_AXES else used_line(usage, review_skill) + "\n")
         fd = _create_private_file(run_dir / SUMMARY_FILE)
         try:

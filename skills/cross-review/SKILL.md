@@ -251,11 +251,10 @@ Mode-specific parts:
 - `implementation`: follow [implementation-brief.md](implementation-brief.md),
   including the host's own test output and the sandbox note. For any reviewer but
   Codex, embed the complete selected diff and untracked files in the brief, because
-  neither may run Git. If the brief grows too large for the CLI, narrow the agreed
+  none of them may run Git. If the brief grows too large for the CLI, narrow the agreed
   boundary or report failure; never truncate material silently.
 
-The runner records `mode: "unspecified"` in its metadata. The mode line in `brief.md` is
-the record of the actual mode.
+The runner takes the mode from the `Review mode:` line and records it in its metadata.
 
 ### 6. Run the reviewer
 

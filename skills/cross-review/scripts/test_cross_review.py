@@ -3173,8 +3173,13 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(self.render(plan, "plan")[2],
                          "| Spec | Scope | Plan | Verification | Critical | Important | Minor |")
 
-    def test_an_answer_without_verdicts_has_the_used_line_only(self):
-        self.assertEqual(len(self.render("Yes, line 3.\n")), 1)
+    def test_a_text_without_verdicts_is_not_ready_unless_it_answers_a_question(self):
+        lines = self.render("Yes, line 3.\n")
+        self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
+        self.assertEqual(lines[4], "| ? | ? | ? | ? | ? | ? | ? |")
+        answer = cr.render_summary("Yes, line 3.\n", "implementation", None, None,
+                                   Path("/run/review.md"), answer=True)
+        self.assertEqual(len(answer.splitlines()), 1)
 
 
 PI_POLICY = ["--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp", "--no-skills",
@@ -3371,6 +3376,30 @@ class RoundOptionTests(FakeCliCase):
         self.assertIn("none: the previous round had no findings",
                       (second / "brief.md").read_text(encoding="utf-8"))
 
+    def old_run(self, **changes):
+        """A finished run with the header form of 0.0.28: the mode is always unspecified."""
+        self.write_brief("Review mode: plan\nReview method: own\n" + FULL_SECTIONS)
+        run_dir, _ = self.run_codex()
+        lines = (run_dir / "run.log").read_text().split("\n")
+        lines[0] = json.dumps(dict(json.loads(lines[0]), mode="unspecified", **changes))
+        (run_dir / "run.log").write_text("\n".join(lines))
+        return run_dir
+
+    def test_an_old_plan_run_is_followed_up_and_resumed_as_a_plan_review(self):
+        first = self.old_run()
+        (first / "review.md").write_text(
+            "Independence: independent\nSpec compliance: PASS\nScope compliance: PASS\n"
+            "Plan soundness: PASS\nVerification adequacy: PASS\n", encoding="utf-8")
+        second, _ = self.run_codex(followup=first)
+        self.assertEqual(self.header(second)["round"], 2)
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(self.header(cr.resume_review(first, "Why?", self.env))["mode"], "plan")
+
+    def test_an_old_run_with_effort_max_can_be_resumed(self):
+        first = self.old_run(effort="max")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(self.header(cr.resume_review(first, "Why?", self.env))["effort"], "max")
+
     def test_a_missing_disposition_is_named_on_stderr(self):
         first, _ = self.run_codex()
         (first / "review.md").write_text(review_with("ID: F1\nSeverity: Minor\n"),
@@ -3412,6 +3441,19 @@ class ExcludeTests(FakeCliCase):
         for bad in ("", "/etc", "../x", "a/../../b", "-x", "a\nb"):
             with self.assertRaises(cr.CrossReviewError):
                 cr.validate_excludes([bad])
+
+    def test_an_excluded_untracked_file_changes_the_fingerprint_but_not_the_brief(self):
+        first, _ = self.run_codex(target=["working-tree"], excludes=["data"])
+        (self.repo / "data" / "people.csv").write_text("y\n")
+        second, _ = self.run_codex(target=["working-tree"], excludes=["data"])
+        self.assertNotEqual(self.header(first)["target"]["fingerprint"],
+                            self.header(second)["target"]["fingerprint"])
+        digest = hashlib.sha256(b"y\n").hexdigest()
+        self.assertNotIn(digest, (second / "brief.md").read_text(encoding="utf-8"))
+        # A standard exclusion never gets a hash recorded.
+        (self.repo / ".env").write_text("SECRET=1\n")
+        info = cr.compute_target(self.repo, "working-tree", None, excludes=["data", ".env"])
+        self.assertEqual(list(info["host_excluded_sha256"]), ["data/people.csv"])
 
     def test_a_damaged_header_does_not_widen_the_scope(self):
         with self.assertRaises(cr.CrossReviewError):
