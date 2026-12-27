@@ -3162,8 +3162,10 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
         self.assertEqual(lines[4], "| FINDINGS | PASS | PASS | PASS | 0+ | 0+ | 1+ |")
         self.assertIn("1. Severity? F2 - odd", lines)
-        self.assertEqual(cr.missing_result_fields(review),
-                         ["finding Severity: (Critical, Important or Minor)"])
+        # Also when the reviewer gave every verdict PASS.
+        for text in (review, review.replace("FINDINGS", "PASS")):
+            self.assertEqual(cr.missing_result_fields(text),
+                             ["finding Severity: (Critical, Important or Minor)"])
 
     def test_findings_are_listed_by_severity(self):
         text = ("ID: F1\nSeverity: Minor\nLocation: a.py:1\nIssue: small\n"

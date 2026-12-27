@@ -1133,20 +1133,21 @@ def missing_result_fields(review: str, mode: str = "implementation") -> list:
     """Names of the required result fields a review.md lacks (best effort).
 
     Checks the Independence line, the four verdicts of the mode, and the finding contract
-    parts (ID, Severity). The finding parts are required only when a verdict says FINDINGS
-    or a verdict is missing, so a clean review that states no findings is not flagged.
+    parts (ID, Severity). A finding is required only when a verdict says FINDINGS or a
+    verdict is missing, so a clean review that states no findings is not flagged; a finding
+    that is there needs its severity under any verdict.
     """
     missing = []
     if _independence(review) is None:
         missing.append("Independence")
     verdicts = read_verdicts(review, mode)
     missing += ["verdict: " + axis for axis, value in verdicts.items() if value is None]
-    if any(value in (None, "FINDINGS") for value in verdicts.values()):
-        findings = read_findings(review)
-        if not findings:
-            missing.append("finding ID:")
-        if not findings or not all(item["severity"] for item in findings):
-            missing.append("finding Severity: (Critical, Important or Minor)")
+    findings = read_findings(review)
+    unread = not findings and any(value in (None, "FINDINGS") for value in verdicts.values())
+    if unread:
+        missing.append("finding ID:")
+    if unread or not all(item["severity"] for item in findings):
+        missing.append("finding Severity: (Critical, Important or Minor)")
     return missing
 
 
