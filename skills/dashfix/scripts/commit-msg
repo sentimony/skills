@@ -16,8 +16,11 @@
 #      commit.cleanup setting is.
 #   2. With core.commentChar=auto the character is a guess: the first character of the
 #      last line that is not empty.
-#   3. A copy of the scissors line and the diff below it, typed into the message by hand,
-#      reads as the output of git commit -v and is not checked.
+#   3. A scissors line typed by hand cuts the message when comment lines and right after
+#      them a line that starts with "diff --git ", "diff --cc " or "diff --combined " stand below it:
+#      this is how the output of git commit -v looks.
+#   4. GIT_EDITOR=: set by the user reads as "no editor ran", so the comment lines and the
+#      diff git adds are checked too. Use GIT_EDITOR=true to keep a message as it is.
 
 set -eu
 
@@ -34,7 +37,10 @@ case "$cleanup" in
   whitespace | verbatim | scissors) strip=0 ;;
   *) strip=$edited ;;
 esac
-comment=$(git config --get-regexp '^core\.comment(char|string)$' | tail -n 1 | cut -d ' ' -f 2-)
+# Git reads core.commentString only from 2.45 on.
+key='^core\.commentchar$'
+git version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && v[2] >= 45)) }' && key='^core\.comment(char|string)$'
+comment=$(git config --get-regexp "$key" | tail -n 1 | cut -d ' ' -f 2-)
 
 # The C locale makes awk compare bytes, so the check needs no UTF-8 support.
 offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} LC_ALL=C awk '
@@ -51,8 +57,8 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
           if (mark != comment && (comment != "auto" || length(mark) != 1)) continue
           # Below the scissors line of git commit -v stand comment lines, then the diff. A line
           # typed by hand cuts the message only with commit.cleanup=scissors.
-          for (j = i + 1; j <= NR && (line[j] == "" || index(line[j], mark) == 1); j++);
-          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ /^diff --/)) {
+          for (j = i + 1; j <= NR && index(line[j], mark) == 1; j++);
+          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ /^diff --(git|cc|combined) /)) {
             comment = mark
             last = i - 1
             break

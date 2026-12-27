@@ -83,6 +83,16 @@ class CommitMsgTest(unittest.TestCase):
         self.assertPassed(self.edited("Subject\n; a %s b\n" % DASH, config=config))
         self.assertBlocked(self.edited("Subject\n# a %s b\n" % DASH, config=config), 2)
 
+    def test_the_comment_string_counts_only_where_git_reads_it(self):
+        config = ("core.commentChar=#", "core.commentString=//", "commit.cleanup=strip")
+        version = tuple(int(part) for part in self.git("version").stdout.split()[2].split(".")[:2])
+        result = self.commit(message="Subject\n\n// a %s b\n" % DASH, config=config)
+        if version >= (2, 45):
+            self.assertPassed(result)
+            self.assertNotIn("//", self.git("log", "-1", "--format=%B").stdout)
+        else:
+            self.assertBlocked(result, 3)
+
     def test_an_automatic_comment_character(self):
         config = ("core.commentChar=auto",)
         self.assertPassed(self.edited("Subject\n# a %s b\n" % DASH, config=config))
@@ -105,8 +115,19 @@ class CommitMsgTest(unittest.TestCase):
         self.assertBlocked(self.edited(text, config=("commit.cleanup=verbatim",)), 4)
         example = text.replace("\na ", "\n# Example\na ")
         self.assertBlocked(self.edited(example, config=("commit.cleanup=verbatim",)), 5)
+        self.assertBlocked(self.edited(example.replace("\na ", "\ndiff --stat "), config=("commit.cleanup=verbatim",)), 5)
+        for below in ("\n", "", "# Example\n\n"):
+            self.assertBlocked(self.edited("Subject\n\n#%s\n%sdiff --git %s b\n" % (SCISSORS, below, DASH),
+                                           config=("commit.cleanup=verbatim",)), 4 + below.count("\n"))
         self.assertPassed(self.edited(text, config=("commit.cleanup=scissors",)))
         self.assertEqual(self.git("log", "-1", "--format=%B").stdout.strip(), "Subject")
+
+    def test_the_editor_set_to_true_keeps_the_message(self):
+        (self.repo / "a").write_text(DASH, encoding="utf-8")
+        self.git("add", "a")
+        self.assertPassed(self.commit("-m", "Subject"))
+        self.assertPassed(self.commit("--amend", "-v", GIT_EDITOR="true"))
+        self.assertNotEqual(self.commit("--amend", "-v", GIT_EDITOR=":").returncode, 0)
 
     def test_no_perl_is_needed(self):
         tools = self.tmp / "bin"

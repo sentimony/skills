@@ -11,13 +11,13 @@ Each heading ends with the repository release that shipped the version.
 ### Fixed
 
 - `scripts/commit-msg` checks a line that starts with `#` when git keeps it: a message given with `-m` or `-F`, or a `commit.cleanup` that keeps comments. Before, such a line passed with any dash.
-- The hook follows `core.commentChar` and `core.commentString`, `auto` included, and ignores the diff that `git commit -v` shows below the scissors line.
+- The hook follows `core.commentChar` and, from Git 2.45 on, `core.commentString`, `auto` included, and ignores the diff that `git commit -v` shows below the scissors line.
 - The hook needs no perl: it uses `awk`, and a missing tool stops the commit with an error. Before, a system without perl let every message through in silence.
 - The install comment of the hook no longer assumes the folder of the skill. Reinstall the copies of the hook after this update.
 
 ### Added
 
-- `SKILL.md`, "Enforcement", and the header of the hook name its known limits: the `--cleanup` option of a single commit, `core.commentChar=auto` and a diff typed below a scissors line by hand.
+- `SKILL.md`, "Enforcement", and the header of the hook name its known limits: the `--cleanup` option of a single commit, `core.commentChar=auto`, a diff typed below a scissors line by hand and `GIT_EDITOR=:` set by the user.
 - `scripts/test_commit_msg.py` runs real commits in a temporary repository.
 
 ## [0.0.21] - 2026-12-01 - [0.0.118]

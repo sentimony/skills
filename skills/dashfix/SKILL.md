@@ -190,8 +190,12 @@ write mode is a recommendation.
   2. With `core.commentChar=auto` git does not tell the character it picked. The hook takes
      the first character of the last line that is not empty, which is a guess when the
      message ends without git's comment block.
-  3. A scissors line with a diff below it that someone typed into the message reads as the
-     output of `git commit -v`, so the hook does not check it.
+  3. A scissors line typed by hand cuts the message when comment lines and right after them
+     a line that starts with `diff --git `, `diff --cc ` or `diff --combined ` stand below
+     it: this is how the output of `git commit -v` looks.
+  4. `GIT_EDITOR=:` set by the user reads as "no editor ran", the way git itself marks it,
+     so the hook also checks the comment lines and the diff git adds and can block a clean
+     message. `GIT_EDITOR=true` keeps a message as it is without this effect.
 
 - **Agent sessions.** The bundled `PreToolUse` guard, `scripts/dashfix-commit-guard`,
   stops a `git commit` whose message carries a banned dash before it runs, and lets the
