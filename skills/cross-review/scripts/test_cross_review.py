@@ -3502,6 +3502,20 @@ class ExcludeTests(FakeCliCase):
         self.assertIn("- data/people.csv (host)", brief)
         self.assertIn("- a.py (host)", brief)
 
+    def test_the_command_line_takes_several_excludes_and_a_followup_adds_one(self):
+        def main(*args):
+            with mock.patch.dict(os.environ, self.env, clear=True), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                return cr.main(["run", "-a", "codex", "--repo", str(self.repo),
+                                "--brief", str(self.brief), "--target", "working-tree", *args])
+        self.assertEqual(main("--exclude", "data", "--exclude", "*.log"), 0)
+        [first] = self.run_dirs()
+        self.assertEqual(self.header(first)["excludes"], ["data", "*.log"])
+        (first / "review.md").write_text(CLEAN_REVIEW, encoding="utf-8")
+        self.assertEqual(main("--followup", str(first), "--exclude", "a.py"), 0)
+        [second] = [path for path in self.run_dirs() if path != first]
+        self.assertEqual(self.header(second)["excludes"], ["data", "*.log", "a.py"])
+
     def test_excludes_reach_the_brief_without_a_target(self):
         run_dir, _ = self.run_codex(excludes=["data"])
         self.assertIn("Do not read these paths; each is a coverage gap: data",
