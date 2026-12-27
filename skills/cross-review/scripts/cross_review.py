@@ -706,6 +706,17 @@ not cover the current target.
 
 
 DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
+
+
+def _disposition_row(line: str, expected=()):
+    """The match (ID, rest) of a dispositions row. An ID without a final digit counts only
+    when the previous review has it, since prose may start with `Note:`."""
+    match = DISPOSITION_ROW.match(line)
+    if match is None and expected:
+        match = re.match(r"^\s*(?:[-*+]\s+)?(%s)\s*:(.*)$" % "|".join(map(re.escape, expected)), line)
+    return match
+
+
 # The whole author block, parentheses balanced; a note or the owner's words may hold
 # balanced parentheses of their own.
 DISPOSITION_AUTHOR = re.compile(
@@ -771,7 +782,7 @@ def validate_dispositions(text: str, expected=()) -> list:
     or a file without rows is invalid input."""
     rows, warnings, unnamed = set(), [], []
     for line in text.splitlines():
-        match = DISPOSITION_ROW.match(line)
+        match = _disposition_row(line, expected)
         if not match:
             continue
         rows.add(match.group(1))
@@ -979,9 +990,13 @@ def _previous_materials(meta: Mapping) -> list:
 # Reviewers number their lists, bold the labels, and put the ID and the severity on one
 # line ("1. **F-06 | Severity: Critical**"), so a line is read without its markup.
 _ID = r"([A-Za-z][\w.-]*\d+)"
-_FINDING_ID = re.compile(r"^ID\s*:\s*%s\b" % _ID, re.I)
+_NO_ID = "?"  # a finding whose ID the reviewer left out
+_FINDING_ID = re.compile(r"^ID\s*:\s*(?!(?:none|n/a|немає)(?![\w-]))(\w(?:[\w.-]*\w)?)", re.I)
 _FINDING_HEADER = re.compile(r"^%s\b.*\bSeverity\s*:" % _ID, re.I)
 _FINDING_SEVERITY = re.compile(r"(?:^|[^\w])Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
+# "#### F1. title" or "**F1**" right above the severity line.
+_FINDING_TITLE = re.compile(r"^(?:#{1,6}\s+|(?:[-*+]\s+|\d+[.)]\s+)?\*\*)[\W_]*%s\b" % _ID)
+_FINDING_START = re.compile(r"^(?:[^|:]{1,40}\|\s*)?Severity\s*:", re.I)
 _FINDING_LOCATION = re.compile(r"^Location(?: or context)?\s*:\s*(.*)$", re.I)
 _FINDING_LINK = re.compile(r"^(?:[^\W\d_][\w ]{0,30}:\s*)?(\[[^\]]+\]\([^)]*\).*)$")
 _FINDING_ISSUE = re.compile(r"^Issue\s*:\s*(.+)$", re.I)
@@ -1028,12 +1043,18 @@ def read_findings(review: str) -> list:
     """The findings of a review.md as dicts with id, severity, file, location, and issue;
     best effort: a part that does not follow the finding contract stays None. A finding
     marked resolved is the status of an earlier one and is left out."""
-    found, current = [], None
+    found, current, above = [], None, ""
     for raw in _findings_section(review).splitlines():
-        line = _plain(raw)
+        if not raw.strip():
+            continue
+        line, title, above = _plain(raw), _FINDING_TITLE.match(above), raw.strip()
         match = _FINDING_ID.match(line) or _FINDING_HEADER.match(line)
-        if match:
-            current = {"id": match.group(1), "severity": None, "file": None,
+        if match and current and current["id"] == _NO_ID and not (
+                current["location"] or current["issue"]):
+            current["id"] = match.group(1)
+        elif match or (_FINDING_START.match(line) and (current is None or current["severity"])):
+            named = match or title
+            current = {"id": named.group(1) if named else _NO_ID, "severity": None, "file": None,
                        "location": None, "issue": None, "closed": False}
             found.append(current)
         if current is None:
@@ -1067,11 +1088,11 @@ def parse_findings(review: str) -> list:
     return [(item["id"], item["severity"], item["file"]) for item in read_findings(review)]
 
 
-def accepted_ids(disposition_text: str) -> set:
+def accepted_ids(disposition_text: str, expected=()) -> set:
     """IDs of dispositions rows decided accepted or partial; the author is not read."""
     ids = set()
     for line in disposition_text.splitlines():
-        match = DISPOSITION_ROW.match(line)
+        match = _disposition_row(line, expected)
         if not match:
             continue
         decision = _decision_part(match.group(2))
@@ -1089,8 +1110,9 @@ def loop_streak(previous_meta: Mapping, review: str, disposition_text: str) -> d
     loop = previous_meta.get("loop")
     prior = loop.get("streak") if isinstance(loop, dict) else None
     prior = prior if isinstance(prior, dict) else {}
-    accepted = accepted_ids(disposition_text)
-    files = {path for ident, severity, path in parse_findings(review)
+    findings = parse_findings(review)
+    accepted = accepted_ids(disposition_text, [ident for ident, _, _ in findings])
+    files = {path for ident, severity, path in findings
              if path and severity in ("Critical", "Important") and ident in accepted}
     streak = {}
     for path in sorted(files):
@@ -1144,7 +1166,7 @@ def missing_result_fields(review: str, mode: str = "implementation") -> list:
     missing += ["verdict: " + axis for axis, value in verdicts.items() if value is None]
     findings = read_findings(review)
     unread = not findings and any(value in (None, "FINDINGS") for value in verdicts.values())
-    if unread:
+    if unread or any(item["id"] == _NO_ID for item in findings):
         missing.append("finding ID:")
     if unread or not all(item["severity"] for item in findings):
         missing.append("finding Severity: (Critical, Important or Minor)")

@@ -3120,6 +3120,8 @@ class SummaryTests(unittest.TestCase):
             "one line": "### Minor\n\n1. **ID: F1. Severity: Minor**\n\n"
                         "   Розташування: [a/b.py:3](a/b.py:3).\n",
             "header": "### Minor\n\n1. **F1 | Severity: Minor**\n   [a/b.py:3](a/b.py:3)\n",
+            "heading": "#### F1. broken\n\n**Severity:** Minor\n**Location:** a/b.py:3\n",
+            "bold line": "**F1**\n- Severity: Minor\n- Location: a/b.py:3\n",
         }
         for name, text in layouts.items():
             with self.subTest(layout=name):
@@ -3127,6 +3129,33 @@ class SummaryTests(unittest.TestCase):
                                  [("F1", "Minor", "a/b.py")])
                 self.assertEqual(self.render(review_with(text))[4],
                                  "| FINDINGS | PASS | PASS | PASS | 0 | 0 | 1 |")
+
+    def test_an_unusual_or_missing_id_does_not_hide_a_finding(self):
+        minor = "ID: F1\nSeverity: Minor\nLocation: a.py:1\nIssue: small\n\n"
+        rest = "Severity: Critical\nLocation: b.py:2\nIssue: big\n"
+        for text, ident in (("ID: SECURITY\n" + rest, "SECURITY"), ("**ID:** 2\n" + rest, "2"),
+                            ("ID: no-auth\n" + rest, "no-auth"), (rest, "?"),
+                            ("**SECURITY | Severity: Critical**\nLocation: b.py:2\nIssue: big\n", "?"),
+                            ("Severity: Critical\nID: F2\nLocation: b.py:2\nIssue: big\n", "F2")):
+            with self.subTest(text=text):
+                review = review_with(minor + text)
+                self.assertEqual(cr.parse_findings(review),
+                                 [("F1", "Minor", "a.py"), (ident, "Critical", "b.py")])
+                lines = self.render(review)
+                self.assertEqual(lines[0], "Readiness: **Not ready** ✗")
+                self.assertEqual(lines[4], "| FINDINGS | PASS | PASS | PASS | 1 | 0 | 1 |")
+                self.assertIn("1. Critical %s - b.py:2 - big" % ident, lines)
+                self.assertEqual(cr.missing_result_fields(review),
+                                 ["finding ID:"] if ident == "?" else [])
+        for none in ("none", "None.", "n/a", "немає"):
+            self.assertEqual(cr.parse_findings(CLEAN_REVIEW + "\nID: %s\n" % none), [])
+
+    def test_dispositions_take_the_unusual_ids_of_the_previous_review(self):
+        rows = "SECURITY: accepted (host) - fixed\nNote: accepted (host) - prose\n"
+        self.assertEqual(cr.validate_dispositions(rows, ["SECURITY"]), [])
+        self.assertEqual(cr.accepted_ids(rows, ["SECURITY"]), {"SECURITY"})
+        review = review_with("ID: SECURITY\nSeverity: Critical\nLocation: b.py:2\nIssue: big\n")
+        self.assertEqual(cr.loop_streak({}, review, rows), {"b.py": 1})
 
     def test_the_status_of_earlier_findings_is_not_a_finding(self):
         status = "## Status of previous findings\n\n**ID:** F-01\n**Severity:** Important\n"

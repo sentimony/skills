@@ -128,7 +128,7 @@ from the merge base, or merge the base into the branch first.
 After exit 0 from a fresh `run` whose brief has a `Review mode:` line and no `Review method:` line
 (and after every `agy` run), the runner checks `review.md` for the `Independence` line, the four verdict lines, and the `ID:` and `Severity:`
 finding lines (a finding is required when a verdict says FINDINGS or one is missing, and every
-finding needs its severity), and prints `cross-review: result lacks <fields>` on stderr. The check
+finding needs its ID and severity; one without an ID is `?` in `summary.md`), and prints `cross-review: result lacks <fields>` on stderr. The check
 is best effort and never changes the exit code. On that line finish the round with `resume`, not a new `run`:
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <run-dir> \
