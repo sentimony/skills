@@ -3525,7 +3525,9 @@ class ExcludeTests(FakeCliCase):
         for pattern in ("data", "data/people.csv", "*.csv"):
             self.assertTrue(cr.is_host_exclusion("data/people.csv", [pattern]), pattern)
         self.assertFalse(cr.is_host_exclusion("database.py", ["data"]))
-        for bad in ("", "/etc", "../x", "a/../../b", "-x", "a\nb"):
+        for same in ("data/x", "./data/x", "data/./x", "data//x", ".//data/x/"):
+            self.assertEqual(cr.validate_excludes([same]), ["data/x"], same)
+        for bad in ("", ".", "./", "/etc", "../x", "a/../../b", "a/../b", "-x", "./-x", "a\nb"):
             with self.assertRaises(cr.CrossReviewError):
                 cr.validate_excludes([bad])
 

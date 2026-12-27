@@ -10,6 +10,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import signal
@@ -507,11 +508,9 @@ def validate_excludes(paths) -> list:
     """Repository-relative --exclude paths (a file, a directory, or a glob), normalized."""
     found = []
     for raw in paths or ():
-        path = str(raw)
-        while path.startswith("./"):
-            path = path[2:]
-        path = path.rstrip("/")
-        if (not path or path.startswith(("/", "-")) or ".." in path.split("/")
+        # Git names a path without "." and empty components, and the match is literal.
+        path = posixpath.normpath(str(raw))
+        if (path == "." or path.startswith(("/", "-")) or ".." in str(raw).split("/")
                 or any(ord(ch) < 0x20 for ch in path)):
             raise CrossReviewError(EXIT_INVALID_INPUT,
                                    "--exclude needs a path inside the repository, got %r" % (raw,))
