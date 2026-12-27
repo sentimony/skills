@@ -199,7 +199,9 @@ _PI_POLICY = (
 # _OPENCODE_CONFIG, no project configuration) applies instead of a running service.
 _OPENCODE_POLICY = ("--standalone", "--archived", "--format", "json", "--agent", "cross-review")
 
-_CODEX_FAST = ("-c", 'service_tier="fast"')
+# Always explicit, so a tier in the user's global config never wins; "default" is the
+# standard tier, which every model accepts.
+_CODEX_TIER = {True: ("-c", 'service_tier="fast"'), False: ("-c", 'service_tier="default"')}
 
 # Codex sandbox tokens. exec resume has no -s and would inherit the user's global
 # sandbox, so read-only is forced through a config override there.
@@ -1258,7 +1260,7 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "--json"] + list(_CODEX_RUN_SANDBOX)
                 + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort]
-                + (list(_CODEX_FAST) if fast else [])
+                + list(_CODEX_TIER[bool(fast)])
                 + ["-c", _codex_untrusted_override(untrusted),
                    "-C", str(repo), "-o", str(Path(run_dir) / "review.md"), "-"])
 
@@ -1299,7 +1301,7 @@ def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "resume", "--json", "-m", model,
                  "-c", 'model_reasoning_effort="%s"' % effort]
-                + (list(_CODEX_FAST) if fast else [])
+                + list(_CODEX_TIER[bool(fast)])
                 + list(_CODEX_RESUME_SANDBOX)
                 + ["-c", _codex_untrusted_override(untrusted)]
                 + ["-o", str(Path(run_dir) / "review.md"), session_id, "-"])
@@ -2358,6 +2360,10 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
             fingerprinted["materials"] = material_list
         extra["target"]["fingerprint"] = hashlib.sha256(
             json.dumps(fingerprinted, sort_keys=True).encode("utf-8")).hexdigest()
+    elif excludes:
+        brief_data += ("\n## Excluded by the host (added by the cross-review runner)\n\n"
+                       "Do not read these paths; each is a coverage gap: %s\n"
+                       % ", ".join(excludes)).encode("utf-8")
     document_paths = dict(_previous_documents(previous_meta or {}))
     document_paths.update({kind: path for kind, path in (documents or {}).items() if path})
     if document_paths:

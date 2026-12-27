@@ -57,7 +57,7 @@ def trust_token(*paths):
 def expected_codex(repo, run, model=CODEX_MODEL, effort=CODEX_EFFORT, trust=None):
     return [
         "codex", "exec", "--json", "-s", "read-only", "-m", model,
-        "-c", 'model_reasoning_effort="%s"' % effort,
+        "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
         "-c", trust or trust_token(Path(repo).resolve()),
         "-C", str(repo), "-o", str(run / "review.md"), "-",
     ]
@@ -1542,7 +1542,7 @@ def expected_agy_resume(session, model=AGY_MODEL, effort=AGY_EFFORT):
 def expected_codex_resume(run, session, model=CODEX_MODEL, effort=CODEX_EFFORT, repo=None):
     return [
         "codex", "exec", "resume", "--json", "-m", model,
-        "-c", 'model_reasoning_effort="%s"' % effort,
+        "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
         "-c", 'sandbox_mode="read-only"',
         "-c", trust_token(Path(repo).resolve()),
         "-o", str(run / "review.md"), session, "-",
@@ -3241,7 +3241,10 @@ class PiAndOpencodeTests(RunnerTestCase):
         resume = self.build("codex", resume=True, untrusted=["/r"], fast=True)
         for argv in (run, resume):
             self.assertEqual(argv[argv.index('service_tier="fast"') - 1], "-c")
-        self.assertNotIn('service_tier="fast"', self.build("codex", untrusted=["/r"]))
+        # Without the flag the standard tier is explicit, so a global config cannot add one.
+        plain = self.build("codex", untrusted=["/r"])
+        self.assertEqual(plain[plain.index('service_tier="default"') - 1], "-c")
+        self.assertNotIn('service_tier="fast"', plain)
         for agent in ("claude-code", "agy", "pi", "opencode"):
             with self.assertRaises(cr.CrossReviewError) as caught:
                 self.build(agent, fast=True)
@@ -3443,6 +3446,11 @@ class ExcludeTests(FakeCliCase):
             self.assertNotIn("people.csv", scope)
             self.assertIn("- data/people.csv (host)", excluded)
             self.assertEqual(self.header(run_dir)["excludes"], ["data"])
+
+    def test_excludes_reach_the_brief_without_a_target(self):
+        run_dir, _ = self.run_codex(excludes=["data"])
+        self.assertIn("Do not read these paths; each is a coverage gap: data",
+                      (run_dir / "brief.md").read_text(encoding="utf-8"))
 
     def test_forms_and_invalid_paths(self):
         for pattern in ("data", "data/people.csv", "*.csv"):

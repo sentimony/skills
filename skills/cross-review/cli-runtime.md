@@ -70,7 +70,9 @@ effort selection on a fresh round and on resume.
 invalid input. Codex drops the tier for a model that does not offer it and says so in
 `run.log`. The tier answers faster and uses more of the plan's allowance; in `usage.json` it is
 `speed: fast`, with the price of the fast tier. A `--followup` round of the same agent keeps it
-until `--no-fast`, and `resume` keeps it always.
+until `--no-fast`, and `resume` keeps it always. Without the flag the runner passes
+`service_tier="default"`, the standard tier, so a tier in the user's Codex configuration does
+not apply.
 
 ### Reviewer environment
 
@@ -111,7 +113,8 @@ is invalid input. `--exclude <path>` (repeatable) adds the host's own exclusions
 directory, or a glob, relative to the repository. They leave the file list, join the excluded
 paths with the mark `(host)`, go into the header as `excludes`, and a `--followup` round without the
 flag takes them over. The diff hash still covers them, so a change in an excluded file
-changes the fingerprint. The target summary without the file list, plus a `fingerprint` hash of
+changes the fingerprint. Without `--target` the runner still adds them to the brief as paths not to
+read. The target summary without the file list, plus a `fingerprint` hash of
 the whole computed target, goes into the `run.log` header.
 
 For `range BASE..HEAD` the runner also runs `git merge-base --is-ancestor BASE HEAD`. When BASE
@@ -309,7 +312,8 @@ Codex run:
       -c projects={"<path>"={trust_level="untrusted"}, ...} \
       -C <repo> -o <run-dir>/review.md -
 
-With `--fast` both Codex commands also carry `-c service_tier="fast"` after the effort.
+Both Codex commands also carry `-c service_tier="default"` after the effort, or `"fast"` with
+`--fast`.
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
@@ -441,8 +445,11 @@ Observed effect of the Pi and OpenCode policies, in a repository with a hostile
 reviewer had a write or shell tool. OpenCode refused to read a file outside the repository;
 Pi read it.
 
-UNASSESSED: plugins and MCP servers of the user's own global OpenCode configuration, and
-whether OpenCode's `output` count excludes `reasoning` for every provider, as the runner assumes.
+With a global OpenCode configuration that holds plugins, an MCP server, and rules allowing
+every action to the `cross-review` agent, the plugins and the server process started, but the
+reviewer still had `read`, `glob`, and `grep` only and could not call the MCP tool.
+
+UNASSESSED: whether OpenCode's `output` count excludes `reasoning` for every provider, as the runner assumes.
 
 UNASSESSED: Antigravity project hooks and MCP servers in a workspace listed in
 `trustedWorkspaces`, and whether `cache_read_tokens` counts inside `input_tokens`; the

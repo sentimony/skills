@@ -453,8 +453,8 @@ Limits:
   content goes to the provider of its model.
 - **OpenCode.** The runner starts a private server with its own agent that denies every
   action but `read`, `glob`, and `grep` inside the repository, denies `.env` files, and
-  turns the project configuration off. Plugins and settings of the user's own global
-  configuration still load.
+  turns the project configuration off. Plugins and MCP servers of the user's own global
+  configuration still start, but the agent cannot call their tools.
 - **Environment.** The reviewer process gets only the allowlist in
   [cli-runtime.md](cli-runtime.md#reviewer-environment) plus any name the host
   passes with `--pass-env`. Other secrets exported in the host shell do not reach it, but
