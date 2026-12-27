@@ -104,7 +104,8 @@ class CommitMsgTest(unittest.TestCase):
         self.assertBlocked(self.commit(message="Subject\n\nAUTO %s b\n# c\n" % DASH, config=config), 3)
 
     def test_the_diff_below_the_scissors_line_is_not_the_message(self):
-        for config in ((), ("core.commentChar=auto",), ("core.commentChar=d",)):
+        for config in ((), ("core.commentChar=auto",), ("core.commentChar=d",),
+                       ("core.commentString=diff --git",)):
             (self.repo / "a").write_text("%s %s\n" % (DASH, config), encoding="utf-8")
             self.git("add", "a")
             self.assertPassed(self.edited("Subject\n", "-v", config=config))

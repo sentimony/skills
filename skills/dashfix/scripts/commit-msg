@@ -58,11 +58,12 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
         if (match(line[i], / ------------------------ >8 ------------------------$/)) {
           mark = substr(line[i], 1, RSTART - 1)
           if (mark != comment && (comment != "auto" || length(mark) != 1)) continue
-          # Below the scissors line of git commit -v stand comment lines, then the diff, which may
-          # start with the comment character too. A line typed by hand cuts the message only with
-          # commit.cleanup=scissors.
-          for (j = i + 1; j <= NR && line[j] !~ header && index(line[j], mark) == 1; j++);
-          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ header)) {
+          # Below the scissors line of git commit -v stands at least one comment line, then the
+          # diff. A comment and the header of the diff can start with the same text, so the header
+          # is looked for from the second line on. A line typed by hand cuts the message only
+          # with commit.cleanup=scissors.
+          for (j = i + 2; j <= NR && line[j] !~ header && index(line[j], mark) == 1; j++);
+          if (ENVIRON["CLEANUP"] == "scissors" || (index(line[i + 1], mark) == 1 && line[j] ~ header)) {
             comment = mark
             last = i - 1
             break
