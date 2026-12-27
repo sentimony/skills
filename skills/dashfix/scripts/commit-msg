@@ -1,29 +1,96 @@
 #!/bin/sh
 # dashfix commit-msg hook: reject a commit message that carries a typographic dash
-# (U+2010-U+2015, U+2212). Comment lines that git strips are ignored.
+# (U+2010-U+2015, U+2212). Lines that git drops from the message are ignored.
 #
-# Install:
-#   install -m 755 scripts/commit-msg .git/hooks/commit-msg
+# Install a copy of this file in the folder git runs hooks from:
+#   install -m 755 <this file> "$(git rev-parse --git-path hooks)/commit-msg"
 #
 # Bypass a single commit that quotes a dash on purpose:
 #   git commit --no-verify
 #
 # The rule holds for every language, so a message in Ukrainian or any other script is
 # checked the same way as an English one.
+#
+# Known limits:
+#   1. The options of a single commit are not visible to a hook: neither --cleanup (only the
+#      commit.cleanup setting is) nor -v when no editor ran. With -v git also drops what
+#      stands below a scissors line in a message given with -m or -F; the hook checks it.
+#   2. With core.commentChar=auto the character is a guess: the one in front of the scissors
+#      line of git commit -v or else the first character of the last line that is not empty,
+#      if it is one of #;@!$%^&|: that git picks from. If it is not, no line counts as a
+#      comment.
+#   3. A scissors line typed by hand cuts the message when comment lines and right after
+#      them a line that starts with "diff --git ", "diff --cc ", "diff --combined " or
+#      "Submodule " stand below it: this is how the output of git commit -v looks.
+#   4. GIT_EDITOR=: set by the user reads as "no editor ran", so the comment lines and the
+#      diff git adds are checked too. Use GIT_EDITOR=true to keep a message as it is.
 
 set -eu
 
 msg_file="$1"
 
-# perl ships with git on every supported platform; BSD grep has no -P to fall back to.
-command -v perl >/dev/null 2>&1 || exit 0
+# Git drops comment lines only from a message that went through an editor, unless
+# commit.cleanup says otherwise, and sets GIT_EDITOR=: for the hook when no editor ran
+# (-m, -F, --no-edit).
+edited=1
+[ "${GIT_EDITOR-}" != : ] || edited=0
+cleanup=$(git config --get commit.cleanup || :)
+case "$cleanup" in
+  strip) strip=1 ;;
+  whitespace | verbatim | scissors) strip=0 ;;
+  *) strip=$edited ;;
+esac
+# Git reads core.commentString only from 2.45 on.
+key='^core\.commentchar$'
+git version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && v[2] >= 45)) }' && key='^core\.comment(char|string)$'
+comment=$(git config --get-regexp "$key" | tail -n 1 | cut -d ' ' -f 2-)
 
-# Strip the comment lines git drops, then judge the message that will actually be stored.
-message=$(perl -CSD -ne 'print unless /^#/' "$msg_file")
-
-offenders=$(printf '%s\n' "$message" | perl -CSD -ne '
-  print "  line $.: $_" if /[\x{2010}-\x{2015}\x{2212}]/;
-')
+# The C locale makes awk compare bytes, so the check needs no UTF-8 support.
+offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} LC_ALL=C awk '
+  # The comment string in front of a scissors line, empty for any other line.
+  function scissors(i) {
+    return match(line[i], / ------------------------ >8 ------------------------$/) ? substr(line[i], 1, RSTART - 1) : ""
+  }
+  # Below the scissors line of git commit -v stands at least one comment line, then the diff.
+  # A comment and the header of the diff can start with the same text, so the header is looked
+  # for from the second line on.
+  function diff_below(i, mark, j) {
+    for (j = i + 2; j <= NR && line[j] !~ header && index(line[j], mark) == 1; j++);
+    return index(line[i + 1], mark) == 1 && line[j] ~ header
+  }
+  { line[NR] = $0 }
+  END {
+    split("\342\200\220 \342\200\221 \342\200\222 \342\200\223 \342\200\224 \342\200\225 \342\210\222", dash, " ")
+    header = "^(diff --(git|cc|combined)|Submodule) "
+    comment = ENVIRON["COMMENT"]
+    edited = ENVIRON["EDITED"] == 1
+    last = NR
+    # With "auto" git picks the character itself. What git adds closes the message: the comment
+    # block or, with git commit -v, the diff below a scissors line.
+    if (tolower(comment) == "auto") {
+      for (i = NR; i > 0 && line[i] == ""; i--);
+      comment = substr(line[i], 1, 1)
+      for (i = 1; edited && i <= NR; i++)
+        if (length(scissors(i)) == 1 && diff_below(i, scissors(i))) comment = scissors(i)
+      if (!index("#;@!$%^&|:", comment)) comment = ""
+    }
+    # With commit.cleanup=scissors or git commit -v an edited message ends at its first
+    # scissors line, also when that one was typed by hand.
+    for (i = 1; edited && comment != "" && i <= NR; i++)
+      if (scissors(i) == comment) {
+        if (!first) first = i
+        if (ENVIRON["CLEANUP"] == "scissors" || diff_below(i, comment)) last = first - 1
+      }
+    for (i = 1; i <= last; i++) {
+      if (ENVIRON["STRIP"] == 1 && comment != "" && index(line[i], comment) == 1) continue
+      for (d = 1; d in dash; d++)
+        if (index(line[i], dash[d])) {
+          print "  line " i ": " line[i]
+          break
+        }
+    }
+  }
+' "$msg_file")
 
 if [ -n "$offenders" ]; then
   printf 'dashfix: typographic dash in the commit message.\n' >&2
