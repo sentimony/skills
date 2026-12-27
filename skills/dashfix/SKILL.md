@@ -184,13 +184,15 @@ write mode is a recommendation.
 
   Known limits of the hook, accepted as they are:
 
-  1. It cannot see the `--cleanup` option of a single commit, only the `commit.cleanup`
-     setting. With the option, a comment line can pass unchecked or be blocked though git
-     drops it.
+  1. It cannot see the options of a single commit. With `--cleanup` in place of the
+     `commit.cleanup` setting, a comment line can pass unchecked or be blocked though git
+     drops it. With `-v` git also drops what stands below a scissors line in a message given
+     with `-m` or `-F`; the hook checks it.
   2. With `core.commentChar=auto` git does not tell the character it picked. The hook takes
-     the first character of the last line that is not empty, if it is one of `#;@!$%^&|:`
-     that git picks from, which is a guess when the message ends without git's comment
-     block. If it is not, no line counts as a comment.
+     the one in front of the scissors line of `git commit -v` or else the first character of
+     the last line that is not empty, if it is one of `#;@!$%^&|:` that git picks from. This is
+     a guess when the message ends without git's comment block. If it is not one of them, no
+     line counts as a comment.
   3. A scissors line typed by hand cuts the message when comment lines and right after them
      a line that starts with `diff --git `, `diff --cc `, `diff --combined ` or `Submodule `
      stand below it: this is how the output of `git commit -v` looks.

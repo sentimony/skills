@@ -102,6 +102,9 @@ class CommitMsgTest(unittest.TestCase):
         config = ("core.commentChar=AUTO", "commit.cleanup=strip")
         self.assertPassed(self.commit(message="Subject\n# a %s b\n" % DASH, config=config))
         self.assertBlocked(self.commit(message="Subject\n\nAUTO %s b\n# c\n" % DASH, config=config), 3)
+        # A scissors line with a character git never picks is text.
+        config = ("core.commentChar=auto", "commit.cleanup=scissors")
+        self.assertBlocked(self.edited("Subject\n\nX%s\na %s b\n" % (SCISSORS, DASH), config=config), 4)
 
     def test_the_diff_below_the_scissors_line_is_not_the_message(self):
         for config in ((), ("core.commentChar=auto",), ("core.commentChar=d",),
@@ -124,6 +127,12 @@ class CommitMsgTest(unittest.TestCase):
             result = self.edited("Subject\n", "-v", config=("diff.submodule=log",))
             self.assertPassed(result)
         self.assertIn("> two %s three" % DASH, (self.tmp / "text.all").read_text(encoding="utf-8"))
+
+    def test_git_commit_v_cuts_at_the_first_scissors_line(self):
+        (self.repo / "a").write_text("a", encoding="utf-8")
+        self.git("add", "a")
+        self.assertPassed(self.edited("Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH), "-v"))
+        self.assertEqual(self.git("log", "-1", "--format=%B").stdout.strip(), "Subject")
 
     def test_a_scissors_line_without_a_diff_below_cuts_only_with_that_cleanup(self):
         text = "Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH)
@@ -152,6 +161,9 @@ class CommitMsgTest(unittest.TestCase):
         self.assertPassed(self.edited(text, "--cleanup=whitespace"))
         self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
         self.assertBlocked(self.commit("--cleanup=strip", message=text), 2)
+
+    def test_known_limit_the_verbose_option_is_not_visible_without_an_editor(self):
+        self.assertBlocked(self.commit("-v", message="Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH)), 4)
 
     def test_known_limit_the_automatic_character_is_a_guess(self):
         config = ("core.commentChar=auto", "commit.cleanup=strip")

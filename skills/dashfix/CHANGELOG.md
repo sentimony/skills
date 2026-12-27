@@ -17,7 +17,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Added
 
-- `SKILL.md`, "Enforcement", and the header of the hook name its known limits: the `--cleanup` option of a single commit, `core.commentChar=auto`, a diff typed below a scissors line by hand and `GIT_EDITOR=:` set by the user.
+- `SKILL.md`, "Enforcement", and the header of the hook name its known limits: the options `--cleanup` and `-v` of a single commit, `core.commentChar=auto`, a diff typed below a scissors line by hand and `GIT_EDITOR=:` set by the user.
 - `scripts/test_commit_msg.py` runs real commits in a temporary repository.
 
 ## [0.0.21] - 2026-12-01 - [0.0.118]
