@@ -125,7 +125,7 @@ class CommitMsgTest(unittest.TestCase):
             self.assertPassed(result)
         self.assertIn("> two %s three" % DASH, (self.tmp / "text.all").read_text(encoding="utf-8"))
 
-    def test_a_scissors_line_typed_by_hand_cuts_only_with_that_cleanup(self):
+    def test_a_scissors_line_without_a_diff_below_cuts_only_with_that_cleanup(self):
         text = "Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH)
         self.assertBlocked(self.edited(text), 4)
         self.assertBlocked(self.edited(text, config=("commit.cleanup=verbatim",)), 4)

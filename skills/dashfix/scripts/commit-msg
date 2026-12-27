@@ -60,7 +60,7 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
           if (mark != comment && (comment != "auto" || length(mark) != 1)) continue
           # Below the scissors line of git commit -v stands at least one comment line, then the
           # diff. A comment and the header of the diff can start with the same text, so the header
-          # is looked for from the second line on. A line typed by hand cuts the message only
+          # is looked for from the second line on. Any other scissors line cuts the message only
           # with commit.cleanup=scissors.
           for (j = i + 2; j <= NR && line[j] !~ header && index(line[j], mark) == 1; j++);
           if (ENVIRON["CLEANUP"] == "scissors" || (index(line[i + 1], mark) == 1 && line[j] ~ header)) {
