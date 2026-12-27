@@ -3158,11 +3158,14 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(cr.accepted_ids(rows, ["SECURITY"]), {"SECURITY"})
         review = review_with("ID: SECURITY\nSeverity: Critical\nLocation: b.py:2\nIssue: big\n")
         self.assertEqual(cr.loop_streak({}, review, rows), {"b.py": 1})
-        for ident in ("SEC/WRITE", "A:1+2", "#7"):
+        # A1 is the start of A1:2, so the longest ID of the review wins.
+        for ident in ("SEC/WRITE", "A:1+2", "#7", "A1:2", "A1"):
             rows = "- %s: accepted (host) - fixed\n" % ident
-            self.assertEqual(cr.validate_dispositions(rows, ["F1", ident])[0].split(" for ")[1]
-                             .split()[0], "F1")
-            self.assertEqual(cr.accepted_ids(rows, ["F1", ident]), {ident})
+            expected = ["A1", ident] if ident != "A1" else ["A1:2", "A1"]
+            self.assertEqual(cr.accepted_ids(rows, expected), {ident})
+            [warning] = cr.validate_dispositions(rows, expected)
+            other = next(item for item in expected if item != ident)
+            self.assertIn("have no row for %s of" % other, warning)
 
     def test_the_status_of_earlier_findings_is_not_a_finding(self):
         status = "## Status of previous findings\n\n**ID:** F-01\n**Severity:** Important\n"

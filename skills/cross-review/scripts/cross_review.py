@@ -709,12 +709,11 @@ DISPOSITION_ROW = re.compile(r"^\s*(?:[-*+]\s+)?([A-Za-z][\w.-]*\d+)\s*:(.*)$")
 
 
 def _disposition_row(line: str, expected=()):
-    """The match (ID, rest) of a dispositions row. An ID without a final digit counts only
-    when the previous review has it, since prose may start with `Note:`."""
-    match = DISPOSITION_ROW.match(line)
-    if match is None and expected:
-        match = re.match(r"^\s*(?:[-*+]\s+)?(%s)\s*:(.*)$" % "|".join(map(re.escape, expected)), line)
-    return match
+    """The match (ID, rest) of a dispositions row: an ID of the previous review, the longest
+    one that fits, else a word with a final digit, since prose may start with `Note:`."""
+    known = "|".join(re.escape(ident) for ident in sorted(expected, key=len, reverse=True))
+    match = re.match(r"^\s*(?:[-*+]\s+)?(%s)\s*:(.*)$" % known, line) if known else None
+    return match or DISPOSITION_ROW.match(line)
 
 
 # The whole author block, parentheses balanced; a note or the owner's words may hold
