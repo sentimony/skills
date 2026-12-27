@@ -22,8 +22,9 @@ class CommitMsgTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.repo = self.tmp / "repo"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update(HOME=str(self.tmp), GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t",
-                        GIT_AUTHOR_EMAIL="t@invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@invalid")
+        self.env.update(HOME=str(self.tmp), XDG_CONFIG_HOME=str(self.tmp / "config"), GIT_CONFIG_NOSYSTEM="1",
+                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@invalid", GIT_COMMITTER_NAME="t",
+                        GIT_COMMITTER_EMAIL="t@invalid")
         self.git("init", "-q", str(self.repo), cwd=self.tmp)
         hook = self.repo / ".git/hooks/commit-msg"
         hook.parent.mkdir(exist_ok=True)
@@ -129,17 +130,41 @@ class CommitMsgTest(unittest.TestCase):
         self.assertPassed(self.commit("--amend", "-v", GIT_EDITOR="true"))
         self.assertNotEqual(self.commit("--amend", "-v", GIT_EDITOR=":").returncode, 0)
 
-    def test_no_perl_is_needed(self):
-        tools = self.tmp / "bin"
-        tools.mkdir()
-        for name in ("sh", "git", "awk", "tail", "cut"):
+    def test_known_limit_the_cleanup_option_is_not_visible(self):
+        text = "Subject\n# a %s b\n" % DASH
+        self.assertPassed(self.edited(text, "--cleanup=whitespace"))
+        self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
+        self.assertBlocked(self.commit("--cleanup=strip", message=text), 2)
+
+    def test_known_limit_the_automatic_character_is_a_guess(self):
+        config = ("core.commentChar=auto", "commit.cleanup=strip")
+        self.assertPassed(self.commit(message="Subject\n\n; a %s b\n" % DASH, config=config))
+        self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
+
+    def test_known_limit_a_diff_typed_below_a_scissors_line_is_cut(self):
+        text = "Subject\n\n#%s\n# Example\ndiff --git %s b\n" % (SCISSORS, DASH)
+        self.assertPassed(self.edited(text, config=("commit.cleanup=verbatim",)))
+        self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
+
+    def run_hook(self, text, *names):
+        """Run the hook with only the named tools in PATH."""
+        tools = Path(tempfile.mkdtemp(dir=self.tmp))
+        for name in names:
             (tools / name).symlink_to(shutil.which(name))
         file = self.tmp / "message"
-        for text, code in (("a %s b\n" % DASH, 1), ("a - b\n", 0)):
-            file.write_text(text, encoding="utf-8")
-            result = subprocess.run([str(tools / "sh"), str(HOOK), str(file)], cwd=self.repo,
-                                    env={**self.env, "PATH": str(tools)}, capture_output=True)
-            self.assertEqual(result.returncode, code, result.stderr)
+        file.write_text(text, encoding="utf-8")
+        return subprocess.run([str(tools / "sh"), str(HOOK), str(file)], cwd=self.repo,
+                              env={**self.env, "PATH": str(tools)}, capture_output=True, text=True, encoding="utf-8")
+
+    def test_no_perl_is_needed(self):
+        tools = ("sh", "git", "awk", "tail", "cut")
+        self.assertBlocked(self.run_hook("a %s b\n" % DASH, *tools), 1)
+        self.assertPassed(self.run_hook("a - b\n", *tools))
+
+    def test_a_missing_awk_stops_the_commit(self):
+        result = self.run_hook("a - b\n", "sh", "git", "tail", "cut")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("awk", result.stderr)
 
 
 if __name__ == "__main__":
