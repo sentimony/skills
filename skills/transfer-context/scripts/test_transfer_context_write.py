@@ -219,7 +219,7 @@ class WriteTests(unittest.TestCase):
             shell = subprocess.run(['sh', '-c', data[key]], capture_output=True, text=True, env=env)
             self.assertEqual(shell.stdout, argument, data[key])
         skill = (Path(ct.__file__).parent.parent / 'SKILL.md').read_text()
-        self.assertIn('argument-hint: "[save|-s | resume|-r [<path|id>] | check|-c]"', skill)
+        self.assertIn('argument-hint: "[s|save | r|resume [<path|id>] | c|check]"', skill)
 
     def short_draft(self):
         import re

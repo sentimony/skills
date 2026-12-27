@@ -1,9 +1,9 @@
 ---
 name: transfer-context
 description: Save and resume work across agent sessions with a verifiable checkpoint. Use when the user asks to save, resume or check a checkpoint, to hand work to a new session, or whether the context is full enough to move to one. Not for writing a prompt to paste into another running session.
-argument-hint: "[save|-s | resume|-r [<path|id>] | check|-c]"
+argument-hint: "[s|save | r|resume [<path|id>] | c|check]"
 metadata:
-  version: "0.0.17"
+  version: "0.0.18"
 license: MIT
 compatibility: Python 3.9+
 ---
@@ -12,7 +12,7 @@ compatibility: Python 3.9+
 
 Save the current work for a later session, resume a checkpoint, or check context usage.
 The default command is `save`; also use `resume [<path|id>]` or `check`. The short forms
-`-s`, `-r [<path|id>]` and `-c` mean `save`, `resume` and `check`. Run
+`s`, `r [<path|id>]` and `c` mean `save`, `resume` and `check`. Run
 `scripts/transfer_context.py` with Python 3.9 or newer. See [installation](install.md),
 [checkpoint format](checkpoint-format.md), optional [hooks](hooks.md),
 and [migration from context-transfer](migration.md).
