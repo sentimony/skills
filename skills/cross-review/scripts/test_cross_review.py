@@ -3350,6 +3350,12 @@ class RoundOptionTests(FakeCliCase):
         third, _ = self.run_codex(followup=second, fast=False)
         self.assertIsNone(self.header(third)["speed"])
 
+    def test_the_command_line_leaves_the_fast_tier_open_without_a_flag(self):
+        for flags, expected in (([], None), (["--fast"], True), (["--no-fast"], False)):
+            with mock.patch.object(cr, "run_review", side_effect=cr.CrossReviewError(2, "x")) as run:
+                self.main("-a", "codex", *flags)
+            self.assertIs(run.call_args[1]["fast"], expected)
+
     def test_the_header_records_the_mode_and_a_resume_keeps_it(self):
         first, _ = self.run_codex()
         self.assertEqual(self.header(first)["mode"], "unspecified")
@@ -3458,6 +3464,16 @@ class ExcludeTests(FakeCliCase):
             self.assertNotIn("people.csv", scope)
             self.assertIn("- data/people.csv (host)", excluded)
             self.assertEqual(self.header(run_dir)["excludes"], ["data"])
+
+    def test_a_new_exclude_joins_the_ones_of_the_previous_round(self):
+        first, _ = self.run_codex(target=["working-tree"], excludes=["data"])
+        (first / "review.md").write_text(CLEAN_REVIEW, encoding="utf-8")
+        second, _ = self.run_codex(target=["working-tree"], followup=first,
+                                   excludes=["a.py", "data/"])
+        self.assertEqual(self.header(second)["excludes"], ["data", "a.py"])
+        brief = (second / "brief.md").read_text(encoding="utf-8")
+        self.assertIn("- data/people.csv (host)", brief)
+        self.assertIn("- a.py (host)", brief)
 
     def test_excludes_reach_the_brief_without_a_target(self):
         run_dir, _ = self.run_codex(excludes=["data"])

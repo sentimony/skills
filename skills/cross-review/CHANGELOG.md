@@ -13,7 +13,7 @@ Each heading ends with the repository release that shipped the version.
 1. The runner writes `summary.md` and prints it last: `Readiness` (`Ready`, `Ready with fixes`, `Not ready`), a table with the four verdicts and the finding counts, **Details** with one line per finding, and `Used` with the model, skill versions, tokens, and cost. The host shows it as it is; it replaces the `Reviewer:` and `Tokens:` report.
 2. Reviewers `pi` and `opencode`, only when named, each with a read-only policy (ihororlovskyi/skills-aiassist#423).
 3. `--fast` for the fast service tier of the Codex reviewer, kept by follow-up rounds until `--no-fast` (ihororlovskyi/skills-aiassist#423).
-4. `--exclude <path>`: host exclusions leave the computed file list and are marked `(host)`; follow-up rounds keep them (ihororlovskyi/skills-aiassist#411).
+4. `--exclude <path>`: host exclusions leave the computed file list and are marked `(host)`; follow-up rounds keep them and add their own (ihororlovskyi/skills-aiassist#411).
 5. Step 3 names the unreviewed commits of a branch with an open PR or MR before a working-tree boundary and proposes the whole range (ihororlovskyi/skills-aiassist#406).
 6. A closing full round after more than three delta rounds, or when the fixes outgrew half of the first diff (ihororlovskyi/skills-aiassist#304).
 

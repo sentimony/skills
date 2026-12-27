@@ -2307,8 +2307,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
             fast = previous_meta.get("speed") == "fast"
     fast = bool(fast)
     excludes = validate_excludes(excludes)
-    if not excludes and previous_meta is not None:
-        excludes = _previous_excludes(previous_meta)
+    if previous_meta is not None:
+        excludes = validate_excludes(_previous_excludes(previous_meta) + excludes)
     model = default_model if model is None else model
     effort = default_effort if effort is None else effort
     repo = Path(repo).resolve()
@@ -2587,10 +2587,11 @@ def _main(argv, env) -> int:
         run.add_argument("--brief", required=True, type=Path)
         run.add_argument("-m", "--model")
         run.add_argument("-e", "--effort", choices=EFFORTS)
-        run.add_argument("--fast", action="store_true", default=None,
+        run.add_argument("--fast", action="store_true",
                          help="the fast service tier of the Codex reviewer")
         run.add_argument("--no-fast", dest="fast", action="store_false",
                          help="a --followup round drops the fast tier of the previous round")
+        run.set_defaults(fast=None)
         run.add_argument("--exclude", action="append", default=[], metavar="PATH")
         run.add_argument("--target", nargs="+", metavar="KIND")
         run.add_argument("--followup", type=Path, metavar="PREVIOUS_RUN_DIR")

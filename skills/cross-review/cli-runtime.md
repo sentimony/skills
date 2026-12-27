@@ -111,10 +111,10 @@ symlinks that leave the repository or files that cannot be read. Gitignored file
 enter the list. A revision that does not resolve to a commit, or one that starts with `-`,
 is invalid input. `--exclude <path>` (repeatable) adds the host's own exclusions: a file, a
 directory, or a glob, relative to the repository. They leave the file list, join the excluded
-paths with the mark `(host)`, go into the header as `excludes`, and a `--followup` round without the
-flag takes them over. The diff hash still covers them, so a change in an excluded file
-changes the fingerprint. Without `--target` the runner still adds them to the brief as paths not to
-read. The target summary without the file list, plus a `fingerprint` hash of
+paths with the mark `(host)`, and go into the header as `excludes`. A `--followup` round keeps the
+ones of the previous round and adds its own; only a fresh `run` without `--followup` drops one. The
+diff hash still covers them, so a change in an excluded file changes the fingerprint. Without
+`--target` the runner still adds them to the brief as paths not to read. The target summary without the file list, plus a `fingerprint` hash of
 the whole computed target, goes into the `run.log` header.
 
 For `range BASE..HEAD` the runner also runs `git merge-base --is-ancestor BASE HEAD`. When BASE
