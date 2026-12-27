@@ -27,7 +27,7 @@ For Antigravity, this command pins the latest published tag. The skill table bel
 shows the versions in this checkout, which may include changes awaiting release.
 
 ```bash
-agy plugin install https://github.com/sentimony/skills/tree/v0.0.125
+agy plugin install https://github.com/sentimony/skills/tree/v0.0.126
 ```
 
 ## Skills
@@ -42,9 +42,9 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.125
 | 6 | `worktree-isolation` <sup>[0.0.19](skills/worktree-isolation/SKILL.md)</sup> | Pick the safest workspace: in place or a Git worktree. |
 | 7 | `parallel-agents` <sup>[0.0.22](skills/parallel-agents/SKILL.md)</sup> | Run independent units of work concurrently through agents. |
 | 8 | `tdd` <sup>[0.0.23](skills/tdd/SKILL.md)</sup> | Red-green-refactor development with meaningful failing tests first. |
-| 9 | `cross-review` <sup>[0.0.29](skills/cross-review/SKILL.md)</sup> | Second-opinion review by another agent CLI. |
+| 9 | `cross-review` <sup>[0.0.30](skills/cross-review/SKILL.md)</sup> | Second-opinion review by another agent CLI. |
 | 10 | `reverse-cross-review` <sup>[0.0.1](skills/reverse-cross-review/SKILL.md)</sup> | Compare independent Codex and Claude Code patches with a third CLI review. |
-| 11 | `request-review` <sup>[0.0.22](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
+| 11 | `request-review` <sup>[0.0.23](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
 | 12 | `received-review` <sup>[0.0.25](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
 | 13 | `debug` <sup>[0.0.26](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |
 | 14 | `verify-gate` <sup>[0.0.19](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
