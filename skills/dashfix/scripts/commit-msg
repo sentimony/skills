@@ -51,16 +51,18 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
     comment = ENVIRON["COMMENT"]
     if (tolower(comment) == "auto") comment = "auto"
     last = NR
+    header = "^(diff --(git|cc|combined)|Submodule) "
     # An edited message ends at the scissors line, below which git commit -v shows the diff.
     if (ENVIRON["EDITED"] == 1)
       for (i = 1; i <= NR; i++)
         if (match(line[i], / ------------------------ >8 ------------------------$/)) {
           mark = substr(line[i], 1, RSTART - 1)
           if (mark != comment && (comment != "auto" || length(mark) != 1)) continue
-          # Below the scissors line of git commit -v stand comment lines, then the diff. A line
-          # typed by hand cuts the message only with commit.cleanup=scissors.
-          for (j = i + 1; j <= NR && index(line[j], mark) == 1; j++);
-          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ /^(diff --(git|cc|combined)|Submodule) /)) {
+          # Below the scissors line of git commit -v stand comment lines, then the diff, which may
+          # start with the comment character too. A line typed by hand cuts the message only with
+          # commit.cleanup=scissors.
+          for (j = i + 1; j <= NR && line[j] !~ header && index(line[j], mark) == 1; j++);
+          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ header)) {
             comment = mark
             last = i - 1
             break
