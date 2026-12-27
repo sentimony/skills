@@ -98,6 +98,10 @@ class CommitMsgTest(unittest.TestCase):
         config = ("core.commentChar=auto",)
         self.assertPassed(self.edited("Subject\n# a %s b\n" % DASH, config=config))
         self.assertBlocked(self.edited("Subject\n\na %s b\n" % DASH, config=config), 3)
+        # Git reads the value in any case; no line starts with the word itself.
+        config = ("core.commentChar=AUTO", "commit.cleanup=strip")
+        self.assertPassed(self.commit(message="Subject\n# a %s b\n" % DASH, config=config))
+        self.assertBlocked(self.commit(message="Subject\n\nAUTO %s b\n# c\n" % DASH, config=config), 3)
 
     def test_the_diff_below_the_scissors_line_is_not_the_message(self):
         for config in ((), ("core.commentChar=auto",)):
@@ -109,6 +113,16 @@ class CommitMsgTest(unittest.TestCase):
             (self.repo / "a").write_text("%s not staged\n" % DASH, encoding="utf-8")
             self.assertPassed(self.edited("Subject\n", "-v", "-v", config=(*config, "commit.cleanup=verbatim")))
         self.assertBlocked(self.commit(message="Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH)), 4)
+
+    def test_the_log_of_a_submodule_below_the_scissors_line_is_not_the_message(self):
+        sub = self.repo / "sub"
+        self.git("init", "-q", str(sub))
+        for subject in ("one", "two %s three" % DASH):
+            self.git("commit", "-q", "--allow-empty", "-m", subject, cwd=sub)
+            self.git("add", "sub")
+            result = self.edited("Subject\n", "-v", config=("diff.submodule=log",))
+            self.assertPassed(result)
+        self.assertIn("> two %s three" % DASH, (self.tmp / "text.all").read_text(encoding="utf-8"))
 
     def test_a_scissors_line_typed_by_hand_cuts_only_with_that_cleanup(self):
         text = "Subject\n\n#%s\na %s b\n" % (SCISSORS, DASH)
@@ -128,7 +142,9 @@ class CommitMsgTest(unittest.TestCase):
         self.git("add", "a")
         self.assertPassed(self.commit("-m", "Subject"))
         self.assertPassed(self.commit("--amend", "-v", GIT_EDITOR="true"))
-        self.assertNotEqual(self.commit("--amend", "-v", GIT_EDITOR=":").returncode, 0)
+        result = self.commit("--amend", "-v", GIT_EDITOR=":")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dashfix: typographic dash", result.stderr)
 
     def test_known_limit_the_cleanup_option_is_not_visible(self):
         text = "Subject\n# a %s b\n" % DASH
@@ -142,9 +158,10 @@ class CommitMsgTest(unittest.TestCase):
         self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
 
     def test_known_limit_a_diff_typed_below_a_scissors_line_is_cut(self):
-        text = "Subject\n\n#%s\n# Example\ndiff --git %s b\n" % (SCISSORS, DASH)
-        self.assertPassed(self.edited(text, config=("commit.cleanup=verbatim",)))
-        self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
+        for header in ("diff --git", "Submodule"):
+            text = "Subject\n\n#%s\n# Example\n%s %s b\n" % (SCISSORS, header, DASH)
+            self.assertPassed(self.edited(text, config=("commit.cleanup=verbatim",)))
+            self.assertIn(DASH, self.git("log", "-1", "--format=%B").stdout)
 
     def run_hook(self, text, *names):
         """Run the hook with only the named tools in PATH."""

@@ -15,10 +15,11 @@
 #   1. The --cleanup option of a single commit is not visible to a hook; only the
 #      commit.cleanup setting is.
 #   2. With core.commentChar=auto the character is a guess: the first character of the
-#      last line that is not empty.
+#      last line that is not empty, if it is one of #;@!$%^&|: that git picks from. If it
+#      is not, no line counts as a comment.
 #   3. A scissors line typed by hand cuts the message when comment lines and right after
-#      them a line that starts with "diff --git ", "diff --cc " or "diff --combined " stand below it:
-#      this is how the output of git commit -v looks.
+#      them a line that starts with "diff --git ", "diff --cc ", "diff --combined " or
+#      "Submodule " stand below it: this is how the output of git commit -v looks.
 #   4. GIT_EDITOR=: set by the user reads as "no editor ran", so the comment lines and the
 #      diff git adds are checked too. Use GIT_EDITOR=true to keep a message as it is.
 
@@ -48,6 +49,7 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
   END {
     split("\342\200\220 \342\200\221 \342\200\222 \342\200\223 \342\200\224 \342\200\225 \342\210\222", dash, " ")
     comment = ENVIRON["COMMENT"]
+    if (tolower(comment) == "auto") comment = "auto"
     last = NR
     # An edited message ends at the scissors line, below which git commit -v shows the diff.
     if (ENVIRON["EDITED"] == 1)
@@ -58,7 +60,7 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
           # Below the scissors line of git commit -v stand comment lines, then the diff. A line
           # typed by hand cuts the message only with commit.cleanup=scissors.
           for (j = i + 1; j <= NR && index(line[j], mark) == 1; j++);
-          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ /^diff --(git|cc|combined) /)) {
+          if (ENVIRON["CLEANUP"] == "scissors" || (j > i + 1 && line[j] ~ /^(diff --(git|cc|combined)|Submodule) /)) {
             comment = mark
             last = i - 1
             break
