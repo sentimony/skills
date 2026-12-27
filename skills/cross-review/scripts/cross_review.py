@@ -579,9 +579,10 @@ def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> di
                                 if untracked_hashes.get(path)}
     # Part of the fingerprint only: the brief does not list these hashes, and a standard
     # exclusion such as .env never gets one recorded.
-    info["host_excluded_sha256"] = {
-        path: digest for path, digest in sorted(untracked_hashes.items())
-        if digest and path in excluded and not is_standard_exclusion(path)}
+    hidden = {path: digest for path, digest in sorted(untracked_hashes.items())
+              if digest and path in excluded and not is_standard_exclusion(path)}
+    if hidden:
+        info["host_excluded_sha256"] = hidden
     return info
 
 
@@ -2484,14 +2485,24 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
 
 def _run_mode(run_dir: Path, meta: Mapping) -> str:
     """The review mode of a previous run. Headers before 0.0.126 always say unspecified, so
-    the mode line of that run's brief.md decides."""
-    if meta.get("mode") in VERDICT_AXES:
-        return meta["mode"]
-    try:
-        match = _MODE_RE.search(_read_private_file(run_dir / "brief.md", 1 << 26).decode("utf-8"))
-    except (OSError, ValueError, CrossReviewError):
-        match = None
-    return match.group(1) if match else "unspecified"
+    the mode line of that run's brief.md decides; the brief of a resume holds only its
+    question, so the run it continues is read instead."""
+    seen = set()
+    while str(run_dir) not in seen:
+        seen.add(str(run_dir))
+        if meta.get("mode") in VERDICT_AXES:
+            return meta["mode"]
+        try:
+            brief = _read_private_file(run_dir / "brief.md", 1 << 26).decode("utf-8")
+            origin = meta.get("resumed_from")
+            if not isinstance(origin, str) or not os.path.isabs(origin):
+                match = _MODE_RE.search(brief)
+                return match.group(1) if match else "unspecified"
+            run_dir = Path(origin)
+            meta = _load_run_header(run_dir)
+        except (OSError, ValueError, CrossReviewError):
+            break
+    return "unspecified"
 
 
 def _write_summary(run_dir: Path, mode: str, review_skill: Optional[str],

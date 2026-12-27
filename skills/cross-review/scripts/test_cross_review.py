@@ -3395,6 +3395,16 @@ class RoundOptionTests(FakeCliCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(self.header(cr.resume_review(first, "Why?", self.env))["mode"], "plan")
 
+    def test_an_old_resume_takes_the_mode_of_the_run_it_continues(self):
+        first = self.old_run()
+        resumed = self.old_run(resumed_from=str(first))
+        (resumed / "brief.md").write_text("Which line?\n", encoding="utf-8")
+        self.assertEqual(cr._run_mode(resumed, self.header(resumed)), "plan")
+        looped = dict(self.header(resumed), resumed_from=str(resumed))
+        lines = [json.dumps(looped)] + (resumed / "run.log").read_text().split("\n")[1:]
+        (resumed / "run.log").write_text("\n".join(lines))
+        self.assertEqual(cr._run_mode(resumed, looped), "unspecified")
+
     def test_an_old_run_with_effort_max_can_be_resumed(self):
         first = self.old_run(effort="max")
         with redirect_stderr(io.StringIO()):
@@ -3454,6 +3464,7 @@ class ExcludeTests(FakeCliCase):
         (self.repo / ".env").write_text("SECRET=1\n")
         info = cr.compute_target(self.repo, "working-tree", None, excludes=["data", ".env"])
         self.assertEqual(list(info["host_excluded_sha256"]), ["data/people.csv"])
+        self.assertNotIn("host_excluded_sha256", cr.compute_target(self.repo, "working-tree", None))
 
     def test_a_damaged_header_does_not_widen_the_scope(self):
         with self.assertRaises(cr.CrossReviewError):
