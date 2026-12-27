@@ -12,10 +12,10 @@ the brief self-contained: the reviewer has no skills and no conversation history
 Pass the plan and spec to the runner as `--plan` and `--spec`: it appends their paths
 and content hashes on every round, so do not compute or copy them. Name every file the
 reviewer must read first. A Codex
-reviewer reads the sources itself. A Claude or Antigravity reviewer cannot read files
+reviewer reads the sources itself. Any other reviewer must not read files
 outside the repository root, so embed the full content of any spec, plan, or behavioral spec stored
 there, under its path. Copy into the brief the repository rules from `AGENTS.md` that bear on the
-plan, because a Claude reviewer does not load project instructions. Tell an Antigravity reviewer to
+plan, because a Claude reviewer does not load project instructions. Tell an agy reviewer to
 use only its file read and search tools: `agy` denies any command or file write and then
 ends the turn without an answer.
 

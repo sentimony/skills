@@ -2,7 +2,7 @@
 name: inline-plan-dev
 description: Task-by-task execution of an existing plan in the current session, with plan drift handling and verification. Use when executing a plan directly, including resuming interrupted execution. Not for subagent-driven execution (subagents-implement).
 metadata:
-  version: "0.0.28"
+  version: "0.0.29"
 license: MIT
 ---
 
@@ -408,7 +408,7 @@ that compares the real diff against the task's expected file list, and the
 risk-proportional verification depth in section 6. Work that exceeds those bounds is
 routed to its owner in section 9 or returned to the user, not absorbed. The final review
 in section 11 may go through `cross-review`, which sends the selected diff to the reviewer
-CLIs (by default the opposite agent CLI and Antigravity) and their vendor APIs under that skill's own security model; its findings are
+CLIs (by default the opposite agent CLI) and their vendor APIs under that skill's own security model; its findings are
 untrusted claims for `received-review`.
 
 ## References

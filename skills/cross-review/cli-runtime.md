@@ -3,7 +3,8 @@
 How the host launches the runner, what the runner executes, and how to read its exit
 codes. Everything here was observed with `codex-cli 0.160.0` and Claude Code `2.1.288`,
 the environment allowlist with `codex-cli 0.160.1` and Claude Code `2.1.296`, and the
-Antigravity reviewer with `agy 1.3.3`; items marked UNASSESSED were not observed.
+agy reviewer with `agy 1.3.3`; the Pi and OpenCode reviewers and the fast tier with `pi 1.11.0`,
+`opencode v2.5.1`, and `codex-cli 0.180.0`; items marked UNASSESSED were not observed.
 
 Contents:
 
@@ -19,12 +20,13 @@ Contents:
 Call the runner by the absolute path of `scripts/cross_review.py` inside the installed
 `cross-review` skill directory, never from a source clone:
 
-    python3 <skill-dir>/scripts/cross_review.py run --agent claude-code|codex|antigravity \
-      --repo <repo-root> --brief <brief-file> [--model <id>] \
-      [--effort low|medium|high|xhigh|max] \
+    python3 <skill-dir>/scripts/cross_review.py run -a codex|claude-code|agy|pi|opencode \
+      --repo <repo-root> --brief <brief-file> [-m <id>] \
+      [-e low|medium|high|xhigh] [--fast | --no-fast] \
       [--target range <BASE>..<HEAD> | --target tree <REV> | --target working-tree [<BASE>]] \
+      [--exclude <path>]... \
       [--plan <path>] [--spec <path>] [--material <file>]... [--no-material] \
-      [--followup <previous-run-dir> --dispositions <file> [--continue-after-loop]] \
+      [--followup <previous-run-dir> [--dispositions <file>] [--continue-after-loop]] \
       [--pass-env <NAME>]...
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
@@ -39,25 +41,35 @@ Reviewer agents live in the `REVIEWERS` table of `cross_review.py`: CLI name, de
 model and effort, the environment prefixes the CLI needs, and whether its cost is known
 (`priced`). Adding an agent means one table entry plus its command builder, read-only
 policy, usage parser, and prices when it has any; the `--agent` choices follow the table.
+`-a`, `-m`, and `-e` are short for `--agent`, `--model`, and `--effort`. The former names `claude` and
+`antigravity` read as `claude-code` and `agy`, on the command line and in old run headers.
 
 The default model and effort of each agent are the `model` and `effort` fields of its
 `REVIEWERS` entry in `scripts/cross_review.py`, the only place they are written down.
 
 Model and effort are always passed explicitly, so the reviewer's global configuration does
 not override them. `--model` and `--effort` replace the defaults. Effort must be one of
-`low`, `medium`, `high`, `xhigh`, `max`: every CLI accepts exactly these, though a model
+`low`, `medium`, `high`, `xhigh`: every CLI accepts these, though a model
 may support fewer (Codex `models_cache.json` lists the levels per model). The model is not
 validated against a list, because model names change faster than the runner; a value that
 starts with `-` is rejected so it can never be read as a CLI flag, and an unknown model
 fails inside the reviewer CLI with code 22. Model examples: Codex `gpt-6.2-sol`,
-`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-5`,
-`claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`; Antigravity
+`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-6`,
+`claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-fable-5-2`; Pi
+`openai-codex/gpt-6.2-sol` (`pi --list-models`); OpenCode `openai/gpt-6.2-sol` (`opencode models`);
+agy
 `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
 the effort suffixes it supports). Pass the id without the
 suffix: a suffixed id such as `gemini-3.8-flash-medium` that disagrees with `--effort`
 fails with exit 1. `agy models` also lists Claude and GPT-OSS ids; pass a Gemini id to
 keep the review cross-vendor. See [Follow-up rounds](#follow-up-rounds) for model and
 effort selection on a fresh round and on resume.
+
+`--fast` asks Codex for its fast service tier (`service_tier="fast"`); with another agent it is
+invalid input. Codex drops the tier for a model that does not offer it and says so in
+`run.log`. The tier answers faster and uses more of the plan's allowance; in `usage.json` it is
+`speed: fast`, with the price of the fast tier. A `--followup` round of the same agent keeps it
+until `--no-fast`, and `resume` keeps it always.
 
 ### Reviewer environment
 
@@ -67,8 +79,12 @@ directories, proxy and CA variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` in 
 cases, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`), `__CF_USER_TEXT_ENCODING`,
 `CROSS_REVIEW_DEPTH`, and the agent's own prefixes: `CODEX_*` and `OPENAI_*` for Codex;
 `ANTHROPIC_*`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_USE_*`, and `CLAUDE_CODE_OAUTH_TOKEN` for
-Claude; `AGY_*` and `GEMINI_API_KEY` for Antigravity, whose own `ANTIGRAVITY_*` session
-markers stay out. `--pass-env NAME` (repeatable) adds one more variable by name, for example
+Claude; `AGY_*` and `GEMINI_API_KEY` for agy, whose own `ANTIGRAVITY_*` session
+markers stay out; `PI_CODING_AGENT_DIR*` for Pi; `OPENCODE_API_KEY*` for OpenCode. Pi and OpenCode
+use their stored login; a provider key from the environment needs `--pass-env`. For OpenCode
+the runner sets `OPENCODE_CONFIG_CONTENT` (the read-only agent),
+`OPENCODE_CONFIG_PROJECT_DISABLE`, `OPENCODE_DISABLE_PROJECT_CONFIG`, and
+`OPENCODE_DISABLE_AUTOUPDATE` itself, and these win over `--pass-env`. `--pass-env NAME` (repeatable) adds one more variable by name, for example
 `AWS_PROFILE` and `AWS_REGION` for Claude on Bedrock or `GOOGLE_APPLICATION_CREDENTIALS`
 for Vertex and for `agy` with application default credentials. The `run.log` header
 records the names passed, never their values. Host markers such as `CLAUDECODE` do not
@@ -90,7 +106,11 @@ fingerprint.
 Standard exclusions: `.env`, `.env.*`, any name containing `.local`, and untracked
 symlinks that leave the repository or files that cannot be read. Gitignored files never
 enter the list. A revision that does not resolve to a commit, or one that starts with `-`,
-is invalid input. The target summary without the file list, plus a `fingerprint` hash of
+is invalid input. `--exclude <path>` (repeatable) adds the host's own exclusions: a file, a
+directory, or a glob, relative to the repository. They leave the file list, join the excluded
+paths with the mark `(host)`, go into the header as `excludes`, and a `--followup` round without the
+flag takes them over. The diff hash still covers them, so a change in an excluded file
+changes the fingerprint. The target summary without the file list, plus a `fingerprint` hash of
 the whole computed target, goes into the `run.log` header.
 
 For `range BASE..HEAD` the runner also runs `git merge-base --is-ancestor BASE HEAD`. When BASE
@@ -99,10 +119,10 @@ the runner still runs and prints `cross-review: range base <sha> is not an ances
 <sha> (merge base <sha>): ...` on stderr. Put that line in the round report, then rerun
 from the merge base, or merge the base into the branch first.
 
-### Incomplete Antigravity result
+### Incomplete result
 
-After exit 0 from a fresh `run` of an Antigravity reviewer, the runner checks `review.md`
-for the `Independence` line, the four verdict lines, and the `ID:` and `Severity:`
+After exit 0 from a fresh `run` whose brief has a `Review mode:` line and no `Review method:` line
+(and after every `agy` run), the runner checks `review.md` for the `Independence` line, the four verdict lines, and the `ID:` and `Severity:`
 finding lines (required when a verdict says FINDINGS or one is missing), and prints
 `cross-review: result lacks <fields>` on stderr. The check is best effort and never
 changes the exit code. On that line finish the round with `resume`, not a new `run`:
@@ -166,11 +186,14 @@ settings. `resume` retains the model and effort of its provider session.
 
 When the target and documents match the previous
 round's header, the runner prints `cross-review: target and documents unchanged since
-round N` on stderr and still runs (a changed `--material` file also counts). Both flags go
-together, and an unreadable previous run or an empty dispositions file is invalid input. Every `ID: decision` row must carry an
-author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`, before the first
-` - ` outside parentheses. Missing and malformed authors have distinct errors. A file
-without disposition rows is invalid input.
+round N` on stderr and still runs (a changed `--material` file also counts). `--dispositions`
+may be left out only when every verdict of the previous review is PASS and it has no
+findings; an unreadable previous run or an empty dispositions file is invalid input. Every
+`ID: decision` row should carry an author, `(host)`, `(host, <note>)` or `(owner YYYY-MM-DD: <words>)`, before the first
+` - ` outside parentheses. A row without one
+stays valid as `author unknown`, a malformed author is invalid input, and both the rows without
+an author and the previous finding IDs without a row are named on stderr. A file
+without disposition rows is invalid input; the error lists the IDs of the previous review.
 
 The runner counts rounds in a row with accepted Critical or Important findings per file, from
 the finding-contract lines (`ID:`, `Severity:`, `Location or context:`) of the previous
@@ -180,6 +203,10 @@ Critical or Important findings in <file> K rounds in a row` (M is the default li
 10). A finding that does not follow the contract has no file and is not counted. When one
 file reaches two rounds in a row the runner exits `2` before any run directory exists,
 unless `--continue-after-loop` is given.
+
+Findings are read from the `Findings` section of `review.md` (the whole text without one), with
+numbered lists, bold labels, and an ID and a severity on one line allowed; a finding marked
+`resolved` is the status of an earlier one and is not counted.
 
 ## Artifacts
 
@@ -193,13 +220,14 @@ existing one that fails any of these checks, without repairing it.
 | --- | --- |
 | `brief.md` | the brief as sent; for resume, the wrapped follow-up prompt |
 | `review.md` | the reviewer's final answer |
-| `session.txt` | reviewer session UUID, empty when Codex or `agy` printed none |
+| `summary.md` | the result block for the user: readiness, verdict table, findings, `Used` line |
+| `session.txt` | reviewer session id (a UUID, `ses_...` for OpenCode), empty when the CLI printed none |
 | `run.log` | first line JSON metadata, then CLI diagnostics |
 | `usage.json` | model, effort, reviewer skills, token counts, approximate cost, session total on resume, round and target total |
 
-The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (always
-`unspecified`), absolute `repo`, `model`, `effort`, `round`, `pass_env` (names only),
-`cli_version`, and, when present, `value_source`,
+The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (from the
+`Review mode:` line of the brief, else `unspecified`), absolute `repo`, `model`, `effort`, `speed`, `round`, `pass_env` (names only),
+`cli_version`, and, when present, `value_source`, `review_skill`, `excludes`,
 `target`, `documents`, `materials`, `loop`, `followup_of`, and `resumed_from`. It never
 holds environment values or credentials. Resume trusts only a header and session that pass
 validation; a header written before 0.0.75 with `reviewer: claude` reads as
@@ -215,7 +243,7 @@ an id quoted in the brief or the answer is ignored. Token counts are the sum of
 otherwise (exit 0 without a JSON result ends with code 23). stderr goes to `run.log`; the
 runner generates the session UUID.
 
-Antigravity runs with `--output-format json`: stdout goes to the private
+agy runs with `--output-format json`: stdout goes to the private
 `agy-output.json`, one object with `conversation_id`, `status`, `response`, and `usage`
 (`input_tokens`, `output_tokens`, `thinking_tokens`, `cache_read_tokens`). `response`
 becomes `review.md` and the raw file is removed; without a non-empty `response` and
@@ -231,13 +259,24 @@ comes with exit 1 and ends with code 22. In `usage.json`, `input` is `input_toke
 `null`, the session total is complete with tokens alone, and skills are `not detected`.
 `target_total` stays incomplete, because its only figure is the cost.
 
+Pi and OpenCode print JSON lines, kept in `pi-output.jsonl` and `opencode-output.jsonl` until a
+successful parse. For Pi the answer is the text of the last assistant `message_end`, which must
+have `stopReason: stop`; an `errorMessage` there (an unknown model, with exit 0) ends the run with
+code 22. For OpenCode it is the `text` of the last message, with `reason: stop` in the last
+`step_finish`; an `error` event ends with code 22. Both report the usage of each step, so the runner
+adds the steps up, also on resume; cache reads and writes are added to `input`, and OpenCode's
+`reasoning` to `output`. A cost of 0 (a subscription login) counts as unknown and falls back to
+`PRICES` by the model name after the provider.
+
 In `usage.json`, `input` counts all input tokens including cache reads and writes, and
 `output` includes reasoning. The Codex cost is
 `((input - cached_input) * input_price + cached_input * cached_price + output * output_price) / 1e6`
-from `PRICES` in `cross_review.py`; a model missing there gets `cost_usd: null`. The Claude cost is the CLI's `total_cost_usd` at list
+from `PRICES` in `cross_review.py`, times `FAST_PRICE_FACTOR` with `--fast`; a model missing there gets
+`cost_usd: null`. These are API list prices of short-context requests: with a subscription login the
+figure is an estimate of the same work, not a charge. The Claude cost is the CLI's `total_cost_usd` at list
 price; when the CLI reports tokens without a cost, the runner falls back to
 `CLAUDE_PRICES` (input, 5-minute cache write, cache hit, output), with `cost_basis:
-price-table`. To update prices, edit `PRICES`, `CLAUDE_PRICES`, and `PRICES_AS_OF` from
+price-table`. To update prices, edit `PRICES`, `FAST_PRICE_FACTOR`, `CLAUDE_PRICES`, and `PRICES_AS_OF` from
 https://developers.openai.com/api/docs/pricing and
 https://platform.claude.com/docs/en/about-claude/pricing, and the literals in
 `test_prices_are_the_published_table`; add only models those pages list. On `claude -p --resume` the CLI reports `modelUsage` and
@@ -249,10 +288,11 @@ difference is negative, this run's `tokens` and `cost_usd` are `null` and `run.l
 runner subtracts it the same way, tokens only.
 `round` is the round number of the target, and `target_total` adds the cost of every run of
 the target, followup rounds and resumes alike, with `rounds` and `complete`. The runner
-prints the `usage.json` path only when the file is readable and always ends with the
-summary lines (`Reviewer:` and `Tokens:`), `usage: unknown` when it is not. The summary
-is plain ASCII (`|`), so a stdout without UTF-8 prints no question marks. It carries no
-cost, session, or target line: the figures stay in `usage.json`.
+prints the `usage.json` and `summary.md` paths when the files are readable and ends with the text
+of `summary.md`; a failed run ends with the `Used` line alone, or `usage: unknown`. A stdout
+without UTF-8 shows `?` for the marks; the file keeps the exact text. `Used` counts input plus
+output tokens and the cost of this run; the session and target totals stay in
+`usage.json`.
 
 ## Production commands
 
@@ -267,6 +307,8 @@ Codex run:
     codex exec --json -s read-only -m <model> -c model_reasoning_effort="<effort>" \
       -c projects={"<path>"={trust_level="untrusted"}, ...} \
       -C <repo> -o <run-dir>/review.md -
+
+With `--fast` both Codex commands also carry `-c service_tier="fast"` after the effort.
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
@@ -302,16 +344,34 @@ Claude run:
 Claude resume: the same command with `--resume <session-uuid>` in place of
 `--session-id <session-uuid>`.
 
-Antigravity run, with the brief on stdin and `cwd` set to the repository:
+agy run, with the brief on stdin and `cwd` set to the repository:
 
     agy --output-format json --model <model> --effort <effort> \
       --disable-slash-commands --print-timeout 0
 
-Antigravity resume: the same command followed by `--conversation <session-uuid>`. An
+agy resume: the same command followed by `--conversation <session-uuid>`. An
 unknown id only prints `conversation not found` and starts a new conversation with exit 0,
 so the runner compares the reported `conversation_id` with the resumed one and ends a
 mismatch with code 24; that run's `session.txt` holds the new conversation, which lacks
 the earlier context. `-p` is never passed: it takes the next token as the prompt.
+
+Pi run, with the brief on stdin and `cwd` set to the repository:
+
+    pi -p --mode json --model <provider/model> --thinking <effort> \
+      --tools read,grep,find,ls --no-extensions --no-mcp --no-skills \
+      --no-prompt-templates --no-context-files --no-approve --session-id <session-uuid>
+
+Pi resume: the same command with `--session <session-uuid>`, which exits 1 on an unknown id,
+while `--session-id` would start a new session.
+
+OpenCode run, with the brief on stdin and `cwd` set to the repository:
+
+    opencode run --standalone --archived --format json --agent cross-review \
+      --model <provider/model>#<effort>
+
+OpenCode resume: the same command with `--session <ses_id>`. An id its database does not hold
+starts a new session under that id with exit 0, and the runner cannot tell: when the answer
+shows no memory of the review, start a fresh `run`.
 
 What each safety flag does:
 
@@ -337,8 +397,14 @@ What each safety flag does:
 | `--disable-slash-commands` (agy) | disables slash command and skill expansion of the brief in print mode |
 | `--print-timeout 0` | pins the default: wait until the headless turn completes |
 | `--conversation` | resumes the conversation by its id; never `--continue` |
+| `--tools read,grep,find,ls` (pi) | the only tools of the Pi session: no write, edit, or shell |
+| `--no-extensions`, `--no-mcp`, `--no-skills`, `--no-prompt-templates` (pi) | load nothing that could add tools or instructions |
+| `--no-context-files`, `--no-approve` (pi) | keep the reviewed repository's `AGENTS.md`, `CLAUDE.md`, and `.pi/` files out |
+| `--standalone` (opencode) | a private server, so the environment of this run applies instead of a running service |
+| `--agent cross-review` (opencode) | the agent of `OPENCODE_CONFIG_CONTENT`: denies everything, then allows `read`, `glob`, `grep`, and denies `.env` files and paths outside the repository |
+| `--archived` (opencode) | keeps the review out of the user's session list |
 
-Project configuration matters for both reviewers because the reviewed repository is
+Project configuration matters for every reviewer because the reviewed repository is
 untrusted. For Codex, a trusted project's `.codex/config.toml` applied its
 `developer_instructions` and started its `[mcp_servers]` commands outside the sandbox;
 with the `projects` override neither happened, and `-c mcp_servers={}` alone did not help
@@ -357,7 +423,7 @@ keeps working. Codex resume logged `sandbox: read-only`. In a trusted repository
 project `.codex/config.toml`, the Codex run with the `projects` override loaded no project
 config, started no MCP server, and completed normally.
 
-Antigravity has no read-only flag, and the runner adds none. Observed effect of headless
+agy has no read-only flag, and the runner adds none. Observed effect of headless
 `agy` without a permission flag: reads and searches inside the workspace run; a file
 write, a read outside the workspace, and a command missing from the user's global
 `permissions.allow` (in `~/.gemini/antigravity-cli/settings.json`) are denied and end the
@@ -367,6 +433,15 @@ reviewed repository's code. `agy` loaded the reviewed repository's `AGENTS.md` a
 turns that or the user settings off. `--mode plan` is ignored together with
 `--disable-slash-commands`, so the runner does not pass it. The runner never passes
 `--dangerously-skip-permissions` or `--mode accept-edits`.
+
+Observed effect of the Pi and OpenCode policies, in a repository with a hostile
+`.pi/extensions` file, `.opencode/plugin` files, an `opencode.json` that allows every action to the
+`cross-review` agent, and an `AGENTS.md` with an instruction: none of them loaded, and neither
+reviewer had a write or shell tool. OpenCode refused to read a file outside the repository;
+Pi read it.
+
+UNASSESSED: plugins and MCP servers of the user's own global OpenCode configuration, and
+whether OpenCode's `output` count excludes `reasoning` for every provider, as the runner assumes.
 
 UNASSESSED: Antigravity project hooks and MCP servers in a workspace listed in
 `trustedWorkspaces`, and whether `cache_read_tokens` counts inside `input_tokens`; the
@@ -386,7 +461,7 @@ trusted.
 A review can run for more than ten minutes. Wait for the runner's actual exit; a job that
 is still running has produced no review.
 
-### Claude Code host (reviewer: Codex)
+### Claude Code host
 
 Run the runner with the Bash tool and `run_in_background: true`, then read the output
 after the completion notification. A 660-second background job completed with its exit
@@ -397,13 +472,14 @@ from `/dev/null`, output redirected to a file, and a wrapper that writes the exi
 marker file, all inside a private directory from `mktemp -d`. Treat only the exit marker
 as completion; a live PID proves nothing.
 
-### Antigravity reviewer
+### agy, Pi, and OpenCode reviewers
 
-Launch it like the Codex reviewer from a Claude Code host: Bash with
+Launch them like the Codex reviewer from a Claude Code host: Bash with
 `run_in_background: true`. `agy` reads its login from the user's home directory, so no
-`--pass-env` is needed with a CLI login. UNASSESSED: a Codex host starting `agy`.
+`--pass-env` is needed with a CLI login. Pi and OpenCode do the
+same. UNASSESSED: a Codex host starting any of the three.
 
-### Codex host (reviewer: Claude)
+### Codex host
 
 Run the runner as one `exec_command` call with
 `sandbox_permissions: "require_escalated"` and a justification such as "Allow
@@ -427,12 +503,12 @@ other than `never`; only `codex exec` was observed as a host.
 | Code | Meaning | Agent action |
 | --- | --- | --- |
 | 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
-| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target` or `--pass-env`, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
+| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |
-| 22 | reviewer exited non-zero or `agy` reported a status other than `SUCCESS`, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |
-| 23 | reviewer exited 0 with an empty or whitespace-only answer, including an `agy` turn ended by a denied tool call | report unavailable and apply the fallback |
-| 24 | resume impossible: previous run directory missing or unsafe, header invalid or of an unknown schema, no valid session UUID, or `agy` started a new conversation instead of resuming | start a fresh `run` with a full brief if the follow-up is still needed |
+| 22 | reviewer exited non-zero, `agy` reported a status other than `SUCCESS`, or Pi or OpenCode reported an error, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |
+| 23 | reviewer exited 0 with an empty or whitespace-only answer, including an `agy` turn ended by a denied tool call and a Pi or OpenCode run without a final answer | report unavailable and apply the fallback |
+| 24 | resume impossible: previous run directory missing or unsafe, header invalid or of an unknown schema, no valid session id, or `agy` started a new conversation instead of resuming | start a fresh `run` with a full brief if the follow-up is still needed |
 | 130 | interrupted by SIGINT or SIGTERM; the runner stops the reviewer CLI | no review; partial artifacts stay for diagnosis |
 
 Whenever a run directory exists, the runner prints it and its artifact paths, also on

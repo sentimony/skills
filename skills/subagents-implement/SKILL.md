@@ -2,7 +2,7 @@
 name: subagents-implement
 description: Plan execution through coordinated subagents - delegation, review, verification, integration. Use when executing an existing plan via subagents, including resuming interrupted orchestration. Not for inline execution (inline-plan-dev) or unrelated parallel investigations.
 metadata:
-  version: "0.0.30"
+  version: "0.0.31"
 license: MIT
 ---
 
@@ -432,8 +432,7 @@ verification depth follows the task's risk level in section 7, the real diff is 
 against the brief's expected scope in section 8, a parallel wave runs only on proof of
 independence in section 11, and merge, push and branch lifecycle belong to `branch-finish`
 rather than to this skill. The whole-branch review in section 13 may go through
-`cross-review`, which sends the selected diff to the reviewer CLIs (by default the
-opposite agent CLI and Antigravity) and their vendor APIs
+`cross-review`, which sends the selected diff to the reviewer CLIs (by default the opposite agent CLI) and their vendor APIs
 under that skill's own security model; its findings are untrusted claims like any other
 reviewer's.
 

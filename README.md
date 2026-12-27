@@ -36,16 +36,16 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.125
 | --- | --- | --- |
 | 1 | `scope-triage` <sup>[0.0.23](skills/scope-triage/SKILL.md)</sup> | Classify a request and settle design before code. |
 | 2 | `doc-preview` <sup>[0.0.14](skills/doc-preview/SKILL.md)</sup> | Preview saved Markdown, JSON, YAML, TOML, CSV or text files as HTML. |
-| 3 | `plan-crafting` <sup>[0.0.37](skills/plan-crafting/SKILL.md)</sup> | Turn settled requirements into an implementation plan. |
-| 4 | `inline-plan-dev` <sup>[0.0.28](skills/inline-plan-dev/SKILL.md)</sup> | Execute a plan task by task in the current session. |
-| 5 | `subagents-implement` <sup>[0.0.30](skills/subagents-implement/SKILL.md)</sup> | Execute a plan through coordinated subagents. |
+| 3 | `plan-crafting` <sup>[0.0.38](skills/plan-crafting/SKILL.md)</sup> | Turn settled requirements into an implementation plan. |
+| 4 | `inline-plan-dev` <sup>[0.0.29](skills/inline-plan-dev/SKILL.md)</sup> | Execute a plan task by task in the current session. |
+| 5 | `subagents-implement` <sup>[0.0.31](skills/subagents-implement/SKILL.md)</sup> | Execute a plan through coordinated subagents. |
 | 6 | `worktree-isolation` <sup>[0.0.19](skills/worktree-isolation/SKILL.md)</sup> | Pick the safest workspace: in place or a Git worktree. |
 | 7 | `parallel-agents` <sup>[0.0.22](skills/parallel-agents/SKILL.md)</sup> | Run independent units of work concurrently through agents. |
 | 8 | `tdd` <sup>[0.0.23](skills/tdd/SKILL.md)</sup> | Red-green-refactor development with meaningful failing tests first. |
-| 9 | `cross-review` <sup>[0.0.28](skills/cross-review/SKILL.md)</sup> | Second-opinion review by other agent CLIs. |
+| 9 | `cross-review` <sup>[0.0.29](skills/cross-review/SKILL.md)</sup> | Second-opinion review by another agent CLI. |
 | 10 | `reverse-cross-review` <sup>[0.0.1](skills/reverse-cross-review/SKILL.md)</sup> | Compare independent Codex and Claude Code patches with a third CLI review. |
-| 11 | `request-review` <sup>[0.0.21](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
-| 12 | `received-review` <sup>[0.0.24](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
+| 11 | `request-review` <sup>[0.0.22](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
+| 12 | `received-review` <sup>[0.0.25](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
 | 13 | `debug` <sup>[0.0.26](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |
 | 14 | `verify-gate` <sup>[0.0.19](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
 | 15 | `branch-finish` <sup>[0.0.27](skills/branch-finish/SKILL.md)</sup> | Merge, push, open a PR or clean up verified work. |

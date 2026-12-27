@@ -4,8 +4,8 @@ Use this template for `implementation` mode. Replace every placeholder, omit emp
 sections, and keep the brief self-contained: the reviewer has no skills and no
 conversation history. Without another review skill named by the user, the reviewer reviews
 by `request-review`, which stays the source of the review method and the finding contract.
-A Claude reviewer runs without skills and a Codex or Antigravity reviewer gets none from
-this host, so the brief carries that content itself: the runner adds it (see "Review method and
+A Claude, Pi, or OpenCode reviewer runs without skills and a Codex or agy reviewer gets
+none from this host, so the brief carries that content itself: the runner adds it (see "Review method and
 result format").
 
 ## Requirement sources
@@ -15,8 +15,8 @@ Pass both paths to the runner as `--spec` and `--plan`, which appends their cont
 and tell the reviewer to read them before any code. For a change made from conversation
 requests with no spec or plan, set both to `none` and fill `Requirement sources
 (conversation)` with the user's requests and decisions, verbatim or closely; the
-fingerprint then needs no document hashes. A
-Claude or Antigravity reviewer cannot read files outside the repository root, so embed the
+fingerprint then needs no document hashes. Only a
+Codex reviewer may read files outside the repository root; for any other embed the
 full content of any source stored there, under its path. Copy into the brief the repository rules from
 `AGENTS.md` that bear on the review.
 
@@ -38,9 +38,9 @@ for the pair of SHAs in hand is the check's result, not a guess of the target br
 List hunks inside the boundary that this session did not make (the user's or another
 session's uncommitted edits) under `Foreign changes in scope`, by file and line.
 
-For a Claude or Antigravity reviewer, embed the complete selected diff and the content of
-each selected untracked file, because neither may run Git. A Codex reviewer runs Git
-itself. Tell an Antigravity reviewer to use only its file read and search tools: `agy`
+For any reviewer but Codex, embed the complete selected diff and the content of
+each selected untracked file, because none of them may run Git. A Codex reviewer runs Git
+itself. Tell an agy reviewer to use only its file read and search tools: `agy`
 denies any command or file write and then ends the turn without an answer.
 
 ## Out-of-tree evidence
@@ -72,8 +72,8 @@ When the review target includes a diff that is not applied yet, pass the applied
 `--target working-tree [BASE]` and each diff file with `--material <file>`. The runner
 hashes it every round and adds its path and hash to the brief; the `Proposal (not applied)`
 field says what state of the tree the diff applies to and where to read the files as they
-will be after it. A Claude or Antigravity reviewer cannot read a path outside the
-repository, so embed the diff in the brief too, after the secret scan.
+will be after it. Only a Codex reviewer may read a path outside the
+repository, so for any other embed the diff in the brief too, after the secret scan.
 
 ## Round scope
 
@@ -150,7 +150,7 @@ repository."
     <the excerpt the verdict depends on, verbatim> | none
     Judge a requirement that rests on this text by the excerpt, not by a summary.
     Proposal (not applied): <path of the diff, passed with --material; embedded below
-    for a Claude or Antigravity reviewer> | none
+    for any reviewer but Codex> | none
     Applies on: <sha or tree state the diff applies to> | none
     Resulting files: <where to read the files as they will be after the diff> | none
     Round scope: none | full target (<why>) | delta <base>..<head> closing <finding IDs>

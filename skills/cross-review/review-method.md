@@ -10,9 +10,12 @@ Review method:
   even when its code quality is high.
 - If the requirements are insufficient to judge a material behavior, record a
   review gap instead of inventing a requirement.
-- A gap such as an unassessed rollback, security property, or relevant untracked
-  file keeps the affected verdict at UNASSESSED (or FINDINGS when the gap is a
-  defect), never a full PASS. "No comments" without verdicts is incomplete.
+- A verdict is UNASSESSED when a gap concerns the changed behavior (an unassessed
+  rollback, security property, or relevant untracked file) and neither the diff, a
+  test, nor host evidence covers it; it is FINDINGS when the gap is a defect.
+  Otherwise give PASS, name what it rests on, and record the gap under Review gaps.
+  Host evidence closes a gap when the brief gives the command and its output; a claim
+  without them does not. "No comments" without verdicts is incomplete.
 - Report `Independence: independent`.
 - Keep reviewer uncertainty, self-contradiction, or a product or architecture
   decision visible for the party handling the findings; do not settle it.
