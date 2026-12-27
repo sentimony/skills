@@ -2299,6 +2299,10 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                 model = previous_meta["model"]
             else:
                 effort = previous_meta["effort"]
+                if effort == "max":
+                    effort = "xhigh"
+                    print("cross-review: effort max of the previous run is no longer accepted, "
+                          "using xhigh", file=sys.stderr)
         if fast is None:
             fast = previous_meta.get("speed") == "fast"
     fast = bool(fast)

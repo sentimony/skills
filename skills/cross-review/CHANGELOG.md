@@ -20,7 +20,7 @@ Each heading ends with the repository release that shipped the version.
 ### Changed
 
 1. One reviewer by default, the opposite CLI. `agy` (formerly `antigravity`, still accepted) runs only when named, and several names run in parallel (ihororlovskyi/skills-aiassist#423).
-2. Short flags `-a`, `-m`, `-e` and the same words without flags; effort `max` is gone (ihororlovskyi/skills-aiassist#423). When the user names no target and several fit, the chosen one is named before the run.
+2. Short flags `-a`, `-m`, `-e` and the same words without flags; effort `max` is gone, and a follow-up of an old `max` run uses `xhigh` (ihororlovskyi/skills-aiassist#423). When the user names no target and several fit, the chosen one is named before the run.
 3. The Claude reviewer defaults to `claude-opus-5-6` with `medium`; prices of 2026-12-27.
 4. A model of the host's own family counts as an explicit choice of the same CLI (ihororlovskyi/skills-aiassist#405).
 5. One rule for `UNASSESSED`, and host evidence with its command and output closes a gap (ihororlovskyi/skills-aiassist#412).

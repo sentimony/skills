@@ -3413,6 +3413,18 @@ class RoundOptionTests(FakeCliCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(self.header(cr.resume_review(first, "Why?", self.env))["effort"], "max")
 
+    def test_a_followup_of_an_old_run_with_effort_max_runs_with_xhigh(self):
+        first = self.old_run(effort="max")
+        lines = (first / "run.log").read_text().split("\n")
+        header = json.loads(lines[0])
+        header.pop("value_source", None)
+        (first / "run.log").write_text("\n".join([json.dumps(header)] + lines[1:]))
+        rows = Path(self._tmp.name) / "rows.md"
+        rows.write_text("M1: accepted (host) - fixed\n", encoding="utf-8")
+        second, err = self.run_codex(followup=first, dispositions=rows)
+        self.assertEqual(self.header(second)["effort"], "xhigh")
+        self.assertIn("effort max of the previous run is no longer accepted, using xhigh", err)
+
     def test_a_missing_disposition_is_named_on_stderr(self):
         first, _ = self.run_codex()
         (first / "review.md").write_text(review_with("ID: F1\nSeverity: Minor\n"),

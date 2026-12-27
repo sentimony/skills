@@ -54,9 +54,9 @@ may support fewer (Codex `models_cache.json` lists the levels per model). The mo
 validated against a list, because model names change faster than the runner; a value that
 starts with `-` is rejected so it can never be read as a CLI flag, and an unknown model
 fails inside the reviewer CLI with code 22. A `resume` of a run recorded with the former level
-`max` keeps it. Model examples: Codex `gpt-6.2-sol`,
-`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-luna`; Claude `claude-opus-5-6`,
-`claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-fable-5-2`; Pi
+`max` keeps it; a `--followup` of one runs with `xhigh` and says so on stderr. Model examples:
+Codex `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.6-sol`,
+`gpt-5.6-luna`; Claude `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-fable-5-2`; Pi
 `openai-codex/gpt-6.2-sol` (`pi --list-models`); OpenCode `openai/gpt-6.2-sol` (`opencode models`);
 agy
 `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-argon`, `gemini-3.8-flash` (`agy models` lists each with
