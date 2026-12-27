@@ -30,7 +30,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Fixed
 
-1. Findings in numbered lists, with bold labels, with the ID as a title above the severity, or with both on one line are read, and verdicts in a table too. An ID needs no digit, and a finding without an ID is counted as `?` and reported as a missing field. Before, the loop check of `--followup` missed most findings of Codex reviews. The status list of earlier findings is no longer read as new findings.
+1. Findings in numbered lists, with bold labels, with the ID as a title above the severity, or with both on one line are read, and verdicts in a table too. An ID is any one word, taken whole, and a finding without an ID is counted as `?` and reported as a missing field. Before, the loop check of `--followup` missed most findings of Codex reviews. The status list of earlier findings is no longer read as new findings.
 
 ## [0.0.28] - 2026-12-19 - [0.0.125]
 

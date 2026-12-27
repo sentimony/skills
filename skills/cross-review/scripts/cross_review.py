@@ -991,7 +991,9 @@ def _previous_materials(meta: Mapping) -> list:
 # line ("1. **F-06 | Severity: Critical**"), so a line is read without its markup.
 _ID = r"([A-Za-z][\w.-]*\d+)"
 _NO_ID = "?"  # a finding whose ID the reviewer left out
-_FINDING_ID = re.compile(r"^ID\s*:\s*(?!(?:none|n/a|немає)(?![\w-]))(\w(?:[\w.-]*\w)?)", re.I)
+# The contract asks for one word: it is taken whole, without the punctuation after it.
+_FINDING_ID = re.compile(r"^ID\s*:\s*(?!(?:none|n/a|немає)(?![\w-]))([\w#][^\s|]*?)[.,;:]*(?=[\s|]|$)",
+                         re.I)
 _FINDING_HEADER = re.compile(r"^%s\b.*\bSeverity\s*:" % _ID, re.I)
 _FINDING_SEVERITY = re.compile(r"(?:^|[^\w])Severity\s*:\s*(Critical|Important|Minor)\b", re.I)
 # "#### F1. title" or "**F1**" right above the severity line.

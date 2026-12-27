@@ -15,7 +15,7 @@ Each heading ends with the repository release that shipped the version.
 ### Changed
 
 1. One rule for `UNASSESSED` on all four verdicts: a gap in the changed behavior that neither the diff, a test, nor host evidence with its command and output covers. A covered gap gives `PASS` with its basis and a line under `Review gaps` (ihororlovskyi/skills-aiassist#412).
-2. The brief asks for the `ID:`, `Severity:`, and `Location or context:` labels in English on lines of their own, whatever the language of the prose.
+2. The brief asks for the `ID:`, `Severity:`, and `Location or context:` labels in English on lines of their own, whatever the language of the prose, and the ID as one word, such as `F1`.
 
 ## [0.0.21] - 2026-12-19 - [0.0.125]
 

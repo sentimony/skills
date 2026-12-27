@@ -3135,6 +3135,8 @@ class SummaryTests(unittest.TestCase):
         rest = "Severity: Critical\nLocation: b.py:2\nIssue: big\n"
         for text, ident in (("ID: SECURITY\n" + rest, "SECURITY"), ("**ID:** 2\n" + rest, "2"),
                             ("ID: no-auth\n" + rest, "no-auth"), (rest, "?"),
+                            ("ID: SEC/WRITE\n" + rest, "SEC/WRITE"), ("ID: #7.\n" + rest, "#7"),
+                            ("ID: A:1+2 | " + rest, "A:1+2"),
                             ("**SECURITY | Severity: Critical**\nLocation: b.py:2\nIssue: big\n", "?"),
                             ("Severity: Critical\nID: F2\nLocation: b.py:2\nIssue: big\n", "F2")):
             with self.subTest(text=text):
@@ -3156,6 +3158,11 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(cr.accepted_ids(rows, ["SECURITY"]), {"SECURITY"})
         review = review_with("ID: SECURITY\nSeverity: Critical\nLocation: b.py:2\nIssue: big\n")
         self.assertEqual(cr.loop_streak({}, review, rows), {"b.py": 1})
+        for ident in ("SEC/WRITE", "A:1+2", "#7"):
+            rows = "- %s: accepted (host) - fixed\n" % ident
+            self.assertEqual(cr.validate_dispositions(rows, ["F1", ident])[0].split(" for ")[1]
+                             .split()[0], "F1")
+            self.assertEqual(cr.accepted_ids(rows, ["F1", ident]), {ident})
 
     def test_the_status_of_earlier_findings_is_not_a_finding(self):
         status = "## Status of previous findings\n\n**ID:** F-01\n**Severity:** Important\n"

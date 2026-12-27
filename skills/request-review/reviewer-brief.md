@@ -67,7 +67,7 @@ equivalent statement is incomplete.
 
 Each meaningful finding should contain:
 
-    ID:
+    ID: one word, such as F1
     Severity: Critical | Important | Minor
     Location or context:
     Issue:
