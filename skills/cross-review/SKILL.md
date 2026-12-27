@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by another agent CLI, by default the opposite one (Codex or Claude Code). Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.29"
+  version: "0.0.30"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, agy, pi, or opencode) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[-a codex|claude-code|agy|pi|opencode] [-m <model>] [-e low|medium|high|xhigh] [--fast]"
@@ -316,7 +316,7 @@ No findings.
 
 Full review: `<run dir>/review.md`
 
-Used: model `gpt-6.2-sol medium` · skill `request-review` [0.0.22](...) · runner `cross-review` [0.0.29](...) · `411,773 tokens` · `$0.1546`
+Used: model `gpt-6.2-sol medium` · skill `request-review` [0.0.23](...) · runner `cross-review` [0.0.30](...) · `411,773 tokens` · `$<cost>`
 ```
 
 - Put this block first in the round report. Do not recompute, reorder, or translate the

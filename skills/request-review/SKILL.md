@@ -2,7 +2,7 @@
 name: request-review
 description: Independent code review of an implementation against its requirements and the Git diff. Use when a completed or partially committed implementation, committed or in the working tree, needs that review.
 metadata:
-  version: "0.0.22"
+  version: "0.0.23"
 license: MIT
 ---
 
@@ -219,7 +219,7 @@ Readiness: **Ready** ✓
 
 No findings.
 
-Used: model `claude-sonnet-5-6 medium` · skill `request-review` [0.0.22](https://www.skills.sh/sentimony/skills/request-review) · `299,338 tokens` · `$0.3732`
+Used: model `claude-sonnet-5-6 medium` · skill `request-review` [0.0.23](https://www.skills.sh/sentimony/skills/request-review) · `299,338 tokens` · `$<cost>`
 ```
 
 1. `Not ready` ✗: a Critical finding, an `UNASSESSED` or missing verdict, or a pass that is not

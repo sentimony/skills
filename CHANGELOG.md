@@ -10,12 +10,12 @@ no tag and is part of `0.0.51`), and each skill's versions count its own
 
 ### Added
 
-1. `cross-review` 0.0.29 ends every review with one result block: `Readiness`, a table with the four verdicts and the finding counts, details, and a `Used` line with the model, skill versions, tokens and cost. It adds the reviewers `pi` and `opencode`, `--fast` for Codex, `--exclude`, and a closing full round after several delta rounds (sentimony/skills#181 and skills-aiassist#304, #406, #411, #423).
-2. `request-review` 0.0.22 shows the same result block (sentimony/skills#181).
+1. `cross-review` 0.0.29-0.0.30 ends every review with one result block: `Readiness`, a table with the four verdicts and the finding counts, details, and a `Used` line with the model, skill versions, tokens and cost. It adds the reviewers `pi` and `opencode`, `--fast` for Codex, `--exclude`, a closing full round after several delta rounds, and names the unreviewed commits of a branch with an open pull request (sentimony/skills#181 and skills-aiassist#304, #406, #411, #423).
+2. `request-review` 0.0.22-0.0.23 shows the same result block and asks the reviewer for English finding labels and one-word IDs (sentimony/skills#181).
 
 ### Changed
 
-1. `cross-review` 0.0.29 runs one reviewer by default, the opposite CLI; `agy` (formerly `antigravity`) runs only when named. It takes the short flags `-a`, `-m` and `-e` or the same words without flags, drops the effort `max`, and defaults the Claude reviewer to `claude-opus-5-6` (skills-aiassist#93, #177, #366, #376, #405, #423).
+1. `cross-review` 0.0.29-0.0.30 runs one reviewer by default, the opposite CLI; `agy` (formerly `antigravity`) runs only when named. It takes the short flags `-a`, `-m` and `-e` or the same words without flags, drops the effort `max`, and defaults the Claude reviewer to `claude-opus-5-6`. The rules for rounds and the short path moved from `SKILL.md` to `rounds.md` and `short-path.md` (skills-aiassist#93, #177, #366, #376, #405, #423).
 2. `cross-review` 0.0.29 and `request-review` 0.0.22 share one rule for `UNASSESSED`: host evidence with its command and output closes a gap (skills-aiassist#412).
 3. `plan-crafting` 0.0.38, `inline-plan-dev` 0.0.29 and `subagents-implement` 0.0.31 name one default reviewer in their security models (sentimony/skills#181).
 4. `received-review` 0.0.25 moves the hashing recipe to a reference (skills-aiassist#67).
