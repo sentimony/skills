@@ -67,12 +67,14 @@ offenders=$(EDITED=$edited STRIP=$strip CLEANUP=$cleanup COMMENT=${comment:-#} L
     last = NR
     # With "auto" git picks the character itself. What git adds closes the message: the comment
     # block or, with git commit -v, the diff below a scissors line.
+    # No line of the diff puts one of these characters right in front of a scissors line.
     if (tolower(comment) == "auto") {
+      auto = "#;@!$%^&|:"
       for (i = NR; i > 0 && line[i] == ""; i--);
       comment = substr(line[i], 1, 1)
       for (i = 1; edited && i <= NR; i++)
-        if (length(scissors(i)) == 1 && diff_below(i, scissors(i))) comment = scissors(i)
-      if (!index("#;@!$%^&|:", comment)) comment = ""
+        if (length(scissors(i)) == 1 && index(auto, scissors(i)) && diff_below(i, scissors(i))) comment = scissors(i)
+      if (!index(auto, comment)) comment = ""
     }
     # With commit.cleanup=scissors or git commit -v an edited message ends at its first
     # scissors line, also when that one was typed by hand.
