@@ -209,6 +209,10 @@ _CODEX_TIER = {True: ("-c", 'service_tier="fast"'), False: ("-c", 'service_tier=
 _CODEX_RUN_SANDBOX = ("-s", "read-only")
 _CODEX_RESUME_SANDBOX = ("-c", 'sandbox_mode="read-only"')
 
+# The user's own hooks answer to a person: a UserPromptSubmit hook that asks for a voice
+# summary puts it into the review, and an instruction in the brief does not outweigh it.
+_CODEX_NO_HOOKS = ("-c", "features.hooks=false")
+
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _UUID_RE = re.compile(r"\A%s\Z" % _UUID)
 _OPENCODE_SESSION_RE = re.compile(r"\Ases_[A-Za-z0-9]+\Z")
@@ -1291,7 +1295,7 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "--json"] + list(_CODEX_RUN_SANDBOX)
                 + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)])
+                + list(_CODEX_TIER[bool(fast)]) + list(_CODEX_NO_HOOKS)
                 + ["-c", _codex_untrusted_override(untrusted),
                    "-C", str(repo), "-o", str(Path(run_dir) / "review.md"), "-"])
 
@@ -1332,7 +1336,7 @@ def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "resume", "--json", "-m", model,
                  "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)])
+                + list(_CODEX_TIER[bool(fast)]) + list(_CODEX_NO_HOOKS)
                 + list(_CODEX_RESUME_SANDBOX)
                 + ["-c", _codex_untrusted_override(untrusted)]
                 + ["-o", str(Path(run_dir) / "review.md"), session_id, "-"])

@@ -58,6 +58,7 @@ def expected_codex(repo, run, model=CODEX_MODEL, effort=CODEX_EFFORT, trust=None
     return [
         "codex", "exec", "--json", "-s", "read-only", "-m", model,
         "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
+        "-c", "features.hooks=false",
         "-c", trust or trust_token(Path(repo).resolve()),
         "-C", str(repo), "-o", str(run / "review.md"), "-",
     ]
@@ -383,6 +384,13 @@ class SafetyMutantTests(unittest.TestCase):
         with mock.patch.object(cr, "_CODEX_RESUME_SANDBOX", ()):
             self.assertNotEqual(self.codex_outputs()[1],
                                 expected_codex_resume(self.run, SESSION, repo=self.repo))
+
+    def test_codex_hooks_mutants_break_literal_equality(self):
+        for mutant in ((), ("-c", "features.hooks=true")):
+            with self.subTest(mutant=mutant), mock.patch.object(cr, "_CODEX_NO_HOOKS", mutant):
+                run, resume = self.codex_outputs()
+                self.assertNotEqual(run, expected_codex(self.repo, self.run))
+                self.assertNotEqual(resume, expected_codex_resume(self.run, SESSION, repo=self.repo))
 
     def test_codex_trust_mutants_break_literal_equality(self):
         expected = (expected_codex(self.repo, self.run),
@@ -1543,6 +1551,7 @@ def expected_codex_resume(run, session, model=CODEX_MODEL, effort=CODEX_EFFORT, 
     return [
         "codex", "exec", "resume", "--json", "-m", model,
         "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
+        "-c", "features.hooks=false",
         "-c", 'sandbox_mode="read-only"',
         "-c", trust_token(Path(repo).resolve()),
         "-o", str(run / "review.md"), session, "-",

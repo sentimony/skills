@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by another agent CLI, by default the opposite one (Codex or Claude Code). Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.30"
+  version: "0.0.31"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, agy, pi, or opencode) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[-a codex|claude-code|agy|pi|opencode] [-m <model>] [-e low|medium|high|xhigh] [--fast]"
@@ -438,8 +438,10 @@ Limits:
   the reviewed repository's code, such as its tests. The reviewer runs with the reviewed
   repository and its related Git paths (worktree root, main worktree root, Git directory
   location) forced untrusted, so the project `.codex/config.toml` (MCP servers, developer
-  instructions) is not loaded even when the user trusts that path. Project hooks
-  additionally need persisted hook trust, which the runner never bypasses.
+  instructions) is not loaded even when the user trusts that path. The
+  runner turns Codex hooks off for the review, the user's own hooks included: they are
+  written for a session with a person, and a hook that asks for a voice summary put it into
+  the review. A hook of yours that guards reads or commands does not run there either.
 - **agy.** The reviewer has no read-only flag: the runner relies on headless
   `agy`, which denies file writes, reads outside the repository, and commands, but runs
   every command in the user's global `permissions.allow` of `agy` settings without
