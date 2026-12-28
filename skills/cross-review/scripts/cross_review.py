@@ -209,10 +209,6 @@ _CODEX_TIER = {True: ("-c", 'service_tier="fast"'), False: ("-c", 'service_tier=
 _CODEX_RUN_SANDBOX = ("-s", "read-only")
 _CODEX_RESUME_SANDBOX = ("-c", 'sandbox_mode="read-only"')
 
-# The user's own hooks answer to a person: a UserPromptSubmit hook that asks for a voice
-# summary puts it into the review, and an instruction in the brief does not outweigh it.
-_CODEX_NO_HOOKS = ("-c", "features.hooks=false")
-
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _UUID_RE = re.compile(r"\A%s\Z" % _UUID)
 _OPENCODE_SESSION_RE = re.compile(r"\Ases_[A-Za-z0-9]+\Z")
@@ -450,6 +446,48 @@ def _codex_untrusted_override(paths) -> str:
     if not entries:
         raise CrossReviewError(EXIT_INVALID_INPUT, "no repository path to mark untrusted")
     return "projects={%s}" % ", ".join(entries)
+
+
+# A table header of the trust record Codex keeps for each hook in config.toml.
+_CODEX_HOOK_STATE_RE = re.compile(
+    r"""^\s*\[hooks\.state\.("(?:[^"\\]|\\.)*"|'[^']*')\]\s*(?:#.*)?$""")
+
+
+def codex_prompt_hooks(env: Optional[Mapping[str, str]] = None) -> list:
+    """Keys of the user's trusted UserPromptSubmit hooks, from the headers of config.toml.
+
+    Codex runs a user hook only with a trust record, "<source>:<event>:<group>:<index>", so
+    the record names every such hook wherever it is defined. Only table headers are read.
+    """
+    env = os.environ if env is None else env
+    home = env.get("CODEX_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".codex")
+    try:
+        text = (Path(home) / "config.toml").read_text("utf-8", errors="replace")
+    except OSError:
+        return []
+    keys = []
+    for line in text.splitlines():
+        match = _CODEX_HOOK_STATE_RE.match(line)
+        if not match:
+            continue
+        key = match.group(1)
+        try:
+            key = json.loads(key) if key[0] == '"' else key[1:-1]
+        except ValueError:
+            continue
+        if re.search(r":user_prompt_submit:\d+:\d+\Z", key) and key not in keys:
+            keys.append(key)
+    return keys
+
+
+def _codex_prompt_hook_flags(keys) -> list:
+    """Switch off only these hooks for one run: they add text for a reply to a person, such as
+    a request for a voice summary, which no brief outweighs. Codex merges the table into the
+    user's own, so hooks of other events, a PreToolUse guard among them, keep running."""
+    if not keys:
+        return []
+    return ["-c", "hooks.state={%s}" % ", ".join(
+        "%s={enabled=false}" % json.dumps(key, ensure_ascii=False) for key in keys)]
 
 
 TARGET_KINDS = ("range", "tree", "working-tree")
@@ -1271,7 +1309,7 @@ def render_summary(review: str, mode: str, usage: Optional[Mapping],
 
 def build_run_command(reviewer: str, repo: Path, run_dir: Path,
                       model: str, effort: str, session_id: str,
-                      untrusted=None, fast: bool = False) -> list:
+                      untrusted=None, fast: bool = False, prompt_hooks=None) -> list:
     """Build the argv for a fresh review run.
 
     Codex reads the brief from stdin ("-") and writes the final message to
@@ -1279,7 +1317,8 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
     and uses the runner-generated session_id; so does Pi. Antigravity and OpenCode read
     the brief from stdin, run with cwd=repo, and report their own session id, so
     session_id is unused. untrusted lists the paths forced to an untrusted Codex project;
-    None computes them from repo. fast asks Codex for its fast service tier.
+    None computes them from repo. fast asks Codex for its fast service tier. prompt_hooks
+    lists the UserPromptSubmit hooks to switch off; None reads them from the Codex config.
     """
     _validate_common(reviewer, model, effort)
     _require_fast(reviewer, fast)
@@ -1293,9 +1332,11 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
     if reviewer == "codex":
         if untrusted is None:
             untrusted = codex_untrusted_paths(repo)
+        if prompt_hooks is None:
+            prompt_hooks = codex_prompt_hooks()
         return (["codex", "exec", "--json"] + list(_CODEX_RUN_SANDBOX)
                 + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)]) + list(_CODEX_NO_HOOKS)
+                + list(_CODEX_TIER[bool(fast)]) + _codex_prompt_hook_flags(prompt_hooks)
                 + ["-c", _codex_untrusted_override(untrusted),
                    "-C", str(repo), "-o", str(Path(run_dir) / "review.md"), "-"])
 
@@ -1310,14 +1351,14 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
 
 def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
                          model: str, effort: str, session_id: str,
-                         untrusted=None, fast: bool = False) -> list:
+                         untrusted=None, fast: bool = False, prompt_hooks=None) -> list:
     """Build the argv for a follow-up in an existing reviewer session.
 
     The caller runs it with cwd=repo. Codex resume has no -s/-C flags and would
     inherit a permissive sandbox, so read-only is forced through -c sandbox_mode.
     Never uses --last: the session is always the explicit id. Pi resumes with --session,
-    which fails on an unknown id, while --session-id would start a new session. untrusted
-    and fast work as in build_run_command.
+    which fails on an unknown id, while --session-id would start a new session. untrusted,
+    fast and prompt_hooks work as in build_run_command.
     """
     _validate_common(reviewer, model, effort, _RESUME_EFFORTS)
     _require_fast(reviewer, fast)
@@ -1334,9 +1375,11 @@ def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
     if reviewer == "codex":
         if untrusted is None:
             untrusted = codex_untrusted_paths(repo)
+        if prompt_hooks is None:
+            prompt_hooks = codex_prompt_hooks()
         return (["codex", "exec", "resume", "--json", "-m", model,
                  "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)]) + list(_CODEX_NO_HOOKS)
+                + list(_CODEX_TIER[bool(fast)]) + _codex_prompt_hook_flags(prompt_hooks)
                 + list(_CODEX_RESUME_SANDBOX)
                 + ["-c", _codex_untrusted_override(untrusted)]
                 + ["-o", str(Path(run_dir) / "review.md"), session_id, "-"])

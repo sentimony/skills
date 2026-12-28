@@ -439,9 +439,11 @@ Limits:
   repository and its related Git paths (worktree root, main worktree root, Git directory
   location) forced untrusted, so the project `.codex/config.toml` (MCP servers, developer
   instructions) is not loaded even when the user trusts that path. The
-  runner turns Codex hooks off for the review, the user's own hooks included: they are
-  written for a session with a person, and a hook that asks for a voice summary put it into
-  the review. A hook of yours that guards reads or commands does not run there either.
+  runner reads the table headers of the user's Codex `config.toml` to find the trusted
+  `UserPromptSubmit` hooks and switches only those off for the review: they add text for a
+  reply to a person, and one that asks for a voice summary put it into the review. Every
+  other hook, a `PreToolUse` guard of reads or commands included, keeps running. A
+  `UserPromptSubmit` hook that checks prompts does not run on the brief.
 - **agy.** The reviewer has no read-only flag: the runner relies on headless
   `agy`, which denies file writes, reads outside the repository, and commands, but runs
   every command in the user's global `permissions.allow` of `agy` settings without

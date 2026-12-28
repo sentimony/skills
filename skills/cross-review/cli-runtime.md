@@ -314,7 +314,8 @@ Codex run:
       -C <repo> -o <run-dir>/review.md -
 
 Both Codex commands also carry `-c service_tier="default"` after the effort, or `"fast"` with
-`--fast`, and then `-c features.hooks=false`.
+`--fast`, and then the `hooks.state` override of the table below when the user has a trusted
+`UserPromptSubmit` hook.
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
@@ -388,7 +389,7 @@ What each safety flag does:
 | `-s read-only` | Codex sandbox forbids writes for the run |
 | `-c sandbox_mode="read-only"` | `exec resume` has no `-s` and otherwise inherits the user's global sandbox, which can be `danger-full-access` |
 | `-c projects={...trust_level="untrusted"}` | marks the reviewed repository untrusted even when the user's `~/.codex/config.toml` trusts it or the main repository of its worktree, so Codex loads no project `.codex/config.toml` from it: no MCP servers or `developer_instructions`; project hooks also need persisted hook trust, which the runner never bypasses |
-| `-c features.hooks=false` | runs no Codex hooks, the user's own `~/.codex/hooks.json` included: a `UserPromptSubmit` hook that asks for a voice summary put it into the review, and a brief that forbids it did not help |
+| `-c hooks.state={"<source>:user_prompt_submit:<group>:<index>"={enabled=false}, ...}` | switches off only the user's trusted `UserPromptSubmit` hooks: one that asks for a voice summary put it into the review, and a brief that forbids it did not help. The keys come from the `[hooks.state."..."]` headers of `<CODEX_HOME or ~/.codex>/config.toml`; Codex merges the override into the user's table, so the trust and the run of every other hook, such as a `PreToolUse` guard, stay |
 | `-o <run-dir>/review.md` | keeps only the final answer, separate from progress output |
 | `-` | brief or follow-up arrives on stdin |
 | `--tools "Read,Grep,Glob"` | the only built-in tools loaded into the Claude session |
@@ -465,13 +466,18 @@ file this policy does not load.
 
 UNASSESSED: MCP servers and plugins configured in the Codex reviewer's own
 `~/.codex/config.toml`; the Codex commands do not disable them. Only the project layer of
-the reviewed repository is forced untrusted. Hooks are
-off for every Codex run.
+the reviewed repository is forced untrusted. Project hooks did not run in the probe because
+Codex requires persisted hook trust; that was not tested with hooks the user had already
+trusted.
 
 Observed with Codex 0.180.0 on 2026-12-28, with a trusted user `UserPromptSubmit` hook that
-asks for a voice summary: a fresh run and an `exec resume` without
-`-c features.hooks=false` ended with that summary, the same runs with it did not. A session
-that already holds such a turn can go on imitating it on resume, so start a fresh `run`.
+asks for a voice summary and a `PreToolUse` guard that denies one file: without the
+`hooks.state` override a fresh run and an `exec resume` ended with the summary; with it
+neither did, and the guard denied the read in both. `-c features.hooks=false` removed the
+summary too, but the guard did not run and the file was read, so the runner does not use it.
+A session that already holds a turn with the summary can go on imitating it on resume, so
+start a fresh `run`. UNASSESSED: hooks that run without a trust record in `config.toml`,
+such as managed ones; the runner does not switch them off.
 
 ## Launch from the host
 

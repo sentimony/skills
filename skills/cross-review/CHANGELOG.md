@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Fixed
 
-1. Codex reviews run with `-c features.hooks=false`, on `run` and `resume`: a user hook that asks for a voice summary no longer adds it to `review.md`. A request in the brief did not outweigh the hook (ihororlovskyi/skills-aiassist#397).
+1. A Codex review, on `run` and `resume`, switches off the user's trusted `UserPromptSubmit` hooks through a `hooks.state` override: one that asks for a voice summary no longer adds it to `review.md`. A request in the brief did not outweigh the hook. Hooks of other events, a `PreToolUse` guard among them, keep running (ihororlovskyi/skills-aiassist#397).
 
 ## [0.0.30] - 2026-12-28 - [0.0.126]
 

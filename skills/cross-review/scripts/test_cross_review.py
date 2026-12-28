@@ -42,6 +42,15 @@ def expected_claude(model=CLAUDE_MODEL, effort=CLAUDE_EFFORT):
     ]
 
 
+def setUpModule():
+    # The literal argv tests must not depend on the hooks in the developer's Codex config.
+    home = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(home.cleanup)
+    patch = mock.patch.dict(os.environ, {"CODEX_HOME": home.name})
+    patch.start()
+    unittest.addModuleCleanup(patch.stop)
+
+
 def expected_agy(model=AGY_MODEL, effort=AGY_EFFORT):
     return [
         "agy", "--output-format", "json", "--model", model, "--effort", effort,
@@ -58,7 +67,6 @@ def expected_codex(repo, run, model=CODEX_MODEL, effort=CODEX_EFFORT, trust=None
     return [
         "codex", "exec", "--json", "-s", "read-only", "-m", model,
         "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
-        "-c", "features.hooks=false",
         "-c", trust or trust_token(Path(repo).resolve()),
         "-C", str(repo), "-o", str(run / "review.md"), "-",
     ]
@@ -292,6 +300,56 @@ class ArgvTests(unittest.TestCase):
             self.assertIn(trust_token("/x", "/y"), argv)
 
 
+class CodexPromptHookTests(unittest.TestCase):
+    """Only the user's UserPromptSubmit hooks are off in a review; a guard keeps running."""
+
+    CONFIG = (
+        '[hooks.state]\n\n'
+        '[hooks.state."/h/.codex/hooks.json:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:a"\n'
+        '[hooks.state."/h/.codex/hooks.json:pre_tool_use:0:0"]\ntrusted_hash = "sha256:b"\n'
+        '[hooks.state."/h/.codex/hooks.json:stop:0:0"]\ntrusted_hash = "sha256:c"\n'
+        "[hooks.state.'/h/a \\ b/config.toml:user_prompt_submit:1:2'] # literal key\n"
+        '[projects."/x:user_prompt_submit:0:0"]\ntrust_level = "trusted"\n')
+    KEYS = ["/h/.codex/hooks.json:user_prompt_submit:0:0",
+            "/h/a \\ b/config.toml:user_prompt_submit:1:2"]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name)
+
+    def test_keys_come_from_the_trust_records_of_the_event(self):
+        (self.home / "config.toml").write_text(self.CONFIG, "utf-8")
+        self.assertEqual(cr.codex_prompt_hooks({"CODEX_HOME": str(self.home)}), self.KEYS)
+        nested = self.home / ".codex"
+        nested.mkdir()
+        self.assertEqual(cr.codex_prompt_hooks({"HOME": str(self.home)}), [])
+        (nested / "config.toml").write_text(self.CONFIG, "utf-8")
+        self.assertEqual(cr.codex_prompt_hooks({"HOME": str(self.home)}), self.KEYS)
+
+    def test_run_and_resume_switch_off_only_the_prompt_hooks(self):
+        (self.home / "config.toml").write_text(self.CONFIG, "utf-8")
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home)}):
+            built = (cr.build_run_command("codex", self.home, self.home, "m", "low", SESSION,
+                                          untrusted=["/r"]),
+                     cr.build_resume_command("codex", self.home, self.home, "m", "low", SESSION,
+                                             untrusted=["/r"]))
+        token = ('hooks.state={"/h/.codex/hooks.json:user_prompt_submit:0:0"={enabled=false}, '
+                 '"/h/a \\\\ b/config.toml:user_prompt_submit:1:2"={enabled=false}}')
+        for argv in built:
+            self.assertEqual(argv[argv.index(token) - 1], "-c")
+            joined = " ".join(argv)
+            self.assertNotIn("features.hooks", joined)
+            self.assertNotIn("pre_tool_use", joined)
+            self.assertNotIn("--dangerously-bypass-hook-trust", joined)
+
+    def test_without_prompt_hooks_the_command_stays_as_it_was(self):
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home)}):
+            argv = cr.build_run_command("codex", self.home, self.home, "m", "low", SESSION,
+                                        untrusted=["/r"])
+        self.assertFalse([part for part in argv if part.startswith("hooks.")])
+
+
 class SafetyMutantTests(unittest.TestCase):
     """Mutate the production policy constants and prove the literal argv tests notice.
 
@@ -384,13 +442,6 @@ class SafetyMutantTests(unittest.TestCase):
         with mock.patch.object(cr, "_CODEX_RESUME_SANDBOX", ()):
             self.assertNotEqual(self.codex_outputs()[1],
                                 expected_codex_resume(self.run, SESSION, repo=self.repo))
-
-    def test_codex_hooks_mutants_break_literal_equality(self):
-        for mutant in ((), ("-c", "features.hooks=true")):
-            with self.subTest(mutant=mutant), mock.patch.object(cr, "_CODEX_NO_HOOKS", mutant):
-                run, resume = self.codex_outputs()
-                self.assertNotEqual(run, expected_codex(self.repo, self.run))
-                self.assertNotEqual(resume, expected_codex_resume(self.run, SESSION, repo=self.repo))
 
     def test_codex_trust_mutants_break_literal_equality(self):
         expected = (expected_codex(self.repo, self.run),
@@ -1551,7 +1602,6 @@ def expected_codex_resume(run, session, model=CODEX_MODEL, effort=CODEX_EFFORT, 
     return [
         "codex", "exec", "resume", "--json", "-m", model,
         "-c", 'model_reasoning_effort="%s"' % effort, "-c", 'service_tier="default"',
-        "-c", "features.hooks=false",
         "-c", 'sandbox_mode="read-only"',
         "-c", trust_token(Path(repo).resolve()),
         "-o", str(run / "review.md"), session, "-",
