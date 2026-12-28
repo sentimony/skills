@@ -310,7 +310,7 @@ class CodexVoiceHookTests(unittest.TestCase):
         self.home = Path(self._tmp.name).resolve()
 
     def built(self):
-        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home)}):
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home), "HOME": str(self.home)}):
             return (cr.build_run_command("codex", self.home, self.home, "m", "low", SESSION,
                                          untrusted=["/r"]),
                     cr.build_resume_command("codex", self.home, self.home, "m", "low", SESSION,

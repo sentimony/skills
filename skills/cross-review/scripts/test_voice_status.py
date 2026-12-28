@@ -62,7 +62,7 @@ class VoiceStatusTests(unittest.TestCase):
         for other_first in (True, False):
             with self.subTest(other_first=other_first), tempfile.TemporaryDirectory() as home:
                 key = connect(home, other_first)
-                self.assertEqual(vs.codex_flags({"CODEX_HOME": home}), self.flags(home, key))
+                self.assertEqual(vs.codex_flags({"CODEX_HOME": home, "HOME": home}), self.flags(home, key))
 
     def test_the_hook_is_off_whatever_form_its_trust_record_has(self):
         key = connect(self.home)
@@ -83,10 +83,9 @@ class VoiceStatusTests(unittest.TestCase):
             self.assertEqual(vs.codex_flags(self.env), [], text)
             self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
 
-    def test_a_script_outside_the_installed_app_never_runs(self):
-        key = connect(self.home)
+    def test_a_script_outside_the_installed_app_is_another_hook(self):
+        connect(self.home)
         source = self.home / "hooks.json"
-        installed = str(self.home / ADAPTER_PATH)
         for other in (self.home / "agent-stop.py", self.home / "it's" / "agent-stop.py"):
             other.parent.mkdir(exist_ok=True)
             other.write_text(ADAPTER, encoding="utf-8")
@@ -95,10 +94,9 @@ class VoiceStatusTests(unittest.TestCase):
             hooks["hooks"]["UserPromptSubmit"][1]["hooks"][0]["command"] = (
                 "/usr/bin/python3 -I %s codex-prompt" % quoted)
             source.write_text(json.dumps(hooks))
-            self.assertEqual(vs.codex_flags(self.env), self.flags(self.home, key))
+            self.assertEqual(vs.codex_flags(self.env), [])
             self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
             self.assertFalse(Path(str(other) + ".log").exists())
-        self.assertNotIn(installed, source.read_text())
 
     def test_only_a_trusted_hook_that_is_on_speaks(self):
         key = connect(self.home)
@@ -110,6 +108,7 @@ class VoiceStatusTests(unittest.TestCase):
                              (header + trusted + " enabled=false # off\n", False),
                              (header + trusted + '"enabled" = false\n', False),
                              (header + trusted + "# enabled = false\n\n", True),
+                             (header + "enabled = true # trusted_hash\n", False),
                              (header + "[other]\n" + trusted, False),
                              (header.replace(":1:0", ":0:0") + trusted, False),
                              (header.replace("hooks.json:", "other.json:") + trusted, False)):
@@ -141,23 +140,24 @@ class VoiceStatusTests(unittest.TestCase):
         self.assertEqual(vs.decided(2, 1, 0), "Зауваження: прийнято два, відхилено одне.")
         self.assertEqual(vs.decided(0, 0, 0), "Зауважень для розгляду немає.")
 
-    def test_split_tail_takes_only_the_paragraph_of_a_voice_hook(self):
+    def test_split_tail_takes_only_the_paragraphs_of_a_voice_hook(self):
         answer = '{"schema_version": 1, "output": "\N{NEPTUNE} inside"}'
-        for tail in ("\n\n---\n\n\N{NEPTUNE} Готово.", "\n\N{NEPTUNE} Готово.\n",
-                     "\n\n---\n\n\N{NEPTUNE}\n\nСкілз. Готово.",
-                     "\n\n---\n\nПідсумок для Читанки: Готово.\n\nПідсумок для Лесі: Готово."):
-            self.assertEqual(vs.split_tail(answer + tail)[0], answer)
-            self.assertTrue(vs.split_tail(answer + tail)[1].endswith("Готово."))
-        fenced = "```json\n" + answer + "\n```"
-        self.assertEqual(vs.split_tail(fenced + "\n\n---\n\n\N{NEPTUNE} Готово.")[0], fenced)
-        self.assertEqual(vs.split_tail("```\n" + answer + "\n\N{NEPTUNE} x"),
-                         ("```\n" + answer + "\n\N{NEPTUNE} x", ""))
-        self.assertTrue(vs.ends_spoken("Report.\n\n---\n\n\N{NEPTUNE} Готово.\n"))
-        self.assertFalse(vs.ends_spoken("\N{NEPTUNE} Готово.\n\nReport."))
-        for text in (answer, fenced, answer + "\n", answer + "\n\n---\n", answer + "\n\n\N{NEPTUNE}",
-                     answer + "\n\N{NEPTUNE} Готово.\n\nAdditional findings.", answer + "\n\nAnother paragraph.", "no JSON",
-                     "Intro " + answer + "\n\N{NEPTUNE} x"):
-            self.assertEqual(vs.split_tail(text), (text, ""))
+        heads = (answer, "```json\n" + answer + "\n```", "Result:\n```\n" + answer + "\n```",
+                 "# Report\n\n---\n\nText.")
+        tails = ("\n\n---\n\n\N{NEPTUNE} Готово.", "\n\N{NEPTUNE} Готово.\n",
+                 "\n\n---\n\n\N{NEPTUNE}\n\nСкілз. Готово.", "\n\nПідсумок для Лесі:\nГотово.",
+                 "\n\n---\n\nПідсумок для Читанки: Готово.\n\nПідсумок для Лесі: Готово.")
+        for head in heads:
+            for tail in tails:
+                with self.subTest(head=head, tail=tail):
+                    answered, spoken = vs.split_tail(head + tail)
+                    self.assertEqual(answered.strip(), head)
+                    self.assertTrue(spoken.endswith("Готово."))
+            for end in ("", "\n", "\n\n---\n", "\n\n\N{NEPTUNE}", "\n\nAnother paragraph.",
+                        "\n\N{NEPTUNE} Готово.\n\nAdditional findings."):
+                with self.subTest(head=head, end=end):
+                    self.assertEqual(vs.split_tail(head + end), (head + end, ""))
+        self.assertEqual(vs.split_tail("\N{NEPTUNE} Готово."), ("\N{NEPTUNE} Готово.", ""))
 
 
 if __name__ == "__main__":

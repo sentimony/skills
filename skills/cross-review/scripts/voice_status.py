@@ -28,8 +28,7 @@ _COMMAND_RE = re.compile(
 
 MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
 _LABELS = (MARK, "Підсумок для Читанки:", "Підсумок для Лесі:")
-_FENCE_RE = re.compile(r"\s*```[ \t]*(?:json)?[ \t]*\n", re.I)
-_FENCE_END_RE = re.compile(r"\s*```")
+_TAIL_START_RE = re.compile(r"^(?:-{3,}[ \t]*$|%s)" % "|".join(_LABELS), re.M)
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
          "antigravity": "Antigravity", "pi": "Pi", "opencode": "OpenCode"}
@@ -49,8 +48,10 @@ def _codex_home(env):
 
 
 def _hooks(env):
-    """(hooks.json, {(group, index): adapter path}) of the Chytanka prompt hooks of Codex."""
+    """(hooks.json, {(group, index): adapter path}) of the prompt hooks of Codex that run the
+    adapter of an installed Chytanka. A script of that name elsewhere is another hook."""
     source = _codex_home(env) / "hooks.json"
+    installed = [root + _BUNDLED for root in ("/Applications", os.path.join(_home(env), "Applications"))]
     try:
         groups = json.loads(source.read_text("utf-8"))["hooks"]["UserPromptSubmit"]
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
@@ -61,8 +62,9 @@ def _hooks(env):
         for entry_no, entry in enumerate(entries if isinstance(entries, list) else []):
             command = entry.get("command") if isinstance(entry, dict) else None
             match = _COMMAND_RE.fullmatch(command) if isinstance(command, str) else None
-            if match and match.group("guard") in (None, match.group("adapter")):
-                adapters[group_no, entry_no] = shlex.split(match.group("adapter"))[0]
+            adapter = shlex.split(match.group("adapter"))[0] if match else None
+            if adapter in installed and match.group("guard") in (None, match.group("adapter")):
+                adapters[group_no, entry_no] = adapter
     return source, adapters
 
 
@@ -90,16 +92,14 @@ def _records(env):
 
 def _adapter(env):
     """The adapter of the installed app, or None unless its Codex hook has a trust record and is
-    on. hooks.json only tells that the app is connected: a script it names elsewhere never runs.
-    A record with any setting unknown here counts as off."""
+    on. A record with any setting unknown here counts as off."""
     source, adapters = _hooks(env)
-    installed = [root + _BUNDLED for root in ("/Applications", os.path.join(_home(env), "Applications"))]
     for key, lines in _records(env).items() if adapters else ():
         match = _KEY_RE.fullmatch(key)
         adapter = adapters.get((int(match.group(2)), int(match.group(3)))) if match else None
         settings = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
-        if (adapter not in installed or not all(_ON_RE.fullmatch(line) for line in settings)
-                or not any("trusted_hash" in line for line in settings)):
+        if (adapter is None or not all(_ON_RE.fullmatch(line) for line in settings)
+                or not any(line.lstrip().startswith("trusted_hash") for line in settings)):
             continue
         try:
             if os.path.samefile(match.group(1), source):
@@ -176,12 +176,11 @@ def decided(accepted, rejected, fixed):
     return "Зауваження: %s." % ", ".join(named)
 
 
-def is_spoken(text):
+def _is_spoken(text):
     """True when text is only the paragraphs a voice hook asks for, after their divider."""
-    paragraphs = [part.strip() for part in re.split(r"\n\s*\n", re.sub(
-        r"\A\s*-{3,}[ \t]*(?:\n|\Z)", "", text).strip())]
+    text = re.sub(r"\A\s*-{3,}[ \t]*(?:\n|\Z)", "", text)
     label = None
-    for part in paragraphs:
+    for part in (part.strip() for part in re.split(r"\n\s*\n", text.strip())):
         # A label may stand alone, with its words in the next paragraph.
         if label not in _LABELS and not part.startswith(_LABELS):
             return False
@@ -189,25 +188,11 @@ def is_spoken(text):
     return label not in _LABELS
 
 
-def ends_spoken(text):
-    """True when the last paragraph of a report is one a voice hook asked for."""
-    return re.split(r"\n\s*\n", text.strip())[-1].startswith(_LABELS)
-
-
 def split_tail(text):
-    """(JSON text, spoken tail) when text is one JSON object, bare or in a code fence, followed
-    only by the paragraph a voice hook asked for; (text, "") otherwise."""
-    fence = _FENCE_RE.match(text)
-    start = fence.end() if fence else 0
-    start += len(text[start:]) - len(text[start:].lstrip())
-    try:
-        _, end = json.JSONDecoder().raw_decode(text, start)
-    except (ValueError, RecursionError):
-        return text, ""
-    if fence:
-        closing = _FENCE_END_RE.match(text, end)
-        if closing is None:
-            return text, ""
-        end = closing.end()
-    tail = text[end:]
-    return (text[:end], tail.strip()) if is_spoken(tail) else (text, "")
+    """(answer, spoken tail) when the answer ends with the paragraphs a voice hook asked for;
+    (text, "") otherwise. A line of valid JSON never starts with a label or a divider."""
+    for start in _TAIL_START_RE.finditer(text):
+        head, tail = text[:start.start()], text[start.start():]
+        if head.strip() and _is_spoken(tail):
+            return head, tail.strip()
+    return text, ""

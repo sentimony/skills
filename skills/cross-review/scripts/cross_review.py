@@ -2608,8 +2608,8 @@ def say_decisions(run_dir: Path, accepted: int, rejected: int, fixed: int,
 
 def _ends_spoken(run_dir: Path) -> bool:
     try:
-        return voice_status.ends_spoken(
-            _read_private_file(run_dir / "review.md", 1 << 24).decode("utf-8", "replace"))
+        return bool(voice_status.split_tail(
+            _read_private_file(run_dir / "review.md", 1 << 24).decode("utf-8", "replace"))[1])
     except (OSError, ValueError):
         return False
 
