@@ -17,6 +17,8 @@ from pathlib import Path
 # Codex writes it; TOML also allows whitespace around the brackets and dots.
 _HOOK_STATE_RE = re.compile(
     r"""^\s*\[\s*hooks\s*\.\s*state\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\]\s*(?:#.*)?$""")
+_HASH_RE = re.compile(r"""\s*trusted_hash\s*=\s*["'][^"']""")
+_OFF_RE = re.compile(r"\s*enabled\s*=\s*false\b")
 _KEY_RE = re.compile(r"(.+):user_prompt_submit:(\d+):(\d+)", re.S)
 # The command Chytanka installs, alone or behind its "[ ! -f <adapter> ] || " guard.
 _COMMAND_RE = re.compile(
@@ -25,6 +27,8 @@ _COMMAND_RE = re.compile(
 
 MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
 _LABEL = r"(?:%s|Підсумок для (?:Читанки|Лесі):)" % MARK
+_FENCE_RE = re.compile(r"\s*```[ \t]*(?:json)?[ \t]*\n", re.I)
+_FENCE_END_RE = re.compile(r"\s*```")
 _TAIL_RE = re.compile(r"\s*(?:-{3,}[ \t]*\n\s*)?%s[^{}]{1,2000}" % _LABEL)
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
@@ -41,15 +45,13 @@ def _codex_home(env):
                 or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".codex"))
 
 
-def _connected(env):
-    """[(trust key, adapter path)] of the trusted Chytanka UserPromptSubmit hook of Codex."""
-    home = _codex_home(env)
-    source = home / "hooks.json"
+def _hooks(env):
+    """(hooks.json, {(group, index): adapter path}) of the Chytanka prompt hooks of Codex."""
+    source = _codex_home(env) / "hooks.json"
     try:
         groups = json.loads(source.read_text("utf-8"))["hooks"]["UserPromptSubmit"]
-        config = (home / "config.toml").read_text("utf-8", errors="replace")
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
-        return []
+        return source, {}
     adapters = {}
     for group_no, group in enumerate(groups if isinstance(groups, list) else []):
         entries = group.get("hooks") if isinstance(group, dict) else None
@@ -58,30 +60,61 @@ def _connected(env):
             match = _COMMAND_RE.fullmatch(command) if isinstance(command, str) else None
             if match and match.group("guard") in (None, match.group("adapter")):
                 adapters[group_no, entry_no] = shlex.split(match.group("adapter"))[0]
-    found = []
-    for line in config.splitlines() if adapters else []:
+    return source, adapters
+
+
+def _records(env):
+    """{key: the lines of its table} for the hook records in config.toml."""
+    try:
+        text = (_codex_home(env) / "config.toml").read_text("utf-8", errors="replace")
+    except OSError:
+        return {}
+    records, lines = {}, None
+    for line in text.splitlines():
         header = _HOOK_STATE_RE.match(line)
-        if not header:
+        if header:
+            key = header.group(1)
+            try:
+                lines = records.setdefault(json.loads(key) if key[0] == '"' else key[1:-1], [])
+            except ValueError:
+                lines = None
+        elif line.lstrip().startswith("["):
+            lines = None
+        elif lines is not None:
+            lines.append(line)
+    return records
+
+
+def _adapter(env):
+    """The adapter of a Chytanka hook that Codex has a trust record for and that is not
+    switched off, or None. Whether the recorded hash is current is for Codex to judge; the
+    command must have the exact form the app installs."""
+    source, adapters = _hooks(env)
+    for key, lines in _records(env).items() if adapters else ():
+        match = _KEY_RE.fullmatch(key)
+        adapter = adapters.get((int(match.group(2)), int(match.group(3)))) if match else None
+        if (adapter is None or not any(_HASH_RE.match(line) for line in lines)
+                or any(_OFF_RE.match(line) for line in lines)):
             continue
-        key = header.group(1)
         try:
-            key = json.loads(key) if key[0] == '"' else key[1:-1]
-            match = _KEY_RE.fullmatch(key)
-            place = (int(match.group(2)), int(match.group(3))) if match else None
-            if place in adapters and os.path.samefile(match.group(1), source):
-                found.append((key, adapters[place]))
+            if os.path.samefile(match.group(1), source):
+                return adapter
         except (OSError, ValueError):
             continue
-    return found
+    return None
 
 
 def codex_flags(env=None):
     """Codex flags that switch off only Chytanka's own UserPromptSubmit hook for one run.
 
     That hook asks for a spoken paragraph inside the answer; the runner sends the status
-    itself. Codex merges the table into the user's own, so every other hook, another
+    itself. The key is the place of the hook in hooks.json, so no trust record is needed to
+    find it. Codex merges the table into the user's own, so every other hook, another
     UserPromptSubmit hook included, keeps its trust and runs."""
-    keys = list(dict.fromkeys(key for key, _ in _connected(os.environ if env is None else env)))
+    source, adapters = _hooks(os.environ if env is None else env)
+    # Codex may name the file as configured or with symlinks resolved.
+    paths = dict.fromkeys((os.path.abspath(source), os.path.realpath(source)))
+    keys = ["%s:user_prompt_submit:%d:%d" % ((path,) + place) for path in paths for place in adapters]
     if not keys:
         return []
     return ["-c", "hooks.state={%s}" % ", ".join(
@@ -94,14 +127,14 @@ def speak(text, agent, voice, turn, env=None):
     voice names the speaker: the app gives each its own voice. turn makes the status unique,
     so a repeated call within a minute is not read twice."""
     env = os.environ if env is None else env
-    connected = _connected(env)
-    if not connected:
+    adapter = _adapter(env)
+    if adapter is None:
         return False
     event = {"hook_event_name": "Stop", "session_id": voice, "turn_id": turn, "prompt_id": turn,
              "last_assistant_message": MARK + " " + text}
     try:
         done = subprocess.run(
-            ["/usr/bin/python3", "-I", connected[0][1], _MODES.get(agent, "codex")],
+            ["/usr/bin/python3", "-I", adapter, _MODES.get(agent, "codex")],
             input=json.dumps(event).encode("utf-8"), stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, timeout=5, check=False,
             env={"HOME": env.get("HOME") or os.path.expanduser("~")})
@@ -139,12 +172,19 @@ def decided(accepted, rejected, fixed):
 
 
 def split_tail(text):
-    """(JSON text, spoken tail) when text is one JSON object followed only by the paragraph a
-    voice hook asked for; (text, "") otherwise."""
-    start = len(text) - len(text.lstrip())
+    """(JSON text, spoken tail) when text is one JSON object, bare or in a code fence, followed
+    only by the paragraph a voice hook asked for; (text, "") otherwise."""
+    fence = _FENCE_RE.match(text)
+    start = fence.end() if fence else 0
+    start += len(text[start:]) - len(text[start:].lstrip())
     try:
         _, end = json.JSONDecoder().raw_decode(text, start)
     except (ValueError, RecursionError):
         return text, ""
+    if fence:
+        closing = _FENCE_END_RE.match(text, end)
+        if closing is None:
+            return text, ""
+        end = closing.end()
     tail = text[end:]
     return (text[:end], tail.strip()) if _TAIL_RE.fullmatch(tail) else (text, "")

@@ -391,7 +391,7 @@ What each safety flag does:
 | `-s read-only` | Codex sandbox forbids writes for the run |
 | `-c sandbox_mode="read-only"` | `exec resume` has no `-s` and otherwise inherits the user's global sandbox, which can be `danger-full-access` |
 | `-c projects={...trust_level="untrusted"}` | marks the reviewed repository untrusted even when the user's `~/.codex/config.toml` trusts it or the main repository of its worktree, so Codex loads no project `.codex/config.toml` from it: no MCP servers or `developer_instructions`; project hooks also need persisted hook trust, which the runner never bypasses |
-| `-c hooks.state={"<source>:user_prompt_submit:<group>:<index>"={enabled=false}}` | switches off one hook, the `UserPromptSubmit` hook of Chytanka: it asks for a spoken paragraph inside the review, and a brief that forbids it did not help. The hook is found by its command in `<CODEX_HOME or ~/.codex>/hooks.json` and its trust key in the `[hooks.state."..."]` headers of `config.toml`; Codex merges the override into the user's table, so every other hook, another `UserPromptSubmit` hook or a `PreToolUse` guard included, keeps its trust and runs |
+| `-c hooks.state={"<source>:user_prompt_submit:<group>:<index>"={enabled=false}}` | switches off one hook, the `UserPromptSubmit` hook of Chytanka: it asks for a spoken paragraph inside the review, and a brief that forbids it did not help. The hook is found by its command in `<CODEX_HOME or ~/.codex>/hooks.json`, and its place there is the key; Codex merges the override into the user's table, so every other hook, another `UserPromptSubmit` hook or a `PreToolUse` guard included, keeps its trust and runs |
 | `-o <run-dir>/review.md` | keeps only the final answer, separate from progress output |
 | `-` | brief or follow-up arrives on stdin |
 | `--tools "Read,Grep,Glob"` | the only built-in tools loaded into the Claude session |
@@ -478,9 +478,8 @@ Observed with Codex 0.180.0 on 2026-12-28, with Chytanka 0.0.11 connected, a sec
 it neither did, the second prompt hook ran, and the guard denied the read in both.
 `-c features.hooks=false` removed the paragraph too, but the guard did not run and the file was
 read, so the runner does not use it. A session that already holds a turn with the paragraph can
-go on imitating it on resume, so start a fresh `run`. A trust record rewritten by hand in
-another TOML form, such as an inline table, is not found: Chytanka's hook then stays on and the
-runner speaks no status.
+go on imitating it on resume: that concerns sessions started before 0.0.31, so start a fresh
+`run` for them.
 
 ## Spoken statuses
 
@@ -503,8 +502,11 @@ review, never through it: no artifact of the run holds a word of a status.
    Code and Pi have their own.
 3. The numbers come from the runner's reading of `review.md`. `Звіт неповний` means that the
    result lacks a required part.
-4. A missing app, a hook that is not connected or not trusted, or a failing adapter changes
-   neither the outcome nor the exit code.
+4. The runner speaks only when `config.toml` holds a `[hooks.state."<key>"]` table of that hook
+   with a `trusted_hash` and without `enabled = false`. It does not recompute the hash: a hook
+   edited after the approval still counts while its command has the exact form the app installs.
+   A record in another TOML form, such as an inline table, means silence.
+5. A missing app or a failing adapter changes neither the outcome nor the exit code.
 
 ## Launch from the host
 

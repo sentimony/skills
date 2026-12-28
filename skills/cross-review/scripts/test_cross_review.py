@@ -307,7 +307,7 @@ class CodexVoiceHookTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.home = Path(self._tmp.name)
+        self.home = Path(self._tmp.name).resolve()
 
     def built(self):
         with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home)}):
