@@ -17,8 +17,9 @@ from pathlib import Path
 # Codex writes it; TOML also allows whitespace around the brackets and dots.
 _HOOK_STATE_RE = re.compile(
     r"""^\s*\[\s*hooks\s*\.\s*state\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\]\s*(?:#.*)?$""")
-_HASH_RE = re.compile(r"""\s*trusted_hash\s*=\s*["'][^"']""")
-_OFF_RE = re.compile(r"\s*enabled\s*=\s*false\b")
+# The lines of a record that leaves its hook trusted and on.
+_ON_RE = re.compile(r"""\s*(?:trusted_hash\s*=\s*(?:"[^"\\]+"|'[^']+')|enabled\s*=\s*true)\s*(?:#.*)?""")
+_BUNDLED = "/Chytanka.app/Contents/Resources/agent-stop.py"
 _KEY_RE = re.compile(r"(.+):user_prompt_submit:(\d+):(\d+)", re.S)
 # The command Chytanka installs, alone or behind its "[ ! -f <adapter> ] || " guard.
 _COMMAND_RE = re.compile(
@@ -26,10 +27,9 @@ _COMMAND_RE = re.compile(
     r"/usr/bin/python3 -I (?P<adapter>'(?:[^']|'\\'')+/agent-stop\.py') codex-prompt")
 
 MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
-_LABEL = r"(?:%s|Підсумок для (?:Читанки|Лесі):)" % MARK
+_LABELS = (MARK, "Підсумок для Читанки:", "Підсумок для Лесі:")
 _FENCE_RE = re.compile(r"\s*```[ \t]*(?:json)?[ \t]*\n", re.I)
 _FENCE_END_RE = re.compile(r"\s*```")
-_TAIL_RE = re.compile(r"\s*(?:-{3,}[ \t]*\n\s*)?%s[^{}]{1,2000}" % _LABEL)
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
          "antigravity": "Antigravity", "pi": "Pi", "opencode": "OpenCode"}
@@ -40,9 +40,12 @@ _MASCULINE = ("нуль", "один", "два", "три", "чотири", "п'я
 _NEUTER = ("нуль", "одне") + _MASCULINE[2:]
 
 
+def _home(env):
+    return env.get("HOME") or os.path.expanduser("~")
+
+
 def _codex_home(env):
-    return Path(env.get("CODEX_HOME")
-                or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".codex"))
+    return Path(env.get("CODEX_HOME") or os.path.join(_home(env), ".codex"))
 
 
 def _hooks(env):
@@ -86,15 +89,17 @@ def _records(env):
 
 
 def _adapter(env):
-    """The adapter of a Chytanka hook that Codex has a trust record for and that is not
-    switched off, or None. Whether the recorded hash is current is for Codex to judge; the
-    command must have the exact form the app installs."""
+    """The adapter of the installed app, or None unless its Codex hook has a trust record and is
+    on. hooks.json only tells that the app is connected: a script it names elsewhere never runs.
+    A record with any setting unknown here counts as off."""
     source, adapters = _hooks(env)
+    installed = [root + _BUNDLED for root in ("/Applications", os.path.join(_home(env), "Applications"))]
     for key, lines in _records(env).items() if adapters else ():
         match = _KEY_RE.fullmatch(key)
         adapter = adapters.get((int(match.group(2)), int(match.group(3)))) if match else None
-        if (adapter is None or not any(_HASH_RE.match(line) for line in lines)
-                or any(_OFF_RE.match(line) for line in lines)):
+        settings = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+        if (adapter not in installed or not all(_ON_RE.fullmatch(line) for line in settings)
+                or not any("trusted_hash" in line for line in settings)):
             continue
         try:
             if os.path.samefile(match.group(1), source):
@@ -137,7 +142,7 @@ def speak(text, agent, voice, turn, env=None):
             ["/usr/bin/python3", "-I", adapter, _MODES.get(agent, "codex")],
             input=json.dumps(event).encode("utf-8"), stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, timeout=5, check=False,
-            env={"HOME": env.get("HOME") or os.path.expanduser("~")})
+            env={"HOME": _home(env)})
     except (OSError, ValueError, subprocess.SubprocessError):
         return False
     return done.returncode == 0
@@ -171,6 +176,24 @@ def decided(accepted, rejected, fixed):
     return "Зауваження: %s." % ", ".join(named)
 
 
+def is_spoken(text):
+    """True when text is only the paragraphs a voice hook asks for, after their divider."""
+    paragraphs = [part.strip() for part in re.split(r"\n\s*\n", re.sub(
+        r"\A\s*-{3,}[ \t]*(?:\n|\Z)", "", text).strip())]
+    label = None
+    for part in paragraphs:
+        # A label may stand alone, with its words in the next paragraph.
+        if label not in _LABELS and not part.startswith(_LABELS):
+            return False
+        label = part
+    return label not in _LABELS
+
+
+def ends_spoken(text):
+    """True when the last paragraph of a report is one a voice hook asked for."""
+    return re.split(r"\n\s*\n", text.strip())[-1].startswith(_LABELS)
+
+
 def split_tail(text):
     """(JSON text, spoken tail) when text is one JSON object, bare or in a code fence, followed
     only by the paragraph a voice hook asked for; (text, "") otherwise."""
@@ -187,4 +210,4 @@ def split_tail(text):
             return text, ""
         end = closing.end()
     tail = text[end:]
-    return (text[:end], tail.strip()) if _TAIL_RE.fullmatch(tail) else (text, "")
+    return (text[:end], tail.strip()) if is_spoken(tail) else (text, "")

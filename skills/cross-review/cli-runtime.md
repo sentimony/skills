@@ -478,8 +478,8 @@ Observed with Codex 0.180.0 on 2026-12-28, with Chytanka 0.0.11 connected, a sec
 it neither did, the second prompt hook ran, and the guard denied the read in both.
 `-c features.hooks=false` removed the paragraph too, but the guard did not run and the file was
 read, so the runner does not use it. A session that already holds a turn with the paragraph can
-go on imitating it on resume: that concerns sessions started before 0.0.31, so start a fresh
-`run` for them.
+go on imitating it on resume, so `resume` refuses a Codex run whose `review.md` ends with such
+a paragraph (exit `24`).
 
 ## Spoken statuses
 
@@ -494,8 +494,7 @@ review, never through it: no artifact of the run holds a word of a status.
 | the review failed or was interrupted | `Codex, cross-review, раунд 1. Рев'ю не завершено.` | the reviewer |
 | `voice --run-dir <run-dir> --accepted 2 --rejected 1 --fixed 2` | `Автор, cross-review, раунд 1. Зауваження: прийнято два, відхилено одне, виправлено два.` | the host session |
 
-1. `scripts/voice_status.py` runs the adapter named by the hook's own command
-   (`agent-stop.py`) with a `Stop` event that holds only the status. The adapter puts it into the
+1. `scripts/voice_status.py` runs the app's own adapter (`agent-stop.py`) with a `Stop` event that holds only the status. The adapter puts it into the
    app's queue, so the app's switches, voices, order, and pause apply. A repeat of the same
    status within a minute is read once.
 2. The switch of Codex CLI in the app governs the statuses of Codex, `agy`, and OpenCode; Claude
@@ -503,9 +502,10 @@ review, never through it: no artifact of the run holds a word of a status.
 3. The numbers come from the runner's reading of `review.md`. `Звіт неповний` means that the
    result lacks a required part.
 4. The runner speaks only when `config.toml` holds a `[hooks.state."<key>"]` table of that hook
-   with a `trusted_hash` and without `enabled = false`. It does not recompute the hash: a hook
-   edited after the approval still counts while its command has the exact form the app installs.
-   A record in another TOML form, such as an inline table, means silence.
+   with a `trusted_hash` and nothing else but `enabled = true`; any other setting or TOML form
+   means silence. The hash is not recomputed, so `hooks.json` is not trusted for the script:
+   the only one that ever runs is `agent-stop.py` of the app installed in `/Applications` or
+   `~/Applications`.
 5. A missing app or a failing adapter changes neither the outcome nor the exit code.
 
 ## Launch from the host

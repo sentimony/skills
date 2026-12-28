@@ -15,15 +15,16 @@ import voice_status as vs  # noqa: E402
 ADAPTER = ("import json, sys\n"
            "with open(__file__ + '.log', 'a', encoding='utf-8') as log:\n"
            "    log.write(json.dumps([sys.argv[1], json.load(sys.stdin)]) + '\\n')\n")
+ADAPTER_PATH = "Applications/Chytanka.app/Contents/Resources/agent-stop.py"
 
 
 def connect(home, other_first=True, body=ADAPTER):
-    """A Codex home with a connected Chytanka hook, a hook that checks prompts, and a guard.
-    Returns the trust key of the Chytanka hook."""
-    adapter = Path(home) / "it's" / "agent-stop.py"
-    adapter.parent.mkdir()
+    """A home that is a Codex home too, with a connected Chytanka hook, a hook that checks
+    prompts, and a guard. Returns the trust key of the Chytanka hook."""
+    adapter = Path(home) / ADAPTER_PATH
+    adapter.parent.mkdir(parents=True)
     adapter.write_text(body, encoding="utf-8")
-    quoted = "'" + str(adapter).replace("'", "'\\''") + "'"
+    quoted = "'%s'" % adapter
     own = {"hooks": [{"type": "command", "command":
                       "[ ! -f %s ] || /usr/bin/python3 -I %s codex-prompt" % (quoted, quoted)}]}
     check = {"hooks": [{"type": "command", "command": "/usr/bin/true check-prompt"}]}
@@ -40,7 +41,7 @@ def connect(home, other_first=True, body=ADAPTER):
 
 def heard(home):
     """[(mode, event)] the fixture adapter received, in order."""
-    log = Path(home) / "it's" / "agent-stop.py.log"
+    log = Path(home) / (ADAPTER_PATH + ".log")
     return [tuple(json.loads(line)) for line in log.read_text("utf-8").splitlines()] \
         if log.exists() else []
 
@@ -82,6 +83,23 @@ class VoiceStatusTests(unittest.TestCase):
             self.assertEqual(vs.codex_flags(self.env), [], text)
             self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
 
+    def test_a_script_outside_the_installed_app_never_runs(self):
+        key = connect(self.home)
+        source = self.home / "hooks.json"
+        installed = str(self.home / ADAPTER_PATH)
+        for other in (self.home / "agent-stop.py", self.home / "it's" / "agent-stop.py"):
+            other.parent.mkdir(exist_ok=True)
+            other.write_text(ADAPTER, encoding="utf-8")
+            hooks = json.loads(source.read_text())
+            quoted = "'" + str(other).replace("'", "'\\''") + "'"
+            hooks["hooks"]["UserPromptSubmit"][1]["hooks"][0]["command"] = (
+                "/usr/bin/python3 -I %s codex-prompt" % quoted)
+            source.write_text(json.dumps(hooks))
+            self.assertEqual(vs.codex_flags(self.env), self.flags(self.home, key))
+            self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
+            self.assertFalse(Path(str(other) + ".log").exists())
+        self.assertNotIn(installed, source.read_text())
+
     def test_only_a_trusted_hook_that_is_on_speaks(self):
         key = connect(self.home)
         config = self.home / "config.toml"
@@ -90,6 +108,8 @@ class VoiceStatusTests(unittest.TestCase):
         for text, speaks in ((header + trusted, True), (header + trusted + "enabled = true\n", True),
                              ("", False), (header, False), (header + "trusted_hash = ''\n", False),
                              (header + trusted + " enabled=false # off\n", False),
+                             (header + trusted + '"enabled" = false\n', False),
+                             (header + trusted + "# enabled = false\n\n", True),
                              (header + "[other]\n" + trusted, False),
                              (header.replace(":1:0", ":0:0") + trusted, False),
                              (header.replace("hooks.json:", "other.json:") + trusted, False)):
@@ -124,6 +144,7 @@ class VoiceStatusTests(unittest.TestCase):
     def test_split_tail_takes_only_the_paragraph_of_a_voice_hook(self):
         answer = '{"schema_version": 1, "output": "\N{NEPTUNE} inside"}'
         for tail in ("\n\n---\n\n\N{NEPTUNE} Готово.", "\n\N{NEPTUNE} Готово.\n",
+                     "\n\n---\n\n\N{NEPTUNE}\n\nСкілз. Готово.",
                      "\n\n---\n\nПідсумок для Читанки: Готово.\n\nПідсумок для Лесі: Готово."):
             self.assertEqual(vs.split_tail(answer + tail)[0], answer)
             self.assertTrue(vs.split_tail(answer + tail)[1].endswith("Готово."))
@@ -131,8 +152,11 @@ class VoiceStatusTests(unittest.TestCase):
         self.assertEqual(vs.split_tail(fenced + "\n\n---\n\n\N{NEPTUNE} Готово.")[0], fenced)
         self.assertEqual(vs.split_tail("```\n" + answer + "\n\N{NEPTUNE} x"),
                          ("```\n" + answer + "\n\N{NEPTUNE} x", ""))
-        for text in (answer, fenced, answer + "\n", answer + "\n\nAnother paragraph.", "no JSON",
-                     answer + "\n\N{NEPTUNE} " + answer, "Intro " + answer + "\n\N{NEPTUNE} x"):
+        self.assertTrue(vs.ends_spoken("Report.\n\n---\n\n\N{NEPTUNE} Готово.\n"))
+        self.assertFalse(vs.ends_spoken("\N{NEPTUNE} Готово.\n\nReport."))
+        for text in (answer, fenced, answer + "\n", answer + "\n\n---\n", answer + "\n\n\N{NEPTUNE}",
+                     answer + "\n\N{NEPTUNE} Готово.\n\nAdditional findings.", answer + "\n\nAnother paragraph.", "no JSON",
+                     "Intro " + answer + "\n\N{NEPTUNE} x"):
             self.assertEqual(vs.split_tail(text), (text, ""))
 
 

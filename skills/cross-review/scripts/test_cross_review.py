@@ -19,7 +19,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import cross_review as cr  # noqa: E402
-from test_voice_status import connect, heard  # noqa: E402
+from test_voice_status import ADAPTER_PATH, connect, heard  # noqa: E402
 
 SESSION = "11111111-1111-4111-8111-111111111111"
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cross_review.py")
@@ -2653,7 +2653,7 @@ class VoiceTests(RunnerTestCase):
         super().setUp()
         self.home = Path(self._tmp.name) / "codex home"
         self.home.mkdir()
-        self.voiced = dict(self.env, CODEX_HOME=str(self.home))
+        self.voiced = dict(self.env, CODEX_HOME=str(self.home), HOME=str(self.home))
         self.source = FAKE_CODEX.replace(
             "'Target reviewed: fixture\\nCoverage: complete\\n'", repr(self.REVIEW))
         self.assertIn("ID: F2", self.source)
@@ -2689,7 +2689,7 @@ class VoiceTests(RunnerTestCase):
 
     def test_the_reviewer_is_named_before_its_cli_starts(self):
         connect(self.home)
-        log = self.home / "it's" / "agent-stop.py.log"
+        log = self.home / (ADAPTER_PATH + ".log")
         source = "assert len(open(%r).read().splitlines()) == 1; " % str(log)
         _, err = self.run_voiced("import os; " + source + self.source)
         self.assertIn("starting reviewer codex · model %s (default) · effort %s (default) · round 1"
@@ -2713,7 +2713,7 @@ class VoiceTests(RunnerTestCase):
         for extra, expected in (({"CLAUDE_CODE_SESSION_ID": "host"}, ("claude-summary", "host")),
                                 ({"CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": "thread"},
                                  ("codex", "thread"))):
-            with mock.patch.dict(os.environ, dict(extra, CODEX_HOME=str(self.home))), \
+            with mock.patch.dict(os.environ, dict(extra, CODEX_HOME=str(self.home), HOME=str(self.home))), \
                     redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(cr.main(argv), 0)
             mode, event = heard(self.home)[-1]
@@ -2724,6 +2724,16 @@ class VoiceTests(RunnerTestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(argv[:3] + ["--fixed", "-1"]), 2)
             self.assertEqual(cr.main(["voice", "--run-dir", str(self.home / "none")]), 2)
+
+    def test_a_session_that_holds_a_spoken_summary_is_not_resumed(self):
+        source = self.source.replace(repr(self.REVIEW), repr(self.REVIEW + "\n---\n\n\N{NEPTUNE} Готово.\n"))
+        run_dir, _ = self.run_voiced(source)
+        with mock.patch.object(cr.subprocess, "Popen") as popen, \
+                self.assertRaises(cr.CrossReviewError) as caught:
+            cr.resume_review(run_dir, "question", self.voiced)
+        self.assertEqual(caught.exception.code, 24)
+        self.assertIn("start a fresh run", caught.exception.message)
+        popen.assert_not_called()
 
     def test_status_of_a_result(self):
         run_dir = Path(self._tmp.name)

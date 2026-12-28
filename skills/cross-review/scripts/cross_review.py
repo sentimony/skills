@@ -2554,6 +2554,9 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])
     fast = meta.get("speed") == "fast"
+    if reviewer == "codex" and _ends_spoken(previous):
+        raise CrossReviewError(EXIT_NO_SESSION, "cannot resume %s: its answer ends with a spoken "
+                               "summary the session would repeat; start a fresh run" % previous)
     mode = _run_mode(previous, meta)
     review_skill = _used_skill(meta)
     try:
@@ -2601,6 +2604,14 @@ def say_decisions(run_dir: Path, accepted: int, rejected: int, fixed: int,
                               "%s:decisions:%d:%d:%d" % (run_dir, accepted, rejected, fixed), env)
     print("cross-review: voice: %s" % (text if sent else "Chytanka is not connected to Codex"),
           file=sys.stderr)
+
+
+def _ends_spoken(run_dir: Path) -> bool:
+    try:
+        return voice_status.ends_spoken(
+            _read_private_file(run_dir / "review.md", 1 << 24).decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return False
 
 
 def _used_skill(meta: Mapping) -> Optional[str]:
