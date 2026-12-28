@@ -109,6 +109,9 @@ class VoiceStatusTests(unittest.TestCase):
                              (header + trusted + '"enabled" = false\n', False),
                              (header + trusted + "# enabled = false\n\n", True),
                              (header + "enabled = true # trusted_hash\n", False),
+                             ("a = '''\n" + header + trusted + "[b]\n'''\n", False),
+                             ('a = """\n\\"""\n' + header + trusted + '"""\n', False),
+                             ("a = '''\nx\n'''\nb = \"\"\"\ny\"\"\"\n" + header + trusted, True),
                              (header + "[other]\n" + trusted, False),
                              (header.replace(":1:0", ":0:0") + trusted, False),
                              (header.replace("hooks.json:", "other.json:") + trusted, False)):
@@ -154,7 +157,9 @@ class VoiceStatusTests(unittest.TestCase):
                     self.assertEqual(answered.strip(), head)
                     self.assertTrue(spoken.endswith("Готово."))
             for end in ("", "\n", "\n\n---\n", "\n\n\N{NEPTUNE}", "\n\nAnother paragraph.",
-                        "\n\N{NEPTUNE} Готово.\n\nAdditional findings."):
+                        "\n\N{NEPTUNE} Готово.\n\nAdditional findings.",
+                        "\n\n```text\n\N{NEPTUNE} Приклад.\n```",
+                        "\n\n~~~\nText.\n\n\N{NEPTUNE} Приклад."):
                 with self.subTest(head=head, end=end):
                     self.assertEqual(vs.split_tail(head + end), (head + end, ""))
         self.assertEqual(vs.split_tail("\N{NEPTUNE} Готово."), ("\N{NEPTUNE} Готово.", ""))

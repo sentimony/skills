@@ -17,6 +17,7 @@ from pathlib import Path
 # Codex writes it; TOML also allows whitespace around the brackets and dots.
 _HOOK_STATE_RE = re.compile(
     r"""^\s*\[\s*hooks\s*\.\s*state\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\]\s*(?:#.*)?$""")
+_MULTILINE_RE = re.compile(r'"""(?:\\.|[^\\])*?"""|' + r"'''.*?'''", re.S)
 # The lines of a record that leaves its hook trusted and on.
 _ON_RE = re.compile(r"""\s*(?:trusted_hash\s*=\s*(?:"[^"\\]+"|'[^']+')|enabled\s*=\s*true)\s*(?:#.*)?""")
 _BUNDLED = "/Chytanka.app/Contents/Resources/agent-stop.py"
@@ -28,6 +29,7 @@ _COMMAND_RE = re.compile(
 
 MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
 _LABELS = (MARK, "Підсумок для Читанки:", "Підсумок для Лесі:")
+_FENCE_RE = re.compile(r"^ {0,3}(?:```|~~~)", re.M)
 _TAIL_START_RE = re.compile(r"^(?:-{3,}[ \t]*$|%s)" % "|".join(_LABELS), re.M)
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
@@ -75,7 +77,8 @@ def _records(env):
     except OSError:
         return {}
     records, lines = {}, None
-    for line in text.splitlines():
+    # The text of a multi-line string is no table, whatever its lines look like.
+    for line in _MULTILINE_RE.sub('""', text).splitlines():
         header = _HOOK_STATE_RE.match(line)
         if header:
             key = header.group(1)
@@ -177,7 +180,10 @@ def decided(accepted, rejected, fixed):
 
 
 def _is_spoken(text):
-    """True when text is only the paragraphs a voice hook asks for, after their divider."""
+    """True when text is only the paragraphs a voice hook asks for, after their divider. Like
+    the adapter, it takes no paragraph that holds a code fence."""
+    if "```" in text or "~~~" in text:
+        return False
     text = re.sub(r"\A\s*-{3,}[ \t]*(?:\n|\Z)", "", text)
     label = None
     for part in (part.strip() for part in re.split(r"\n\s*\n", text.strip())):
@@ -193,6 +199,7 @@ def split_tail(text):
     (text, "") otherwise. A line of valid JSON never starts with a label or a divider."""
     for start in _TAIL_START_RE.finditer(text):
         head, tail = text[:start.start()], text[start.start():]
-        if head.strip() and _is_spoken(tail):
+        in_code = len(_FENCE_RE.findall(head)) % 2
+        if head.strip() and not in_code and _is_spoken(tail):
             return head, tail.strip()
     return text, ""
