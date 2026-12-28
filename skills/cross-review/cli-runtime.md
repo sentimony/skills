@@ -314,7 +314,7 @@ Codex run:
       -C <repo> -o <run-dir>/review.md -
 
 Both Codex commands also carry `-c service_tier="default"` after the effort, or `"fast"` with
-`--fast`.
+`--fast`, and then `-c features.hooks=false`.
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
