@@ -2695,6 +2695,13 @@ class VoiceTests(RunnerTestCase):
         self.assertIn("starting reviewer codex · model %s (default) · effort %s (default) · round 1"
                       % (CODEX_MODEL, CODEX_EFFORT), err)
 
+    def test_a_resume_of_an_old_run_names_its_values_as_given(self):
+        for sources, mark in ((None, "given"), ({"model": "default", "effort": "given"}, "default")):
+            with redirect_stderr(io.StringIO()) as err:
+                cr._announce("codex", self.repo, "m", "low", True, 2, sources, True)
+            self.assertEqual(err.getvalue(), "cross-review: resuming reviewer codex · model m (%s) · "
+                             "effort low (given) · fast · round 2\n" % mark)
+
     def test_a_failed_review_is_told_too(self):
         connect(self.home)
         with self.assertRaises(cr.CrossReviewError), redirect_stderr(io.StringIO()):

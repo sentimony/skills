@@ -2091,8 +2091,9 @@ def _require_cli(reviewer: str) -> str:
 def _announce(reviewer: str, repo: Path, model: str, effort: str, fast: bool, round_no: int,
               sources, resumed: bool) -> None:
     """Name the effective reviewer on stderr before its CLI starts."""
+    # Headers before value_source count every value as given, as a followup round does.
     sources = sources if isinstance(sources, dict) else {}
-    marks = {key: " (%s)" % sources[key] if sources.get(key) in ("given", "default") else ""
+    marks = {key: " (%s)" % ("default" if sources.get(key) == "default" else "given")
              for key in ("model", "effort")}
     print("cross-review: %s reviewer %s · model %s%s · effort %s%s%s · round %d"
           % ("resuming" if resumed else "starting", reviewer, model, marks["model"], effort,

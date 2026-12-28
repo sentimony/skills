@@ -28,7 +28,7 @@ _COMMAND_RE = re.compile(
 MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
 _LABELS = (MARK, "Підсумок для Читанки:", "Підсумок для Лесі:")
 _FENCE_RE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
-_TAIL_START_RE = re.compile(r"^(?:-{3,}[ \t]*$|%s)" % "|".join(_LABELS), re.M)
+_TAIL_START_RE = re.compile(r"^(?:-{3,}[ \t\r]*$|%s)" % "|".join(_LABELS), re.M)
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
          "antigravity": "Antigravity", "pi": "Pi", "opencode": "OpenCode"}
@@ -174,7 +174,7 @@ def _inside_fence(text):
         fence, rest = match.groups()
         if not opened:
             opened = fence
-        elif fence[0] == opened[0] and len(fence) >= len(opened) and not rest.strip(" \t"):
+        elif fence[0] == opened[0] and len(fence) >= len(opened) and not rest.strip(" \t\r"):
             opened = ""
     return opened != ""
 
@@ -184,7 +184,7 @@ def _is_spoken(text):
     the adapter, it takes no paragraph that holds a code fence."""
     if "```" in text or "~~~" in text:
         return False
-    text = re.sub(r"\A\s*-{3,}[ \t]*(?:\n|\Z)", "", text)
+    text = re.sub(r"\A\s*-{3,}[ \t\r]*(?:\n|\Z)", "", text)
     label = None
     for part in (part.strip() for part in re.split(r"\n\s*\n", text.strip())):
         # A label may stand alone, with its words in the next paragraph.

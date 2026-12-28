@@ -172,6 +172,8 @@ class VoiceStatusTests(unittest.TestCase):
                     answered, spoken = vs.split_tail(head + tail)
                     self.assertEqual(answered.strip(), head)
                     self.assertTrue(spoken.endswith("Готово."))
+                    crlf = (head + tail).replace("\n", "\r\n")
+                    self.assertEqual(vs.split_tail(crlf)[0].strip(), head.replace("\n", "\r\n"))
             for end in ("", "\n", "\n\n---\n", "\n\n\N{NEPTUNE}", "\n\nAnother paragraph.",
                         "\n\N{NEPTUNE} Готово.\n\nAdditional findings.",
                         "\n\n```text\n\N{NEPTUNE} Приклад.\n```",
