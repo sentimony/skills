@@ -19,7 +19,7 @@ except ImportError:  # Python before 3.11
     tomllib = None
 
 _BUNDLED = "/Chytanka.app/Contents/Resources/agent-stop.py"
-_KEY_RE = re.compile(r"(.+):user_prompt_submit:(\d+):(\d+)", re.S)
+_KEY_RE = re.compile(r"(.+):user_prompt_submit:(\d{1,4}):(\d{1,4})", re.S)
 # The command Chytanka installs, alone or behind its "[ ! -f <adapter> ] || " guard.
 _COMMAND_RE = re.compile(
     r"(?:\[ ! -f (?P<guard>'(?:[^']|'\\'')+') \] \|\| )?"
@@ -69,14 +69,17 @@ def _hooks(env):
 
 
 def _adapter(env):
-    """The adapter of the installed app, or None unless its Codex hook has a trust record and is
-    on. Python before 3.11 cannot read config.toml, so nothing is spoken there."""
+    """The adapter of the installed app, or None unless hooks are on in Codex and its own hook
+    there has a trust record and is on. Python before 3.11 cannot read config.toml, so nothing is spoken there."""
     source, adapters = _hooks(env)
     if not adapters or tomllib is None:
         return None
     try:
         with open(_codex_home(env) / "config.toml", "rb") as stream:
-            records = tomllib.load(stream)["hooks"]["state"].items()
+            config = tomllib.load(stream)
+        if config.get("features", {}).get("hooks", True) is not True:
+            return None
+        records = config["hooks"]["state"].items()
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
     for key, record in records:
