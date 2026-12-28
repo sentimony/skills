@@ -476,7 +476,8 @@ asks for a voice summary and a `PreToolUse` guard that denies one file: without 
 neither did, and the guard denied the read in both. `-c features.hooks=false` removed the
 summary too, but the guard did not run and the file was read, so the runner does not use it.
 A session that already holds a turn with the summary can go on imitating it on resume, so
-start a fresh `run`. UNASSESSED: hooks that run without a trust record in `config.toml`,
+start a fresh `run`. A trust record rewritten by hand in another TOML form, such as an inline
+table, is not found, and its hook stays on. UNASSESSED: hooks that run without a trust record in `config.toml`,
 such as managed ones; the runner does not switch them off.
 
 ## Launch from the host

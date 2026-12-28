@@ -448,9 +448,10 @@ def _codex_untrusted_override(paths) -> str:
     return "projects={%s}" % ", ".join(entries)
 
 
-# A table header of the trust record Codex keeps for each hook in config.toml.
+# A table header of the trust record Codex keeps for each hook in config.toml, in the form
+# Codex writes it; TOML also allows whitespace around the brackets and dots.
 _CODEX_HOOK_STATE_RE = re.compile(
-    r"""^\s*\[hooks\.state\.("(?:[^"\\]|\\.)*"|'[^']*')\]\s*(?:#.*)?$""")
+    r"""^\s*\[\s*hooks\s*\.\s*state\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\]\s*(?:#.*)?$""")
 
 
 def codex_prompt_hooks(env: Optional[Mapping[str, str]] = None) -> list:

@@ -308,7 +308,7 @@ class CodexPromptHookTests(unittest.TestCase):
         '[hooks.state."/h/.codex/hooks.json:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:a"\n'
         '[hooks.state."/h/.codex/hooks.json:pre_tool_use:0:0"]\ntrusted_hash = "sha256:b"\n'
         '[hooks.state."/h/.codex/hooks.json:stop:0:0"]\ntrusted_hash = "sha256:c"\n'
-        "[hooks.state.'/h/a \\ b/config.toml:user_prompt_submit:1:2'] # literal key\n"
+        "[ hooks.state . '/h/a \\ b/config.toml:user_prompt_submit:1:2' ] # literal key\n"
         '[projects."/x:user_prompt_submit:0:0"]\ntrust_level = "trusted"\n')
     KEYS = ["/h/.codex/hooks.json:user_prompt_submit:0:0",
             "/h/a \\ b/config.toml:user_prompt_submit:1:2"]
