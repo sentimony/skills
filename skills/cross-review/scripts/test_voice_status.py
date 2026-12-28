@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,8 @@ ADAPTER_PATH = "Applications/Chytanka.app/Contents/Resources/agent-stop.py"
 def connect(home, other_first=True, body=ADAPTER):
     """A home that is a Codex home too, with a connected Chytanka hook, a hook that checks
     prompts, and a guard. Returns the trust key of the Chytanka hook."""
+    if vs.tomllib is None:
+        raise unittest.SkipTest("nothing is spoken before Python 3.11")
     adapter = Path(home) / ADAPTER_PATH
     adapter.parent.mkdir(parents=True)
     adapter.write_text(body, encoding="utf-8")
@@ -112,11 +115,21 @@ class VoiceStatusTests(unittest.TestCase):
                              ("a = '''\n" + header + trusted + "[b]\n'''\n", False),
                              ('a = """\n\\"""\n' + header + trusted + '"""\n', False),
                              ("a = '''\nx\n'''\nb = \"\"\"\ny\"\"\"\n" + header + trusted, True),
+                             ('# """\na = """\n' + header + trusted + '[b]\n"""\n', False),
+                             (header + trusted + '# """\nenabled = false\n# """\n', False),
+                             ("hooks.state = {%s = {trusted_hash = 'x'}}\n" % json.dumps(key), True),
+                             ("not TOML", False), ("hooks = 1\n", False), ("hooks.state = 1\n", False),
                              (header + "[other]\n" + trusted, False),
                              (header.replace(":1:0", ":0:0") + trusted, False),
                              (header.replace("hooks.json:", "other.json:") + trusted, False)):
             config.write_text(text)
             self.assertEqual(vs.speak("Текст.", "codex", "voice", "turn", self.env), speaks, text)
+
+    def test_without_a_toml_reader_the_hook_is_off_and_nothing_is_spoken(self):
+        key = connect(self.home)
+        with unittest.mock.patch.object(vs, "tomllib", None):
+            self.assertEqual(vs.codex_flags(self.env), self.flags(self.home, key))
+            self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
 
     def test_speak_hands_one_stop_event_to_the_adapter(self):
         connect(self.home)
@@ -159,7 +172,8 @@ class VoiceStatusTests(unittest.TestCase):
             for end in ("", "\n", "\n\n---\n", "\n\n\N{NEPTUNE}", "\n\nAnother paragraph.",
                         "\n\N{NEPTUNE} Готово.\n\nAdditional findings.",
                         "\n\n```text\n\N{NEPTUNE} Приклад.\n```",
-                        "\n\n~~~\nText.\n\n\N{NEPTUNE} Приклад."):
+                        "\n\n~~~\nText.\n\n\N{NEPTUNE} Приклад.",
+                        "\n\n````text\n```\n\n\N{NEPTUNE} Приклад."):
                 with self.subTest(head=head, end=end):
                     self.assertEqual(vs.split_tail(head + end), (head + end, ""))
         self.assertEqual(vs.split_tail("\N{NEPTUNE} Готово."), ("\N{NEPTUNE} Готово.", ""))

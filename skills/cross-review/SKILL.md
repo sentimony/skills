@@ -446,11 +446,11 @@ Limits:
   instructions) is not loaded even when the user trusts that path. Every hook of the user
   keeps running on the brief, one that checks prompts included, except the
   `UserPromptSubmit` hook of Chytanka, which would add a spoken paragraph to the review.
-- **Spoken statuses.** The runner reads the user's Codex `hooks.json` and the `hooks.state`
-  tables of `config.toml` to see that Chytanka is connected: its hook in the exact form the app
-  installs, with a trust record and not switched off. Only then
-  it runs the adapter inside the installed app and no other script, with `HOME` as its whole environment and a status of its own:
-  the reviewer, model, effort, round, and numbers of findings, never text of the review.
+- **Spoken statuses.** The runner reads the user's Codex `hooks.json` and `config.toml` to see
+  that Chytanka is connected: its hook in the exact form the app installs, with a trust record
+  and not switched off. Only then it runs the adapter inside the installed app and no other
+  script, with `HOME` as its whole environment and a status of its own: the reviewer, model,
+  effort, round, and numbers of findings, never text of the review.
 - **agy.** The reviewer has no read-only flag: the runner relies on headless
   `agy`, which denies file writes, reads outside the repository, and commands, but runs
   every command in the user's global `permissions.allow` of `agy` settings without

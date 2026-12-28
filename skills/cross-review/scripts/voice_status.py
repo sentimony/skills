@@ -1,9 +1,9 @@
 """Spoken statuses of a delegated run for Chytanka, a macOS app that reads short agent
 summaries aloud in Ukrainian.
 
-A status never travels through the answer of the other agent. The user's connected Chytanka
-hook names its adapter; the runner gives that adapter a Stop event of its own, so the app's
-switches, voices, and queue decide what is heard. Without the hook everything here is silent.
+A status never travels through the answer of the other agent. When the user has connected the
+app to Codex, the runner gives the app's own adapter a Stop event of its own, so the app's
+switches, voices, and queue decide what is heard. Otherwise everything here is silent.
 """
 
 import json
@@ -13,13 +13,11 @@ import shlex
 import subprocess
 from pathlib import Path
 
-# A table header of the trust record Codex keeps for each hook in config.toml, in the form
-# Codex writes it; TOML also allows whitespace around the brackets and dots.
-_HOOK_STATE_RE = re.compile(
-    r"""^\s*\[\s*hooks\s*\.\s*state\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\]\s*(?:#.*)?$""")
-_MULTILINE_RE = re.compile(r'"""(?:\\.|[^\\])*?"""|' + r"'''.*?'''", re.S)
-# The lines of a record that leaves its hook trusted and on.
-_ON_RE = re.compile(r"""\s*(?:trusted_hash\s*=\s*(?:"[^"\\]+"|'[^']+')|enabled\s*=\s*true)\s*(?:#.*)?""")
+try:
+    import tomllib
+except ImportError:  # Python before 3.11
+    tomllib = None
+
 _BUNDLED = "/Chytanka.app/Contents/Resources/agent-stop.py"
 _KEY_RE = re.compile(r"(.+):user_prompt_submit:(\d+):(\d+)", re.S)
 # The command Chytanka installs, alone or behind its "[ ! -f <adapter> ] || " guard.
@@ -29,7 +27,7 @@ _COMMAND_RE = re.compile(
 
 MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
 _LABELS = (MARK, "Підсумок для Читанки:", "Підсумок для Лесі:")
-_FENCE_RE = re.compile(r"^ {0,3}(?:```|~~~)", re.M)
+_FENCE_RE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 _TAIL_START_RE = re.compile(r"^(?:-{3,}[ \t]*$|%s)" % "|".join(_LABELS), re.M)
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
@@ -70,39 +68,22 @@ def _hooks(env):
     return source, adapters
 
 
-def _records(env):
-    """{key: the lines of its table} for the hook records in config.toml."""
-    try:
-        text = (_codex_home(env) / "config.toml").read_text("utf-8", errors="replace")
-    except OSError:
-        return {}
-    records, lines = {}, None
-    # The text of a multi-line string is no table, whatever its lines look like.
-    for line in _MULTILINE_RE.sub('""', text).splitlines():
-        header = _HOOK_STATE_RE.match(line)
-        if header:
-            key = header.group(1)
-            try:
-                lines = records.setdefault(json.loads(key) if key[0] == '"' else key[1:-1], [])
-            except ValueError:
-                lines = None
-        elif line.lstrip().startswith("["):
-            lines = None
-        elif lines is not None:
-            lines.append(line)
-    return records
-
-
 def _adapter(env):
     """The adapter of the installed app, or None unless its Codex hook has a trust record and is
-    on. A record with any setting unknown here counts as off."""
+    on. Python before 3.11 cannot read config.toml, so nothing is spoken there."""
     source, adapters = _hooks(env)
-    for key, lines in _records(env).items() if adapters else ():
+    if not adapters or tomllib is None:
+        return None
+    try:
+        with open(_codex_home(env) / "config.toml", "rb") as stream:
+            records = tomllib.load(stream)["hooks"]["state"].items()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+    for key, record in records:
         match = _KEY_RE.fullmatch(key)
         adapter = adapters.get((int(match.group(2)), int(match.group(3)))) if match else None
-        settings = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
-        if (adapter is None or not all(_ON_RE.fullmatch(line) for line in settings)
-                or not any(line.lstrip().startswith("trusted_hash") for line in settings)):
+        if (adapter is None or not isinstance(record, dict) or not record.get("trusted_hash")
+                or record.get("enabled", True) is not True):
             continue
         try:
             if os.path.samefile(match.group(1), source):
@@ -179,6 +160,22 @@ def decided(accepted, rejected, fixed):
     return "Зауваження: %s." % ", ".join(named)
 
 
+def _inside_fence(text):
+    """True when a Markdown code block is still open at the end of the text; the adapter of the
+    app decides the same way."""
+    opened = ""
+    for line in text.split("\n"):
+        match = _FENCE_RE.match(line)
+        if not match:
+            continue
+        fence, rest = match.groups()
+        if not opened:
+            opened = fence
+        elif fence[0] == opened[0] and len(fence) >= len(opened) and not rest.strip(" \t"):
+            opened = ""
+    return opened != ""
+
+
 def _is_spoken(text):
     """True when text is only the paragraphs a voice hook asks for, after their divider. Like
     the adapter, it takes no paragraph that holds a code fence."""
@@ -199,7 +196,6 @@ def split_tail(text):
     (text, "") otherwise. A line of valid JSON never starts with a label or a divider."""
     for start in _TAIL_START_RE.finditer(text):
         head, tail = text[:start.start()], text[start.start():]
-        in_code = len(_FENCE_RE.findall(head)) % 2
-        if head.strip() and not in_code and _is_spoken(tail):
+        if head.strip() and _is_spoken(tail) and not _inside_fence(head):
             return head, tail.strip()
     return text, ""

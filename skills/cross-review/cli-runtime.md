@@ -501,9 +501,9 @@ review, never through it: no artifact of the run holds a word of a status.
    Code and Pi have their own.
 3. The numbers come from the runner's reading of `review.md`. `Звіт неповний` means that the
    result lacks a required part.
-4. The runner speaks only when `config.toml` holds a `[hooks.state."<key>"]` table of that hook
-   with a `trusted_hash` and nothing else but `enabled = true`; any other setting or TOML form
-   means silence. The hash is not recomputed, so `hooks.json` is not trusted for the script:
+4. The runner speaks only when `hooks.state` in `config.toml` holds a trust record of that hook
+   that is not switched off. It reads the file with `tomllib`, so before Python 3.11 nothing is
+   spoken. The hash is not recomputed, so `hooks.json` is not trusted for the script:
    the only one that ever runs is `agent-stop.py` of the app installed in `/Applications` or
    `~/Applications`.
 5. A missing app or a failing adapter changes neither the outcome nor the exit code.
