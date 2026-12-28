@@ -276,7 +276,9 @@ The reviewer gets an environment allowlist, not the host environment; add a miss
 authentication variable with `--pass-env NAME`. A review can take ten minutes or more and
 the runner sets no timeout: start it with the host's background mechanism and wait for the
 actual exit. A Codex host requests escalation for this one command up front. A background
-job that has not exited has produced no review. The runner prints the run directory, the
+job that has not exited has produced no review. Before the CLI starts, the runner names the
+reviewer, model, effort (each `given` or `default`), and round on stderr: show the user that
+line as soon as it is there. The runner prints the run directory, the
 artifact paths, and last the result block of step 7; `usage.json` keeps the token split,
 skills, and totals.
 
@@ -346,7 +348,10 @@ When the intake skill is unavailable, follow "Intake without a skill" in
 [rounds.md](rounds.md). Every completed intake writes the count line `Review intake: <skill or host> - <number of decisions>`.
 For example, host intake that made one decision ends with `Review intake: host - 1`.
 When the owner skips intake,
-report the explicit skip instead. Derive fixes, dispositions and round decisions from the
+report the explicit skip instead. After the intake and its fixes, run once per round
+`cross_review.py voice --run-dir <run-dir> --accepted <n> --rejected <n> --fixed <n>`: it speaks
+the author's decisions when the user has Chytanka connected and does nothing otherwise
+("Spoken statuses" in [cli-runtime.md](cli-runtime.md)). Derive fixes, dispositions and round decisions from the
 intake record. In a follow-up report, `Rejected by host: <IDs>` includes only rejections
 made on the host's own judgment, without an intake-skill attribution. Keep the run
 directory, target fingerprint and reviewer session with the review record.
@@ -438,12 +443,13 @@ Limits:
   the reviewed repository's code, such as its tests. The reviewer runs with the reviewed
   repository and its related Git paths (worktree root, main worktree root, Git directory
   location) forced untrusted, so the project `.codex/config.toml` (MCP servers, developer
-  instructions) is not loaded even when the user trusts that path. The
-  runner reads the table headers of the user's Codex `config.toml` to find the trusted
-  `UserPromptSubmit` hooks and switches only those off for the review: they add text for a
-  reply to a person, and one that asks for a voice summary put it into the review. Every
-  other hook, a `PreToolUse` guard of reads or commands included, keeps running. A
-  `UserPromptSubmit` hook that checks prompts does not run on the brief.
+  instructions) is not loaded even when the user trusts that path. Every hook of the user
+  keeps running on the brief, one that checks prompts included, except the
+  `UserPromptSubmit` hook of Chytanka, which would add a spoken paragraph to the review.
+- **Spoken statuses.** The runner reads the user's Codex `hooks.json` and the table headers of
+  `config.toml` to find a trusted Chytanka hook in the exact form the app installs. Only then
+  it runs that hook's adapter, with `HOME` as its whole environment and a status of its own:
+  the reviewer, model, effort, round, and numbers of findings, never text of the review.
 - **agy.** The reviewer has no read-only flag: the runner relies on headless
   `agy`, which denies file writes, reads outside the repository, and commands, but runs
   every command in the user's global `permissions.allow` of `agy` settings without

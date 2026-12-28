@@ -23,6 +23,8 @@ import uuid
 from pathlib import Path
 from typing import Mapping, Optional
 
+import voice_status
+
 DEPTH_VAR = "CROSS_REVIEW_DEPTH"
 
 # Reviewer agents. Adding one means one entry here plus its command builder,
@@ -446,49 +448,6 @@ def _codex_untrusted_override(paths) -> str:
     if not entries:
         raise CrossReviewError(EXIT_INVALID_INPUT, "no repository path to mark untrusted")
     return "projects={%s}" % ", ".join(entries)
-
-
-# A table header of the trust record Codex keeps for each hook in config.toml, in the form
-# Codex writes it; TOML also allows whitespace around the brackets and dots.
-_CODEX_HOOK_STATE_RE = re.compile(
-    r"""^\s*\[\s*hooks\s*\.\s*state\s*\.\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\]\s*(?:#.*)?$""")
-
-
-def codex_prompt_hooks(env: Optional[Mapping[str, str]] = None) -> list:
-    """Keys of the user's trusted UserPromptSubmit hooks, from the headers of config.toml.
-
-    Codex runs a user hook only with a trust record, "<source>:<event>:<group>:<index>", so
-    the record names every such hook wherever it is defined. Only table headers are read.
-    """
-    env = os.environ if env is None else env
-    home = env.get("CODEX_HOME") or os.path.join(env.get("HOME") or os.path.expanduser("~"), ".codex")
-    try:
-        text = (Path(home) / "config.toml").read_text("utf-8", errors="replace")
-    except OSError:
-        return []
-    keys = []
-    for line in text.splitlines():
-        match = _CODEX_HOOK_STATE_RE.match(line)
-        if not match:
-            continue
-        key = match.group(1)
-        try:
-            key = json.loads(key) if key[0] == '"' else key[1:-1]
-        except ValueError:
-            continue
-        if re.search(r":user_prompt_submit:\d+:\d+\Z", key) and key not in keys:
-            keys.append(key)
-    return keys
-
-
-def _codex_prompt_hook_flags(keys) -> list:
-    """Switch off only these hooks for one run: they add text for a reply to a person, such as
-    a request for a voice summary, which no brief outweighs. Codex merges the table into the
-    user's own, so hooks of other events, a PreToolUse guard among them, keep running."""
-    if not keys:
-        return []
-    return ["-c", "hooks.state={%s}" % ", ".join(
-        "%s={enabled=false}" % json.dumps(key, ensure_ascii=False) for key in keys)]
 
 
 TARGET_KINDS = ("range", "tree", "working-tree")
@@ -1310,7 +1269,7 @@ def render_summary(review: str, mode: str, usage: Optional[Mapping],
 
 def build_run_command(reviewer: str, repo: Path, run_dir: Path,
                       model: str, effort: str, session_id: str,
-                      untrusted=None, fast: bool = False, prompt_hooks=None) -> list:
+                      untrusted=None, fast: bool = False) -> list:
     """Build the argv for a fresh review run.
 
     Codex reads the brief from stdin ("-") and writes the final message to
@@ -1318,8 +1277,7 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
     and uses the runner-generated session_id; so does Pi. Antigravity and OpenCode read
     the brief from stdin, run with cwd=repo, and report their own session id, so
     session_id is unused. untrusted lists the paths forced to an untrusted Codex project;
-    None computes them from repo. fast asks Codex for its fast service tier. prompt_hooks
-    lists the UserPromptSubmit hooks to switch off; None reads them from the Codex config.
+    None computes them from repo. fast asks Codex for its fast service tier.
     """
     _validate_common(reviewer, model, effort)
     _require_fast(reviewer, fast)
@@ -1333,11 +1291,9 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
     if reviewer == "codex":
         if untrusted is None:
             untrusted = codex_untrusted_paths(repo)
-        if prompt_hooks is None:
-            prompt_hooks = codex_prompt_hooks()
         return (["codex", "exec", "--json"] + list(_CODEX_RUN_SANDBOX)
                 + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)]) + _codex_prompt_hook_flags(prompt_hooks)
+                + list(_CODEX_TIER[bool(fast)]) + voice_status.codex_flags()
                 + ["-c", _codex_untrusted_override(untrusted),
                    "-C", str(repo), "-o", str(Path(run_dir) / "review.md"), "-"])
 
@@ -1352,14 +1308,14 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
 
 def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
                          model: str, effort: str, session_id: str,
-                         untrusted=None, fast: bool = False, prompt_hooks=None) -> list:
+                         untrusted=None, fast: bool = False) -> list:
     """Build the argv for a follow-up in an existing reviewer session.
 
     The caller runs it with cwd=repo. Codex resume has no -s/-C flags and would
     inherit a permissive sandbox, so read-only is forced through -c sandbox_mode.
     Never uses --last: the session is always the explicit id. Pi resumes with --session,
-    which fails on an unknown id, while --session-id would start a new session. untrusted,
-    fast and prompt_hooks work as in build_run_command.
+    which fails on an unknown id, while --session-id would start a new session. untrusted
+    and fast work as in build_run_command.
     """
     _validate_common(reviewer, model, effort, _RESUME_EFFORTS)
     _require_fast(reviewer, fast)
@@ -1376,11 +1332,9 @@ def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
     if reviewer == "codex":
         if untrusted is None:
             untrusted = codex_untrusted_paths(repo)
-        if prompt_hooks is None:
-            prompt_hooks = codex_prompt_hooks()
         return (["codex", "exec", "resume", "--json", "-m", model,
                  "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)]) + _codex_prompt_hook_flags(prompt_hooks)
+                + list(_CODEX_TIER[bool(fast)]) + voice_status.codex_flags()
                 + list(_CODEX_RESUME_SANDBOX)
                 + ["-c", _codex_untrusted_override(untrusted)]
                 + ["-o", str(Path(run_dir) / "review.md"), session_id, "-"])
@@ -2134,6 +2088,46 @@ def _require_cli(reviewer: str) -> str:
     return executable
 
 
+def _announce(reviewer: str, repo: Path, model: str, effort: str, fast: bool, round_no: int,
+              sources, resumed: bool) -> None:
+    """Name the effective reviewer on stderr before its CLI starts."""
+    sources = sources if isinstance(sources, dict) else {}
+    marks = {key: " (%s)" % sources[key] if sources.get(key) in ("given", "default") else ""
+             for key in ("model", "effort")}
+    print("cross-review: %s reviewer %s · model %s%s · effort %s%s%s · round %d"
+          % ("resuming" if resumed else "starting", reviewer, model, marks["model"], effort,
+             marks["effort"], " · fast" if fast else "", round_no), file=sys.stderr, flush=True)
+
+
+def _say(reviewer: str, repo: Path, round_no: int, run_dir: Path, event: str, text: str,
+         env: Mapping[str, str]) -> None:
+    """Send the reviewer's status to Chytanka, apart from every artifact of the run."""
+    voice_status.speak("%s %s" % (voice_status.opening(reviewer, "cross-review", round_no), text),
+                       reviewer, "cross-review:%s:%s" % (reviewer, repo),
+                       "%s:%s" % (run_dir, event), env)
+
+
+def _result_status(run_dir: Path, mode: str) -> str:
+    """What the reviewer found, for its spoken status."""
+    try:
+        review = (run_dir / "review.md").read_text("utf-8", "replace")
+        findings = read_findings(review)
+        lacking = missing_result_fields(review, mode) if mode in VERDICT_AXES else []
+        verdicts = read_verdicts(review, mode) if mode in VERDICT_AXES else {}
+    except Exception:  # a status must never change the review outcome
+        return "Рев'ю завершено."
+    severities = [item["severity"] for item in findings]
+    text = voice_status.found([(name, severities.count(name)) for name in SEVERITIES]
+                              + [("без рівня", severities.count(None))])
+    if lacking:
+        return (text + " Звіт неповний.").strip()
+    if text:
+        return text
+    if verdicts and all(value == "PASS" for value in verdicts.values()):
+        return "Зауважень немає."
+    return "Рев'ю завершено."
+
+
 def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: bytes,
              env: Mapping[str, str], build, session_id: Optional[str],
              extra_header: Optional[dict] = None,
@@ -2157,6 +2151,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
     proc = None
     raw_name = RAW_OUTPUTS.get(reviewer)
     raw_settled = False
+    announced = finished = False
     try:
         for name in ARTIFACTS:
             fds[name] = _create_private_file(paths[name])
@@ -2180,6 +2175,11 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
 
         argv = build(run_dir)
         stdout_fd = fds["run.log"] if raw_name is None else fds[raw_name]
+        resumed = previous_run is not None
+        _announce(reviewer, repo, model, effort, fast, round_no, header.get("value_source"), resumed)
+        _say(reviewer, repo, round_no, run_dir, "start", voice_status.started(
+            model, effort, "уточнення рев'ю" if resumed else "рев'ю", fast), env)
+        announced = True
         with open(paths["brief.md"], "rb") as stdin:
             try:
                 proc = subprocess.Popen(argv, stdin=stdin, stdout=stdout_fd,
@@ -2283,6 +2283,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         if not review.strip():
             raise CrossReviewError(EXIT_EMPTY_RESULT, "%s returned an empty review" % reviewer,
                                    run_dir)
+        finished = True
         return run_dir
     except (KeyboardInterrupt, _Terminated):
         if proc is not None and proc.poll() is None:
@@ -2308,6 +2309,8 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
     finally:
         for fd in fds.values():
             os.close(fd)
+        if announced and not finished:
+            _say(reviewer, repo, round_no, run_dir, "end", "Рев'ю не завершено.", env)
 
 
 def _try_log(fds: dict, line: str) -> None:
@@ -2521,6 +2524,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         session_id, extra, pass_env=pass_env, round_no=round_no, rounds_run=followup,
         mode=mode, fast=fast)
     _write_summary(run_dir, mode, _used_skill(extra))
+    _say(reviewer, repo, round_no, run_dir, "end",
+         _result_status(run_dir, mode) + " Передаю результат автору.", env)
     if extra.get("review_skill") or reviewer == "agy":
         # Exit 0 only means a non-empty answer; name what the host must ask for in a resume.
         try:
@@ -2573,7 +2578,29 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous,
         mode=mode, fast=fast)
     _write_summary(run_dir, mode, review_skill, answer=True)
+    _say(reviewer, repo, meta.get("round") or 1, run_dir, "end",
+         "Відповідь готова. Передаю результат автору.", env)
     return run_dir
+
+
+def say_decisions(run_dir: Path, accepted: int, rejected: int, fixed: int,
+                  env: Mapping[str, str]) -> None:
+    """Speak what the author decided about the findings of a round, in the author's own voice."""
+    ensure_not_nested(env)
+    if min(accepted, rejected, fixed) < 0:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "the numbers of findings cannot be negative")
+    run_dir = Path(run_dir).absolute()
+    meta = _load_run_header(run_dir, EXIT_INVALID_INPUT, "speak about")
+    # The host's session id gives this status the voice of the host's own summaries.
+    agent, voice = "codex", env.get("CODEX_THREAD_ID")
+    if env.get("CLAUDE_CODE_SESSION_ID"):
+        agent, voice = "claude-code", env["CLAUDE_CODE_SESSION_ID"]
+    text = "Автор, cross-review, раунд %d. %s" % (
+        meta.get("round") or 1, voice_status.decided(accepted, rejected, fixed))
+    sent = voice_status.speak(text, agent, voice or "cross-review:author:%s" % meta["repo"],
+                              "%s:decisions:%d:%d:%d" % (run_dir, accepted, rejected, fixed), env)
+    print("cross-review: voice: %s" % (text if sent else "Chytanka is not connected to Codex"),
+          file=sys.stderr)
 
 
 def _used_skill(meta: Mapping) -> Optional[str]:
@@ -2699,7 +2726,14 @@ def _main(argv, env) -> int:
         resume.add_argument("--run-dir", required=True, type=Path)
         resume.add_argument("--prompt", required=True)
         resume.add_argument("--pass-env", action="append", default=[], metavar="NAME")
+        voice = sub.add_parser("voice", help="speak the author's decisions about a round")
+        voice.add_argument("--run-dir", required=True, type=Path)
+        for name in ("accepted", "rejected", "fixed"):
+            voice.add_argument("--" + name, type=int, default=0, metavar="N")
         args = parser.parse_args(argv)
+        if args.command == "voice":
+            say_decisions(args.run_dir, args.accepted, args.rejected, args.fixed, env)
+            return EXIT_OK
         if args.command == "run":
             run_dir = run_review(_LEGACY_AGENTS.get(args.agent, args.agent), args.repo, args.brief, args.model,
                                  args.effort, env, target=args.target,

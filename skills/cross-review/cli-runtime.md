@@ -213,6 +213,8 @@ Findings are read from the `Findings` section of `review.md` (the whole text wit
 numbered lists, bold labels, and an ID and a severity on one line allowed; a finding marked
 `resolved` is the status of an earlier one and is not counted.
 
+The `voice` command speaks the author's decisions about a round; see "Spoken statuses".
+
 ## Artifacts
 
 Each `run` or `resume` creates a new private directory
@@ -314,8 +316,8 @@ Codex run:
       -C <repo> -o <run-dir>/review.md -
 
 Both Codex commands also carry `-c service_tier="default"` after the effort, or `"fast"` with
-`--fast`, and then the `hooks.state` override of the table below when the user has a trusted
-`UserPromptSubmit` hook.
+`--fast`, and then the `hooks.state` override of the table below when the user has Chytanka
+connected to Codex.
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
@@ -389,7 +391,7 @@ What each safety flag does:
 | `-s read-only` | Codex sandbox forbids writes for the run |
 | `-c sandbox_mode="read-only"` | `exec resume` has no `-s` and otherwise inherits the user's global sandbox, which can be `danger-full-access` |
 | `-c projects={...trust_level="untrusted"}` | marks the reviewed repository untrusted even when the user's `~/.codex/config.toml` trusts it or the main repository of its worktree, so Codex loads no project `.codex/config.toml` from it: no MCP servers or `developer_instructions`; project hooks also need persisted hook trust, which the runner never bypasses |
-| `-c hooks.state={"<source>:user_prompt_submit:<group>:<index>"={enabled=false}, ...}` | switches off only the user's trusted `UserPromptSubmit` hooks: one that asks for a voice summary put it into the review, and a brief that forbids it did not help. The keys come from the `[hooks.state."..."]` headers of `<CODEX_HOME or ~/.codex>/config.toml`; Codex merges the override into the user's table, so the trust and the run of every other hook, such as a `PreToolUse` guard, stay |
+| `-c hooks.state={"<source>:user_prompt_submit:<group>:<index>"={enabled=false}}` | switches off one hook, the `UserPromptSubmit` hook of Chytanka: it asks for a spoken paragraph inside the review, and a brief that forbids it did not help. The hook is found by its command in `<CODEX_HOME or ~/.codex>/hooks.json` and its trust key in the `[hooks.state."..."]` headers of `config.toml`; Codex merges the override into the user's table, so every other hook, another `UserPromptSubmit` hook or a `PreToolUse` guard included, keeps its trust and runs |
 | `-o <run-dir>/review.md` | keeps only the final answer, separate from progress output |
 | `-` | brief or follow-up arrives on stdin |
 | `--tools "Read,Grep,Glob"` | the only built-in tools loaded into the Claude session |
@@ -470,15 +472,39 @@ the reviewed repository is forced untrusted. Project hooks did not run in the pr
 Codex requires persisted hook trust; that was not tested with hooks the user had already
 trusted.
 
-Observed with Codex 0.180.0 on 2026-12-28, with a trusted user `UserPromptSubmit` hook that
-asks for a voice summary and a `PreToolUse` guard that denies one file: without the
-`hooks.state` override a fresh run and an `exec resume` ended with the summary; with it
-neither did, and the guard denied the read in both. `-c features.hooks=false` removed the
-summary too, but the guard did not run and the file was read, so the runner does not use it.
-A session that already holds a turn with the summary can go on imitating it on resume, so
-start a fresh `run`. A trust record rewritten by hand in another TOML form, such as an inline
-table, is not found, and its hook stays on. UNASSESSED: hooks that run without a trust record in `config.toml`,
-such as managed ones; the runner does not switch them off.
+Observed with Codex 0.180.0 on 2026-12-28, with Chytanka 0.0.11 connected, a second
+`UserPromptSubmit` hook, and a `PreToolUse` guard that denies one file: without the
+`hooks.state` override a fresh run and an `exec resume` ended with the spoken paragraph; with
+it neither did, the second prompt hook ran, and the guard denied the read in both.
+`-c features.hooks=false` removed the paragraph too, but the guard did not run and the file was
+read, so the runner does not use it. A session that already holds a turn with the paragraph can
+go on imitating it on resume, so start a fresh `run`. A trust record rewritten by hand in
+another TOML form, such as an inline table, is not found: Chytanka's hook then stays on and the
+runner speaks no status.
+
+## Spoken statuses
+
+[Chytanka](https://github.com/ihororlovskyi/chytanka) is a macOS app that reads short agent
+summaries aloud in Ukrainian. When its hook is connected to Codex, the runner speaks beside the
+review, never through it: no artifact of the run holds a word of a status.
+
+| When | Text | Voice |
+| --- | --- | --- |
+| before the reviewer CLI starts | `Codex, cross-review, раунд 1. Починаю рев'ю. Модель gpt-6.2-sol, effort medium.` | the reviewer |
+| after `review.md` is settled | `Codex, cross-review, раунд 1. Знайдено два Important. Передаю результат автору.` | the reviewer |
+| the review failed or was interrupted | `Codex, cross-review, раунд 1. Рев'ю не завершено.` | the reviewer |
+| `voice --run-dir <run-dir> --accepted 2 --rejected 1 --fixed 2` | `Автор, cross-review, раунд 1. Зауваження: прийнято два, відхилено одне, виправлено два.` | the host session |
+
+1. `scripts/voice_status.py` runs the adapter named by the hook's own command
+   (`agent-stop.py`) with a `Stop` event that holds only the status. The adapter puts it into the
+   app's queue, so the app's switches, voices, order, and pause apply. A repeat of the same
+   status within a minute is read once.
+2. The switch of Codex CLI in the app governs the statuses of Codex, `agy`, and OpenCode; Claude
+   Code and Pi have their own.
+3. The numbers come from the runner's reading of `review.md`. `Звіт неповний` means that the
+   result lacks a required part.
+4. A missing app, a hook that is not connected or not trusted, or a failing adapter changes
+   neither the outcome nor the exit code.
 
 ## Launch from the host
 
