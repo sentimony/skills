@@ -11,7 +11,7 @@ The address comes only from ~/.sentimony/skills/gh-switch/gitlab-hosts.md, which
 hand (mode 0600) and this module only reads: "<main checkout>/ | API=https://<host>[:port]/api/v4",
 plus "<main checkout>/ | SSH_HOST=<name>" for an SSH host or alias that differs from the API host.
 Every remote of the project must match it before the token is read and again before each request.
-The response body goes to stdout, the status and errors to stderr, both with the token masked.
+The response body, also of an HTTP error, goes to stdout, the status and errors to stderr, both with the token masked.
 Exit codes: 0 success, 2 refused and nothing sent, 5 unreadable Git state, 7 token rejected or of
 another account, 8 HTTP error, 9 no usable reply (for a write the result is unknown).
 """
@@ -306,14 +306,19 @@ def send(url, token, method="GET", body=None):
     except urllib.error.HTTPError as error:
         with error:
             try:
-                reason = short_reason(error.read(65536), token)
+                reply = error.read(BODY_LIMIT + 1)
             except (OSError, http.client.HTTPException):
-                reason = ""
+                reply = b""
+        # A cut body could end inside the token, so it is dropped whole.
+        reply = reply if len(reply) <= BODY_LIMIT else b""
         if 300 <= error.code < 400:
             raise Stop(HTTP, f"GitLab API redirected ({error.code}); the token was not sent further")
         if error.code == 401:
             raise Stop(MISMATCH, "GitLab API rejected GITLAB_TOKEN (401); check or renew the token")
-        raise Stop(HTTP, f"GitLab API returned {error.code}{reason}{unknown if error.code >= 500 else ''}")
+        stop = Stop(HTTP, f"GitLab API returned {error.code}{short_reason(reply, token)}"
+                          f"{unknown if error.code >= 500 else ''}")
+        stop.reply = clean_reply(reply, token)
+        raise stop
     except urllib.error.URLError as error:
         if isinstance(error.reason, ssl.SSLCertVerificationError):
             raise Stop(NETWORK, "the certificate of the GitLab host is not trusted; the token was not sent")
@@ -360,14 +365,19 @@ class Session:
             if user.lower() != login.lower():
                 raise Stop(MISMATCH, mask(f"GITLAB_TOKEN belongs to {user}, expected {login}", token))
             if self._state() != state:
-                raise Stop(CONFIG, "the remotes, the account or the token changed during the check; nothing more was sent")
+                raise Stop(CONFIG, "the remotes, the account or the token changed during the check; "
+                                   "nothing more was sent")
             self.verified = state
         return state
 
     def request(self, method, path, query=(), body=None):
         """Return (status, headers, masked body as bytes)."""
         checked_path(path)
-        _, api, _, token = self.verify()
+        try:
+            _, api, _, token = self.verify()
+        except Stop as stop:
+            stop.reply = b""  # the caller did not ask for the user request
+            raise
         url = f"{api}/{path}" + ("?" + urllib.parse.urlencode(list(query)) if query else "")
         status, headers, reply = send(url, token, method, body)
         return status, headers, clean_reply(reply, token)
@@ -470,6 +480,9 @@ def main(argv=None):
             raise Stop(problem.code, f"INCOMPLETE LIST, {note}: {problem}")
         print(f"gitlab-api: {note}", file=sys.stderr)
     except Stop as stop:
+        # The body of an HTTP error, for example the validation messages of a merge request.
+        sys.stdout.buffer.write(getattr(stop, "reply", b""))
+        sys.stdout.buffer.flush()
         print(f"gitlab-api: {stop}", file=sys.stderr)
         return stop.code
     return 0

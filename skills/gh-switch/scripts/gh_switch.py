@@ -248,8 +248,7 @@ def read_key(text, key, placeholder):
     line_of_key = re.compile(rf"\s*(?:export\s+)?{key}\s*=")
     values = []
     # Lines are data: only the named key's line is inspected, nothing is expanded or executed.
-    for line in text.split("\n"):
-        line = line[:-1] if line.endswith("\r") else line
+    for line in text.replace("\r\n", "\n").split("\n"):
         if not line_of_key.match(line):
             continue
         if not line.startswith(f"{key}="):

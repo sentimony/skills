@@ -424,7 +424,8 @@ class TrustTest(Project):
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",
             "escape": f"GITLAB_TOKEN={OPAQUE}\x1b[0m\n",
-            "return": f"GITLAB_TOKEN={OPAQUE}\rX\n", "returns": f"GITLAB_TOKEN={OPAQUE}\r\r\n", "command": f"GITLAB_TOKEN=$(touch${{IFS}}{marker})\n",
+            "return": f"GITLAB_TOKEN={OPAQUE}\rX\n", "returns": f"GITLAB_TOKEN={OPAQUE}\r\r\n",
+            "last return": f"GITLAB_TOKEN={OPAQUE}\r", "command": f"GITLAB_TOKEN=$(touch${{IFS}}{marker})\n",
             "backtick": f"GITLAB_TOKEN=`touch{marker}`\n", "non-ascii": f"GITLAB_TOKEN={OPAQUE}\u0456\n",
         }
         for name, raw in cases.items():
@@ -543,7 +544,8 @@ class ServerTest(Project):
         FakeGitLab.replies["projects/acme%2Fnotes"] = (200, {}, {"id": 7})
         code, out, err = self.run_api("projects/acme%2Fnotes", "--query", "statistics=true")
         self.assertEqual((code, json.loads(out), err), (0, {"id": 7}, "gitlab-api: GET 200\n"))
-        self.assertEqual(self.paths(), [("GET", "/api/v4/user"), ("GET", "/api/v4/projects/acme%2Fnotes?statistics=true")])
+        self.assertEqual(self.paths(), [
+            ("GET", "/api/v4/user"), ("GET", "/api/v4/projects/acme%2Fnotes?statistics=true")])
 
     def session(self):
         trusted = ssl.create_default_context(cafile=str(self.cert))
@@ -588,7 +590,8 @@ class ServerTest(Project):
         body = json.dumps({"title": "Ідея \"x\" $(id)", "n": 1}, ensure_ascii=False).encode()
         source = self.tmp / "body.json"
         source.write_bytes(body)
-        for method, path, code in (("POST", "projects/1/merge_requests", 201), ("PUT", "projects/1/merge_requests/7", 200),
+        for method, path, code in (("POST", "projects/1/merge_requests", 201),
+                                   ("PUT", "projects/1/merge_requests/7", 200),
                                    ("POST", "projects/1/merge_requests/7/notes", 201)):
             for how in (str(source), "-"):
                 with self.subTest(method=method, path=path, how=how == "-"):
@@ -661,7 +664,7 @@ class ServerTest(Project):
         self.assertEqual((code, json.loads(out)["raw"]), (0, "***"))
         FakeGitLab.replies["projects/1"] = (422, {}, {"message": {"base": ["x" * 180 + OPAQUE, pair]}})
         code, out, err = self.run_api("projects/1")
-        self.assertEqual((code, out), (8, ""))
+        self.assertEqual((code, json.loads(out)["message"]["base"][0][-4:]), (8, "x***"))
         self.assertIn("422", err)
 
     def test_escaped_token_in_a_list_stays_masked(self):
@@ -686,6 +689,17 @@ class ServerTest(Project):
         code, _, err = self.run_api("--method", "POST", "projects/1/issues")
         self.assertEqual(code, 9)
         self.assertIn("the result of this POST is unknown", err)
+
+    def test_error_body_reaches_stdout_only_for_the_requested_call(self):
+        FakeGitLab.replies["projects/1/merge_requests"] = (409, {}, {"message": ["Another open merge request"]})
+        source = self.tmp / "body.json"
+        source.write_text("{}", encoding="utf-8")
+        code, out, err = self.run_api("--method", "POST", "--input", str(source), "projects/1/merge_requests")
+        self.assertEqual((code, json.loads(out)), (8, {"message": ["Another open merge request"]}))
+        self.assertIn("409", err)
+        FakeGitLab.replies["user"] = (500, {}, {"message": "boom"})
+        self.assertEqual(self.run_api("projects/1/merge_requests")[:2], (8, ""))
+        self.assertEqual(self.run_api("--gitlab", script="gh_switch.py")[:2], (8, ""))
 
     def test_other_bytes_of_the_reply_survive(self):
         raw = bytes(range(256))

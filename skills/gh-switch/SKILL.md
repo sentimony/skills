@@ -143,7 +143,7 @@ python3 <skill>/scripts/gitlab_api.py --cwd <dir> --method POST --input <file.js
 - `--query KEY=VALUE` repeats. `--input` takes a JSON body from a file, or from stdin with `-`.
 - `--all-pages` joins the pages of a list into one JSON array. `INCOMPLETE LIST` on stderr and a
   non-zero exit mean that stdout holds only a part.
-- The body goes to stdout, the status and errors to stderr. Print only the fields you need.
+- The body, also of an HTTP error, goes to stdout, the status and errors to stderr. Print only the fields you need.
 - Nothing is retried. When the message says that the result of a write is unknown, read the state in
   GitLab before you repeat it.
 
