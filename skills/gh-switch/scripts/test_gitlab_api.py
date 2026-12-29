@@ -6,8 +6,10 @@ and must not be written to files that outlive a test; a failure names a case, ne
 """
 
 import base64
+import contextlib
 import hashlib
 import http.server
+import io
 import json
 import os
 import shutil
@@ -422,7 +424,7 @@ class TrustTest(Project):
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",
             "escape": f"GITLAB_TOKEN={OPAQUE}\x1b[0m\n",
-            "return": f"GITLAB_TOKEN={OPAQUE}\rX\n", "command": f"GITLAB_TOKEN=$(touch${{IFS}}{marker})\n",
+            "return": f"GITLAB_TOKEN={OPAQUE}\rX\n", "returns": f"GITLAB_TOKEN={OPAQUE}\r\r\n", "command": f"GITLAB_TOKEN=$(touch${{IFS}}{marker})\n",
             "backtick": f"GITLAB_TOKEN=`touch{marker}`\n", "non-ascii": f"GITLAB_TOKEN={OPAQUE}\u0456\n",
         }
         for name, raw in cases.items():
@@ -613,6 +615,13 @@ class ServerTest(Project):
             with self.subTest(args=args[:2]):
                 self.assertEqual(self.run_api(*args)[0], 2)
         self.assertEqual(FakeGitLab.seen, [])
+
+    def test_body_file_is_not_opened_before_the_address_is_confirmed(self):
+        self.write_trust("")
+        with mock.patch.object(gitlab_api, "read_body") as read, mock.patch.dict(os.environ, self.environ), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = gitlab_api.main(["--cwd", str(self.project), "--method", "POST", "--input", "x", "projects/1"])
+        self.assertEqual((code, read.call_count), (2, 0))
 
     def test_pages_come_only_from_the_confirmed_address(self):
         def page(request):

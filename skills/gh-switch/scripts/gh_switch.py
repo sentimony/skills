@@ -249,7 +249,7 @@ def read_key(text, key, placeholder):
     values = []
     # Lines are data: only the named key's line is inspected, nothing is expanded or executed.
     for line in text.split("\n"):
-        line = line.rstrip("\r")
+        line = line[:-1] if line.endswith("\r") else line
         if not line_of_key.match(line):
             continue
         if not line.startswith(f"{key}="):

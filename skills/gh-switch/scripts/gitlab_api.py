@@ -448,8 +448,12 @@ def main(argv=None):
         parser.error("--all-pages works only with GET")
     try:
         checked_path(args.path)
-        body = read_body(args.input) if args.input else None
         session = Session(args.cwd, os.environ)
+        body = None
+        if args.input:
+            # No file is opened for a project whose address is not confirmed.
+            confirmed_api(session.root, os.environ)
+            body = read_body(args.input)
         problem = None
         if args.all_pages:
             status, items, problem = session.all_pages(args.path, args.query)
