@@ -83,10 +83,17 @@ WRITES = {
     "secret": "set delete remove",
     "variable": "set delete remove",
 }
-# The same for "gh api repos/OWNER/REPO/<name>": these change that repository only, unlike forks,
-# transfer or generate. The empty name is the repository itself.
-API_WRITES = ("", "actions", "branches", "check-runs", "check-suites", "comments", "contents", "git", "issues",
-              "labels", "milestones", "pulls", "releases", "rulesets", "statuses", "topics")
+# The same for "gh api repos/OWNER/REPO/<name><rest>": these paths change that repository only, unlike
+# forks, transfer or generate. The empty name is the repository itself. The rest is a pattern where some
+# of its paths reach another repository: sub_issues and dependencies of an issue, update-branch.
+NUMBERED_PATH = "(?:/(?:[0-9]+|comments/[0-9]+)(?:/(?:%s)(?:/[^/]+)*)?)?/?"
+API_WRITES = {
+    "": "",
+    **dict.fromkeys(("actions", "branches", "check-runs", "check-suites", "comments", "contents", "git",
+                     "labels", "milestones", "releases", "rulesets", "statuses", "topics"), ".*"),
+    "issues": NUMBERED_PATH % "comments|labels|assignees|lock|reactions",
+    "pulls": NUMBERED_PATH % "comments|reviews|merge|requested_reviewers|reactions|replies",
+}
 # Flags of gh api that take a value; the letter is the short form.
 API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--field", "-q": "--jq",
               "-t": "--template", "-p": "--preview"}
@@ -216,10 +223,11 @@ def write_targets(gh_args):
         path = re.sub(r"^(?:https://api\.github\.com)?/?", "", paths[0]).partition("?")[0] if len(paths) == 1 else ""
         match = re.fullmatch(r"repos/(\{owner\}/\{repo\}|:owner/:repo|[\w.-]+/[\w.-]+)(?:/([^/#\\]*)([^#\\]*))?", path)
         # An escape of a plain character, "%" or "\\" only hides what the path is; "%2F" and the like are needed.
-        if not match or ".." in path or any(re.match(r"[\w.~%\\-]", chr(int(code, 16)), re.ASCII)
-                                            for code in re.findall("%([0-9A-Fa-f]{2})", path)):
+        if not match or ".." in path or "//" in path or any(re.match(r"[\w.~%\\-]", chr(int(code, 16)), re.ASCII)
+                                                             for code in re.findall("%([0-9A-Fa-f]{2})", path)):
             return None
-        if (match.group(2) or "") not in API_WRITES or path.rstrip("/").endswith("/update-branch"):
+        allowed = API_WRITES.get(match.group(2) or "")
+        if allowed is None or not re.fullmatch(allowed, match.group(3) or ""):
             return None
         return ([], []) if match.group(1)[0] in "{:" else ([match.group(1)], [match.group(1)])
     words = command_words(gh_args)
