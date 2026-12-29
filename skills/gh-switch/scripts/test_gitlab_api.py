@@ -151,6 +151,12 @@ class ContractTest(unittest.TestCase):
                 self.assertTrue(masked.startswith("see ") and masked.endswith(" end"), (name, number))
                 self.assertTrue("***" in masked and len(masked) < 40, (name, number))
 
+    def test_mask_covers_the_shortest_accepted_token(self):
+        value = OPAQUE[:16]
+        for prefix in ("", "a", "me:"):
+            encoded = base64.b64encode((prefix + value).encode()).decode()
+            self.assertFalse(leaks(gitlab_api.mask(encoded, value), value), prefix)
+
     def test_mask_keeps_other_text(self):
         self.assertEqual(gitlab_api.mask("a harmless line", OPAQUE), "a harmless line")
 
@@ -426,7 +432,7 @@ class TrustTest(Project):
     def test_token_line_is_data(self):
         marker = self.tmp / "ran"
         cases = {
-            "missing": "OTHER=1\n", "empty": "GITLAB_TOKEN=\n",
+            "missing": "OTHER=1\n", "short": f"GITLAB_TOKEN={OPAQUE[:15]}\n", "empty": "GITLAB_TOKEN=\n",
             "duplicate": f"GITLAB_TOKEN={OPAQUE}\nGITLAB_TOKEN={OPAQUE}\n",
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",

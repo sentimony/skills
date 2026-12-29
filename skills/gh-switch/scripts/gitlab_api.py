@@ -45,8 +45,9 @@ MAX_PAGES = 1000
 HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 API_URL = re.compile(r"https://([^/:@?#\s]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*/api/v4)/?")
 REMOTE_LINE = re.compile(r"[^\t]+\t(.*) \((?:fetch|push)\)(?: \[[^\]]*\])?")
-# Printable ASCII without quotes and spaces: the value is opaque, but it must fit a header.
-TOKEN_VALUE = re.compile(r"[!#-&(-~]+")
+# Printable ASCII without quotes and spaces: the value is opaque, but it must fit a header. A
+# shorter value (GitLab makes at least 20 characters) could not be masked without hiding other text.
+TOKEN_VALUE = re.compile(r"[!#-&(-~]{16,}")
 API_PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})+")
 TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
@@ -66,8 +67,7 @@ def token_pattern(token):
         core = base64.b64encode(b"\0" * shift + token.encode("ascii")).decode("ascii").rstrip("=")[(0, 2, 3)[shift]:]
         if (shift + len(token)) % 3:
             core = core[:-1]
-        if len(core) >= 8:
-            values += [core, core.translate(str.maketrans("+/", "-_"))]
+        values += [core, core.translate(str.maketrans("+/", "-_"))]
     return re.compile("|".join(any_spelling(value) for value in values))
 
 
@@ -239,7 +239,7 @@ def read_token(root):
     text = gh.read_env(root)
     token = None if text is None else gh.read_key(text, "GITLAB_TOKEN", "<token>")
     if not token or not TOKEN_VALUE.fullmatch(token) or re.search(r"\$[({]|`", token):
-        raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, or malformed")
+        raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, malformed, or shorter than 16 characters")
     return token
 
 

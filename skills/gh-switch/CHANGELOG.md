@@ -11,7 +11,7 @@ Each heading ends with the repository release that shipped the version.
 ### Security
 
 - The GitLab token went to whatever host the project's remote named, and the port of an HTTPS remote was lost. It now goes only to the HTTPS address the user confirmed by hand in `~/.sentimony/skills/gh-switch/gitlab-hosts.md` (mode 0600; the skill only reads it). Every non-GitHub remote, fetch and push, must match that address before `.env/.env` is read and again before each request; a foreign or similar host, another port, `http://`, an unconfirmed SSH alias, and a forged `.git` file stop with exit 2 (ihororlovskyi/skills-aiassist#488).
-- The token parser rejects control characters, non-ASCII text, and shell expansions. Masking also covers the token inside a longer Base64 string.
+- The token parser rejects control characters, non-ASCII text, shell expansions, and values shorter than 16 characters. Masking also covers the token inside a longer Base64 string.
 
 ### Added
 
