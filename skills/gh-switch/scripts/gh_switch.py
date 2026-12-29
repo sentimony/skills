@@ -675,17 +675,12 @@ def migrate(cwd, environ, confirmed):
     if root is None:
         raise Stop(CONFIG, "not a Git project; nothing to migrate")
     main = main_checkout(root)
-    found, skipped = [], []
+    import gitlab_api
+    if gitlab_api.remotes(root):
+        # .env/.env also holds the GitLab token: read nothing of it before the address is confirmed.
+        gitlab_api.confirmed_api(root, environ)
+    found = []
     for var in ACC_VARS:
-        if var == "GL_ACC":
-            # The GitLab line is looked up only after the user confirmed the GitLab address.
-            import gitlab_api
-            try:
-                if gitlab_api.remotes(root):
-                    gitlab_api.confirmed_api(root, environ)
-            except Stop as stop:
-                skipped.append(f"gh-switch: GL_ACC not looked up: {stop}")
-                continue
         value = legacy_acc(root, var)
         if value is None:
             continue
@@ -695,7 +690,7 @@ def migrate(cwd, environ, confirmed):
             raise Stop(CONFIG, f"{var} in .env/.env is empty or malformed; nothing imported") from None
         found.append((var, value))
     if not found:
-        return skipped or [f"gh-switch: nothing to migrate for {main}/"]
+        return [f"gh-switch: nothing to migrate for {main}/"]
     rows = read_table(environ)
     for var, value in found:
         current = lookup(rows, main, var)
@@ -703,10 +698,10 @@ def migrate(cwd, environ, confirmed):
             raise Stop(CONFIG, f"accounts.md already has {var}={current} for this project, .env/.env has "
                                f"{value}; nothing imported")
     if not confirmed:
-        return [f"gh-switch: would add: {format_row(main, var, value)}" for var, value in found] + skipped
+        return [f"gh-switch: would add: {format_row(main, var, value)}" for var, value in found]
     written = append_rows(environ, main, found)
     return [f"gh-switch: {'added to' if new else 'already in'} accounts.md: {format_row(main, var, value)}"
-            for (var, value), new in zip(found, written)] + skipped
+            for (var, value), new in zip(found, written)]
 
 
 def exec_gh(message, gh_args, environ):

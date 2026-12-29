@@ -183,7 +183,7 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
 - `--gitlab`: check the remotes and the GitLab token instead of the gh account; `--target` does not apply.
 - `--migrate`: list the `GH_ACC` and `GL_ACC` lines of the main checkout's `.env/.env` that would be
   added to `accounts.md`; with `--yes` (only after the user confirmed) add them, all or none.
-  In a project with a GitLab remote `GL_ACC` is looked up only after the user confirmed its address.
+  In a project with a GitLab remote it stops with exit 2 until the user confirmed the address.
   `--yes` needs `--migrate`; `--migrate` cannot be combined with `--gitlab`, `--target` or
   `--no-switch`.
 

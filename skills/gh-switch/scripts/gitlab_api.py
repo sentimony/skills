@@ -53,7 +53,10 @@ TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 def mask(text, token):
     """Replace the token in every form it travels in, also inside a longer Base64 string."""
     raw = token.encode("utf-8")
-    forms = {token, json.dumps(token)[1:-1], token.replace("/", "\\/")}
+    escaped = json.dumps(token)[1:-1]
+    # Rails writes these characters of a JSON string as escapes.
+    html_safe = escaped.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+    forms = {token, escaped, html_safe, token.replace("/", "\\/")}
     for quoted in (urllib.parse.quote(token, safe=""), urllib.parse.quote(token)):
         forms |= {quoted, re.sub("%..", lambda part: part.group(0).lower(), quoted)}
     for shift in range(3):
@@ -82,9 +85,9 @@ def checkout_of(root):
         raise Stop(STATE, "could not read the Git directory")
     here = os.path.realpath(root)
     git_dir = Path(os.path.realpath(done.stdout.rstrip("\n")))
-    if str(git_dir) == os.path.join(here, ".git"):
-        return main
     common = main / ".git" if (main / ".git").is_dir() else main
+    if git_dir == common and here == str(main):
+        return main
     if git_dir.parent == common / "worktrees":
         try:
             registered = (git_dir / "gitdir").read_text(encoding="utf-8").rstrip("\n")
@@ -281,6 +284,9 @@ def send(url, token, method="GET", body=None):
             reply = response.read(BODY_LIMIT + 1)
             if len(reply) > BODY_LIMIT:
                 raise Stop(NETWORK, f"GitLab API returned {response.status} with a body that is too large")
+            if response.length:
+                # read() with a size does not report a body shorter than its Content-Length.
+                raise http.client.IncompleteRead(b"", response.length)
             return response.status, response.headers, reply
     except urllib.error.HTTPError as error:
         with error:
@@ -362,7 +368,9 @@ class Session:
             try:
                 _, headers, body = self.request("GET", path, [*query, ("page", str(page))])
                 try:
-                    part = json.loads(body)
+                    # Decoding can restore a token that the reply held in escaped form.
+                    text = json.dumps(json.loads(body), ensure_ascii=False)
+                    part = json.loads(mask(text, self.verified[3]))
                 except (ValueError, RecursionError):
                     part = None
                 if not isinstance(part, list):
@@ -432,7 +440,7 @@ def main(argv=None):
         if args.all_pages:
             items, problem = session.all_pages(args.path, args.query)
             reply = (json.dumps(items, ensure_ascii=False) + "\n").encode("utf-8")
-            note = f"GET, {len(items)} items"
+            note = f"GET 200, {len(items)} items"
         else:
             status, headers, reply = session.request(args.method, args.path, args.query, body)
             note = f"{args.method} {status}"

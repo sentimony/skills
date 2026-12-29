@@ -22,7 +22,7 @@ Each heading ends with the repository release that shipped the version.
 - **Breaking:** `--gitlab` and GitLab API calls stop until the user adds the `API` row for the project. Add `SSH_HOST` for an SSH alias, and change an `http://` remote to SSH or HTTPS.
 - **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
 - `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.
-- `--migrate` looks up `GL_ACC` in a project with a GitLab remote only after its address is confirmed.
+- `--migrate` in a project with a GitLab remote stops until its address is confirmed.
 
 ## [0.0.19] - 2026-12-29 - [0.0.127]
 

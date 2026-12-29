@@ -31,6 +31,15 @@ SEED = "skills-aiassist-488-contract-v1"
 ALNUM = string.ascii_letters + string.digits
 WINDOW = 8
 USER = "octo-lab"
+LAUNCHER = """
+import runpy, ssl, sys
+cert, script = sys.argv[1:3]
+if cert:
+    default = ssl.create_default_context
+    ssl.create_default_context = lambda: default(cafile=cert)
+sys.argv = sys.argv[2:]
+runpy.run_path(script, run_name="__main__")
+"""
 
 
 def gen(case, alphabet, length):
@@ -84,13 +93,15 @@ class FakeGitLab(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             self.connection.close()
             return
-        payload = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        cut = payload == "short"
+        payload = b"[1" if cut else payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(code)
         for name, value in headers.items():
             self.send_header(name, value)
-        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Content-Length", str(len(payload) + (40 if cut else 0)))
         self.end_headers()
         self.wfile.write(payload)
+        self.close_connection = self.close_connection or cut
 
     do_GET = do_POST = do_PUT = do_DELETE = answer
 
@@ -364,6 +375,21 @@ class TrustTest(Project):
                 (forged / ".git").write_text(f"gitdir: {target}\n", encoding="utf-8")
                 self.write_token(OPAQUE, forged)
                 self.assert_refused(forged)
+        forged = self.tmp / "commondir"
+        (forged / ".git" / "objects").mkdir(parents=True)
+        (forged / ".git" / "refs").mkdir()
+        (forged / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+        (forged / ".git" / "commondir").write_text(f"{self.project / '.git'}\n", encoding="utf-8")
+        self.write_token(OPAQUE, forged)
+        self.assertEqual(gh_switch.main_checkout(forged), self.project)
+        self.assert_refused(forged)
+
+    def test_submodule_is_its_own_checkout(self):
+        sub = self.project / "sub"
+        git(self.project, "commit", "-q", "--allow-empty", "-m", "init")
+        git(self.project, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(self.project), "sub")
+        git(sub, "remote", "set-url", "origin", "git@gitlab.example.test:acme/sub.git")
+        self.assertEqual(gitlab_api.checkout_of(sub), self.project / ".git" / "modules" / "sub")
 
     def test_two_projects_use_their_own_addresses(self):
         other = self.make_project("other")
@@ -399,17 +425,17 @@ class TrustTest(Project):
             self.write_token(value)
             self.assert_passes()
 
-    def test_migration_keeps_gl_acc_until_the_address_is_confirmed(self):
+    def test_migration_reads_nothing_until_the_address_is_confirmed(self):
         self.write_token(None, raw=f"GH_ACC=octo-home\nGL_ACC={USER}\nGITLAB_TOKEN={OPAQUE}\n")
         (self.store / "accounts.md").write_text("", encoding="utf-8")
         good = self.trust_file.read_text(encoding="utf-8")
         self.write_trust("")
-        lines = gh_switch.migrate(self.project, self.environ, confirmed=False)
-        self.assertIn("GH_ACC=octo-home", lines[0])
-        self.assertIn("GL_ACC not looked up", lines[1])
-        self.assertNotIn(USER, "".join(lines))
+        with mock.patch.object(gh_switch, "read_env") as read, self.assertRaises(gh_switch.Stop) as caught:
+            gh_switch.migrate(self.project, self.environ, confirmed=False)
+        self.assertEqual((caught.exception.code, read.call_count), (gh_switch.CONFIG, 0))
         self.write_trust(good)
         lines = gh_switch.migrate(self.project, self.environ, confirmed=False)
+        self.assertIn("GH_ACC=octo-home", lines[0])
         self.assertIn(f"GL_ACC={USER}", lines[1])
 
 
@@ -464,10 +490,11 @@ class ServerTest(Project):
     def run_api(self, *args, stdin=b"", cert=True, script="gitlab_api.py", cwd=None):
         env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
         env.update(HOME=str(self.home), PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
-        env.pop("SSL_CERT_FILE", None)
-        if cert:
-            env["SSL_CERT_FILE"] = str(self.cert)
-        done = subprocess.run([sys.executable, str(SCRIPTS / script), "--cwd", str(cwd or self.project), *args],
+        env["PYTHONPATH"] = str(SCRIPTS)
+        # Apple's Python ignores SSL_CERT_FILE, so the script runs under a default context that
+        # also trusts the throwaway certificate; every check of that context stays on.
+        done = subprocess.run([sys.executable, "-c", LAUNCHER, str(self.cert) if cert else "",
+                               str(SCRIPTS / script), "--cwd", str(cwd or self.project), *args],
                               input=stdin, capture_output=True, env=env, timeout=60)
         out, err = done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
         for stream, text in (("stdout", out), ("stderr", err)):
@@ -506,7 +533,8 @@ class ServerTest(Project):
         self.assertEqual(self.paths(), [("GET", "/api/v4/user"), ("GET", "/api/v4/projects/acme%2Fnotes?statistics=true")])
 
     def session(self):
-        patcher = mock.patch.dict(os.environ, {"SSL_CERT_FILE": str(self.cert)})
+        trusted = ssl.create_default_context(cafile=str(self.cert))
+        patcher = mock.patch.object(gitlab_api.ssl, "create_default_context", return_value=trusted)
         patcher.start()
         self.addCleanup(patcher.stop)
         return gitlab_api.Session(self.project, self.environ)
@@ -583,7 +611,7 @@ class ServerTest(Project):
             return 200, headers, [number]
         FakeGitLab.replies["projects/1/issues"] = page
         code, out, err = self.run_api("--all-pages", "projects/1/issues", "--query", "state=opened")
-        self.assertEqual((code, json.loads(out), err), (0, [1, 2, 3], "gitlab-api: GET, 3 items\n"))
+        self.assertEqual((code, json.loads(out), err), (0, [1, 2, 3], "gitlab-api: GET 200, 3 items\n"))
         self.assertEqual(self.paths()[1:], [
             ("GET", f"/api/v4/projects/1/issues?state=opened&per_page=100&page={number}") for number in (1, 2, 3)])
         self.assertIn("more pages exist", self.run_api("projects/1/issues", "--query", "page=1")[2])
@@ -615,6 +643,20 @@ class ServerTest(Project):
         code, out, err = self.run_api("projects/1")
         self.assertEqual((code, out), (8, ""))
         self.assertIn("422", err)
+
+    def test_escaped_token_in_a_list_stays_masked(self):
+        escaped = "".join(f"\\u{ord(char):04x}" for char in OPAQUE)
+        FakeGitLab.replies["projects/1/issues"] = (200, {}, f'[{{"title": "a {escaped} b"}}]'.encode())
+        code, out, _ = self.run_api("--all-pages", "projects/1/issues")
+        self.assertEqual((code, json.loads(out)), (0, [{"title": "a *** b"}]))
+
+    def test_reply_shorter_than_announced_is_an_error(self):
+        FakeGitLab.replies["projects/1/issues"] = (200, {}, "short")
+        code, out, err = self.run_api("projects/1/issues")
+        self.assertEqual((code, out), (9, ""))
+        code, _, err = self.run_api("--method", "POST", "projects/1/issues")
+        self.assertEqual(code, 9)
+        self.assertIn("the result of this POST is unknown", err)
 
     def test_other_bytes_of_the_reply_survive(self):
         raw = bytes(range(256))
