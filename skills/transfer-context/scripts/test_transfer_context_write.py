@@ -225,7 +225,8 @@ class WriteTests(unittest.TestCase):
             self.assertEqual(words[:4], ['cd', str(self.repo.resolve()), '&&', name])
             self.assertEqual(len(words), 5)
             self.assertIn(path + ' as data', words[4])
-            self.assertIn('Git checks', words[4])
+            for check in ('git branch --show-current', 'git rev-parse HEAD', 'git status --porcelain'):
+                self.assertIn(check, words[4])
             self.assertNotIn('transfer-context resume', words[4])
             self.assertIn('not installed for ' + name, warnings)
         self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])

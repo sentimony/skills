@@ -219,7 +219,7 @@ def rewound(records: List[dict]) -> Dict[int, int]:
     """Map each record of an abandoned branch to the typed message that opened it (1-based).
 
     After a rewind the next message gets the parent of an earlier one, so the withdrawn turns
-    stay in the file outside the chain that leads to the last record. Parallel tool results fork
+    stay in the file outside the chain that leads to the last message. Parallel tool results fork
     the chain too, but hold no typed message. Only a message can start a new root (a rewind to
     the very beginning); any other record without a known parent continues the one before, so an
     unexpected record never marks the whole session. A rewind with no message after it leaves no
@@ -238,10 +238,13 @@ def rewound(records: List[dict]) -> Dict[int, int]:
             parent = last
         parents[n] = parent
         index[record["uuid"]] = last = n
+    # The conversation ends at its last message; a trailing service record may link further back.
+    tail = max((n for n in parents if _typed(records[n - 1]) or records[n - 1].get("type") == "assistant"),
+               default=None)
     active = set()
-    while last is not None:
-        active.add(last)
-        last = parents[last]
+    while tail is not None:
+        active.add(tail)
+        tail = parents[tail]
     owners: Dict[int, int] = {}
     for n, parent in parents.items():
         if n in active:

@@ -155,6 +155,15 @@ class SessionEventsTest(unittest.TestCase):
                 self.assertIn("typed by the user: 2", out)
                 self.assertNotIn("rewound", out)
 
+    def test_trailing_service_record_with_an_old_parent_does_not_rewind_the_session(self):
+        for kind in ({"type": "system", "subtype": "turn_duration"}, {"type": "attachment"}):
+            with self.subTest(kind=kind["type"]):
+                path = self.linked(("a", None, user("one", "t1")), ("b", "a", user("two", "t2")),
+                                   ("c", "b", call("c1", "ls", "t3")), ("d", "a", {**kind, "timestamp": "t4"}))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("typed by the user: 2", out)
+                self.assertNotIn("rewound", out)
+
     def test_rewind_to_the_start_before_a_command_marks_the_first_message(self):
         path = self.linked(
             ("a", None, user("old start", "t1")),
