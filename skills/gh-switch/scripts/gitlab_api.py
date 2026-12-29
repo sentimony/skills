@@ -18,6 +18,7 @@ another account, 8 HTTP error, 9 no usable reply (for a write the result is unkn
 
 import argparse
 import base64
+import functools
 import http.client
 import json
 import os
@@ -50,28 +51,29 @@ API_PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})+")
 TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
 
-def mask(text, token):
-    """Replace the token in every form it travels in, also inside a longer Base64 string."""
-    raw = token.encode("utf-8")
-    escaped = json.dumps(token)[1:-1]
-    # Rails writes these characters of a JSON string as escapes.
-    html_safe = escaped.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    forms = {token, escaped, html_safe, token.replace("/", "\\/")}
-    for quoted in (urllib.parse.quote(token, safe=""), urllib.parse.quote(token)):
-        forms |= {quoted, re.sub("%..", lambda part: part.group(0).lower(), quoted)}
+def any_spelling(value):
+    """A pattern for value with each character raw, percent-encoded, or escaped, in any mix."""
+    return "".join(
+        rf"(?:{re.escape(char)}|\\+{re.escape(char)}|%(?:25)*(?i:{ord(char):02x})|\\+u00(?i:{ord(char):02x})"
+        rf"|&#(?:{ord(char)}|[xX](?i:{ord(char):02x}));)" for char in value)
+
+
+@functools.lru_cache(maxsize=4)
+def token_pattern(token):
+    values = [token]
     for shift in range(3):
-        # Drop the characters that also encode the unknown neighbours of the token.
-        core = base64.b64encode(b"\0" * shift + raw).decode("ascii").rstrip("=")[(0, 2, 3)[shift]:]
-        if (shift + len(raw)) % 3:
+        # In a longer Base64 string only these characters depend on the token alone.
+        core = base64.b64encode(b"\0" * shift + token.encode("ascii")).decode("ascii").rstrip("=")[(0, 2, 3)[shift]:]
+        if (shift + len(token)) % 3:
             core = core[:-1]
         if len(core) >= 8:
-            forms |= {core, core.translate(str.maketrans("+/", "-_"))}
-    for encode in (base64.b64encode, base64.urlsafe_b64encode):
-        encoded = encode(raw).decode("ascii")
-        forms |= {encoded, encoded.rstrip("=")}
-    for form in sorted(forms, key=len, reverse=True):
-        text = text.replace(form, "***")
-    return text
+            values += [core, core.translate(str.maketrans("+/", "-_"))]
+    return re.compile("|".join(any_spelling(value) for value in values))
+
+
+def mask(text, token):
+    """Replace the token in every form it travels in, also inside a longer Base64 string."""
+    return token_pattern(token).sub("***", text)
 
 
 def checkout_of(root):

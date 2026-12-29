@@ -12,6 +12,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import ssl
 import string
@@ -134,8 +135,13 @@ class ContractTest(unittest.TestCase):
 
     def test_mask_covers_every_form(self):
         for name, value in (("opaque", OPAQUE), ("glpat", PREFIXED)):
-            samples = [value, urllib.parse.quote(value, safe=""), urllib.parse.quote(value, safe="").lower(),
-                       value.replace("/", "\\/")]
+            upper = "".join(f"%{ord(char):02X}" for char in value)
+            samples = [value, urllib.parse.quote(value, safe=""), value.replace("/", "\\/"), upper, upper.lower(),
+                       "".join(part if number % 2 else part.lower() for number, part in
+                               enumerate(re.findall("%..", upper))),
+                       urllib.parse.quote(urllib.parse.quote(value, safe=""), safe=""),
+                       "".join(f"\\u{ord(char):04X}" if number % 2 else char for number, char in enumerate(value)),
+                       "".join(f"&#{ord(char)};" for char in value)]
             for prefix in ("", "a", "me:", "user:", "oauth2:"):
                 for encode in (base64.b64encode, base64.urlsafe_b64encode):
                     samples.append(encode((prefix + value + ":x").encode()).decode())
@@ -143,6 +149,7 @@ class ContractTest(unittest.TestCase):
                 masked = gitlab_api.mask(f"see {sample} end", value)
                 self.assertFalse(leaks(masked, value), (name, number))
                 self.assertTrue(masked.startswith("see ") and masked.endswith(" end"), (name, number))
+                self.assertTrue("***" in masked and len(masked) < 40, (name, number))
 
     def test_mask_keeps_other_text(self):
         self.assertEqual(gitlab_api.mask("a harmless line", OPAQUE), "a harmless line")
