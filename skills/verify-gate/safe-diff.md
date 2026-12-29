@@ -31,7 +31,9 @@ Files over 262144 bytes, 1000 lines, or 8192 bytes on one line are omitted with 
 The scan limits the combined path count to 1000, changed-line records to 5000 and the
 complete JSON output to 262144 bytes. If the byte limit is reached, omitted records or
 metadata are represented by a gap. Binary or custom Git diff attributes, clean filters,
-CRLF comparisons and changed historical attributes are gaps. Paths marked
+CRLF comparisons and changed historical attributes are gaps. A `.gitattributes` change
+in any inspected change channel withholds every file in every channel, including selected
+file reads, because its effects can cross channel boundaries. Paths marked
 assume-unchanged or skip-worktree also leave scope coverage incomplete.
 
 Exit 0 means the supported inspection finished, not that arbitrary secrets are absent.
@@ -67,7 +69,9 @@ of that file, with their line ranges: an apparently independent opposite side ca
 the continuation of the sensitive value. In a diff, a recognized hint on either side also applies
 the narrow format to both sides, because the opposite side can contain a continuation
 whose marker was removed. Independent files without a recognized hint are not restricted
-to that format. One-line files are filtered independently.
+to that format. If any channel isolates a path as ambiguous, all records and fingerprints
+for that path are withheld across every channel and selected file read in that scan.
+One-line files are filtered independently.
 
 When Git ignores worktree executable bits (`core.filemode=false`), tracked worktree
 mode records use the index mode. A selected untracked file then has an unknown mode

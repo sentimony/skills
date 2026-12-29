@@ -502,6 +502,25 @@ def main():
     for path, value in attributes.items():
         if unsupported_diff_attribute(path) != value:
             raise RuntimeError("attributes changed during inspection")
+    # A later channel or full-file read can revisit content isolated earlier.
+    # Apply the union of path-level ambiguity after all channels are inspected.
+    isolated = {gap["path"] for gap in gaps
+                if gap.get("reason") == "sensitive or ambiguous content withheld" and "path" in gap}
+    if isolated:
+        ranges = {}
+        for record in records:
+            if record["path"] in isolated:
+                key = (record["channel"], record["path"], record["side"])
+                ranges.setdefault(key, []).append(record["line"])
+                record["type"] = "withheld"
+                record["text"] = "<redacted>"
+        for (channel, path, side), lines in ranges.items():
+            gaps.append({"channel": channel, "path": path, "side": side,
+                         "start": min(lines), "end": max(lines),
+                         "reason": "cross-channel isolation"})
+        for fingerprint in fingerprints:
+            if fingerprint[1] in isolated:
+                fingerprint[2:] = [None] * (len(fingerprint) - 2)
     untracked_labels = [label_for(p) for p in sorted(allowed)]
     payload = json.dumps({"base": base, "head": head, "index_sha256": None if gaps else index, "fingerprints": fingerprints, "modes": modes,
                           "findings": [{k: v for k, v in r.items() if k != "text"} for r in records if r["type"] in ("sensitive", "withheld")],

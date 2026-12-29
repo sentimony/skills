@@ -329,25 +329,54 @@ class SafeDiffTests(unittest.TestCase):
         lines, gaps = safe_diff.clean_lines((value + "\n").encode(), force_strict=True)
         self.assertTrue(gaps)
         self.assertFalse(contract.leaks("\n".join(lines), value))
-        with tempfile.TemporaryDirectory() as directory:
-            env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
-            def run(*args):
-                return subprocess.run(args, cwd=directory, check=True, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE, env=env).stdout
-            run("git", "init", "--template=", "-q")
-            run("git", "config", "user.name", "Test")
-            run("git", "config", "user.email", "test@example.test")
-            path = Path(directory, "code.txt")
-            path.write_text("API_TOKEN=\n")
-            run("git", "add", "code.txt")
-            run("git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base")
-            path.write_text(value + "\n")
-            script = os.path.join(os.path.dirname(__file__), "safe_diff.py")
-            process = subprocess.run([sys.executable, script, "--base", "HEAD"], cwd=directory,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-            self.assertEqual(process.returncode, 1)
-            self.assertFalse(contract.leaks(process.stdout.decode(), value))
-            self.assertTrue(json.loads(process.stdout)["gaps"])
+        def fake_git(*args):
+            if args[:2] == ("rev-parse", "--show-prefix"):
+                return b"\n"
+            if args[0] == "rev-parse":
+                return b"a" * 40 + b"\n"
+            if args[:2] == ("ls-files", "--stage"):
+                return b"100644 " + b"a" * 40 + b" 0\tfile.txt\0" if "--" in args else b"index"
+            if args[:2] in (("ls-files", "-v"), ("ls-files", "--others")):
+                return b""
+            if args[0] == "check-attr":
+                return b"file\0" + args[-3].encode() + b"\0unspecified\0"
+            raise AssertionError("unexpected command")
+        def fake_names(*args):
+            return [("M", "file.txt")] if not args else []
+        out = io.StringIO()
+        with patch.object(safe_diff, "git", side_effect=fake_git), patch.object(safe_diff, "names", side_effect=fake_names), patch.object(safe_diff, "object_data", return_value=b"API_TOKEN=\n"), patch.object(safe_diff, "worktree_data", return_value=(value + "\n").encode()), patch.object(sys, "argv", ["safe_diff", "--base", "base", "--file", "file.txt"]), contextlib.redirect_stdout(out):
+            self.assertEqual(safe_diff.main(), 1)
+        self.assertFalse(contract.leaks(out.getvalue(), value))
+        result = json.loads(out.getvalue())
+        self.assertTrue(result["gaps"])
+        self.assertTrue(any(row["channel"] == "file" and row["type"] == "withheld" for row in result["diff"]))
+        self.assertTrue(all(all(value is None for value in item[2:]) for item in result["fingerprints"]))
+
+    def test_isolation_propagates_across_diff_channels(self):
+        value = contract.gen("cross-channel", contract.ALNUM, 43)
+        def fake_git(*args):
+            if args[:2] == ("rev-parse", "--show-prefix"):
+                return b"\n"
+            if args[0] == "rev-parse":
+                return (b"b" if args[-1].startswith("base") else b"a") * 40 + b"\n"
+            if args[:2] == ("ls-files", "--stage"):
+                return b"index"
+            if args[:2] in (("ls-files", "-v"), ("ls-files", "--others")):
+                return b""
+            if args[0] == "check-attr":
+                return b"file\0" + args[-3].encode() + b"\0unspecified\0"
+            raise AssertionError("unexpected command")
+        def fake_names(*args):
+            return [("M", "file.txt")] if args else []
+        def fake_data(ref, path):
+            return b"API_TOKEN=\n" if ref.startswith("b") else (value + "\n").encode() if ref != ":" else b"return False\n"
+        out = io.StringIO()
+        with patch.object(safe_diff, "git", side_effect=fake_git), patch.object(safe_diff, "names", side_effect=fake_names), patch.object(safe_diff, "object_data", side_effect=fake_data), patch.object(sys, "argv", ["safe_diff", "--base", "base"]), contextlib.redirect_stdout(out):
+            self.assertEqual(safe_diff.main(), 1)
+        self.assertFalse(contract.leaks(out.getvalue(), value))
+        result = json.loads(out.getvalue())
+        self.assertTrue(any(row["channel"] == "staged" and row["type"] == "withheld" for row in result["diff"]))
+        self.assertTrue(all(all(value is None for value in item[2:]) for item in result["fingerprints"]))
 
     def test_single_line_padding_keeps_following_code(self):
         value = contract.gen("padding", contract.ALNUM, 43) + "=="

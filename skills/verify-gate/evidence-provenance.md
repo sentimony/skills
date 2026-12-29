@@ -63,7 +63,11 @@ A detached HEAD is an identity to record. Then distinguish:
 Use only the identity and fingerprints the local scan is permitted to disclose. Do not
 print or record a digest of raw sensitive or ambiguous content, including a raw patch or
 selected-file digest: it can confirm a guessed value. The scan withholds such fingerprints
-and records a gap. Preserve the available identity and the gap; a hidden fingerprint does
+and records a gap. This rule governs evidence used or recorded by `verify-gate`, including
+when it follows `request-review` or `received-review`. Those skills' raw-hash recipes
+identify their review targets; do not copy their raw sensitive or ambiguous digests into
+the gate. If the gate cannot safely identify an input, record the gap and route it to the
+review owner. Preserve the available identity and the gap; a hidden fingerprint does
 not prove stability and prevents a full PASS for a claim depending on that input. Track
 relevant executable modes, symlink targets and submodule revisions or dirty state without
 revealing sensitive content. An unchanged status listing is insufficient: file contents
