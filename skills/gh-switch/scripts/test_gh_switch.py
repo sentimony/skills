@@ -744,6 +744,30 @@ class GhSwitchTest(unittest.TestCase):
             self.assertEqual(self.run_helper("--no-switch", "--write", *args, cwd=cwd).returncode, 2)
             self.assertEqual(self.run_helper("--no-switch", *args, cwd=cwd).returncode, 0)
 
+    def test_target_does_not_hide_the_repository_gh_uses(self):
+        self.set_acc("octo-home")
+        probe = self.tmp / "never.json"
+        env = {"FAKE_GH_PROBE": str(probe), "GH_REPO": "other/repo"}
+        for gh_args in (("pr", "merge", "7"), ("pr", "merge", "7", "-R", "sentimony/demo-app")):
+            result = self.run_helper("--no-switch", "--target", "sentimony/demo-app", "--exec", "--", "gh", *gh_args, env=env)
+            self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(self.run_helper("--no-switch", "--write", "--target", "sentimony/demo-app",
+                                         env={"GH_REPO": "other/repo"}).returncode, 2)
+        self.assertFalse(probe.exists())
+
+    def test_target_alone_does_not_pick_the_account_of_an_exec_write(self):
+        self.owned_by_octo_home()
+        git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
+        self.allow_token = True
+        probe = self.tmp / "picked.json"
+        run = lambda *gh_args, **env: self.run_helper("--no-switch", "--target", "octo-work/app", "--exec", "--", "gh",
+                                                      *gh_args, env={"FAKE_GH_PROBE": str(probe), **env})
+        self.assertEqual(run("pr", "merge", "7").returncode, 2)
+        self.assertFalse(probe.exists())
+        for result in (run("pr", "merge", "7", "-R", "octo-work/app"), run("pr", "merge", "7", GH_REPO="octo-work/app")):
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(probe.read_text(encoding="utf-8"))["token"], "FAKE-GH-TOKEN-octo-work")
+
     def test_write_with_the_project_named_in_any_form_runs(self):
         self.set_acc("octo-home")
         for gh_args in (("pr", "merge", "7", "--squash", "-R", "sentimony/demo-app"),

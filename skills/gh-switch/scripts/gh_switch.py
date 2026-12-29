@@ -654,7 +654,8 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=()):
         return unchecked(write, None, f"GH_HOST names another host than {HOST}, which this helper does not check")
     repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
-    targets = {normalize_target(name) for name in (target, *(possible if write else ())) if name}
+    others = (*possible, environ.get("GH_REPO", "")) if write else ()
+    targets = {normalize_target(name) for name in (target, *others) if name}
     if not targets <= repos:
         message = "gh-switch: no project config for this target; account unchanged"
         aliases = unresolved_aliases(root)
@@ -844,9 +845,13 @@ def main(argv=None):
             if write and any(host.lower() != HOST for host in hosts):
                 raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
                                    "gh not run")
-            # A name that is not sure is no proof, so it never picks the account of a write.
-            target = args.target or (sure or ([] if write else named) or [""])[-1]
-            message = ensure(args.cwd, target, os.environ, switch=False, write=write, possible=named)
+            if write:
+                # Only what gh itself will use picks the account: a name that is not sure does not, and
+                # --target does not reach gh. Both still have to be repositories of the project.
+                target, possible = (sure or [""])[-1], [*named, args.target or ""]
+            else:
+                target, possible = args.target or (sure or named or [""])[-1], ()
+            message = ensure(args.cwd, target, os.environ, switch=False, write=write, possible=possible)
             return exec_gh(message, gh_args, os.environ, args.cwd)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)

@@ -32,8 +32,9 @@ row itself, without asking, when they name one login: an owner of the github.com
 the parent directory). Two logins, a sibling row that contradicts the owner, or a login whose
 credentials are not valid make the account unclear. When the main checkout has a `.env/.env`, which
 can hold an old line for another account, a sibling row has to confirm the login; the file itself is
-not opened. The write is atomic under a file lock. With remotes of several owners, `--target` picks
-the account for that command only and adds no row. When the account is unclear, the helper switches
+not opened. The write is atomic under a file lock. With remotes of several owners, the
+repository the command names picks the account for that command only and adds no row: `--target`, or
+with `--exec` the `-R` or `GH_REPO` that `gh` itself gets. When the account is unclear, the helper switches
 nothing and says so whenever the project has a github.com remote: `gh` keeps whatever account is
 active, so a command that only reads may run, and one that writes stops until the row exists.
 Automatic adding never writes `GL_ACC`; only the confirmed `--migrate --yes` imports it.
@@ -118,7 +119,7 @@ A command counts as a read only when the helper knows it as one (`list`, `view`,
 `checks`, `download`, `search`, `gh api` with GET, and the like). Everything else counts as a write: new
 subcommands, extensions, and aliases (`co` included) too. A write runs only after its account was checked. It stops
 with exit 2 when the account is unclear, when `-R`, `--target` or `GH_REPO` names a repository that is
-not a remote of the project, outside a Git project, without a github.com remote and a row, and for
+not a remote of the project (`GH_REPO` counts beside the other two), outside a Git project, without a github.com remote and a row, and for
 another host. For another repository use `--cwd` of its clone, or ask the user for the account and
 prefix that one command with `GH_TOKEN="$(gh auth token --hostname github.com --user <login>)"`.
 Every argument that looks like `-R <owner/repo>` has to name a repository of the project before a write

@@ -24,7 +24,7 @@ Each heading ends with the repository release that shipped the version.
 - **Breaking:** a write command runs only after its account was checked. `--exec` and `--no-switch --write` stop with exit 2 for an unclear account, a repository that is not a remote of the project, a directory outside Git, a project without a github.com remote and row, and another host; before, such a command ran under the active account. Commands that read go on.
 - **Breaking:** every `gh` command that is not a known read counts as a write (before, only a list of `pr`, `issue` and `release` subcommands did, without `pr new`, `pr revert`, `release delete-asset` and all other groups). The flags of `gh api` are read the way `gh` reads them, and every argument that looks like `-R <owner/repo>`, wherever it stands, has to name a repository of the project before a write runs.
 - `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
-- With remotes of several owners, `--target` picks the account for one command and no longer adds it as the row of the checkout.
+- With remotes of several owners, the repository the command names picks the account for one command and is no longer added as the row of the checkout. With `--exec` that is the `-R` or `GH_REPO` that `gh` gets, and `--target` cannot hide another `GH_REPO`.
 - **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
 - `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.
 - `--migrate` in a project with any remote other than github.com or a local path stops until that remote matches the confirmed address.
