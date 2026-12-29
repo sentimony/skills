@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.31] - 2026-12-28 - [0.0.127]
+
+### Added
+
+1. The runner names the reviewer, model, effort, and round on stderr before the reviewer CLI starts, and says which values were given and which are defaults (ihororlovskyi/skills-aiassist#483).
+2. With the Chytanka hook connected to Codex, the runner speaks a short status when a review starts and ends, and `cross_review.py voice` speaks the author's decisions. The status travels beside the review and never enters its artifacts (ihororlovskyi/skills-aiassist#397).
+
+### Fixed
+
+1. The spoken paragraph that Chytanka's `UserPromptSubmit` hook asks for no longer lands in `review.md` of a Codex review, on `run` and `resume`: only that hook is off for the reviewer. Every other hook, one that checks prompts or a `PreToolUse` guard included, keeps running (ihororlovskyi/skills-aiassist#397, ihororlovskyi/skills-aiassist#482).
+
 ## [0.0.30] - 2026-12-28 - [0.0.126]
 
 ### Fixed

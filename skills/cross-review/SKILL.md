@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by another agent CLI, by default the opposite one (Codex or Claude Code). Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.30"
+  version: "0.0.31"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, agy, pi, or opencode) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[-a codex|claude-code|agy|pi|opencode] [-m <model>] [-e low|medium|high|xhigh] [--fast]"
@@ -276,7 +276,9 @@ The reviewer gets an environment allowlist, not the host environment; add a miss
 authentication variable with `--pass-env NAME`. A review can take ten minutes or more and
 the runner sets no timeout: start it with the host's background mechanism and wait for the
 actual exit. A Codex host requests escalation for this one command up front. A background
-job that has not exited has produced no review. The runner prints the run directory, the
+job that has not exited has produced no review. Before the CLI starts, the runner names the
+reviewer, model, effort (each `given` or `default`), and round on stderr: show the user that
+line as soon as it is there. The runner prints the run directory, the
 artifact paths, and last the result block of step 7; `usage.json` keeps the token split,
 skills, and totals.
 
@@ -346,7 +348,11 @@ When the intake skill is unavailable, follow "Intake without a skill" in
 [rounds.md](rounds.md). Every completed intake writes the count line `Review intake: <skill or host> - <number of decisions>`.
 For example, host intake that made one decision ends with `Review intake: host - 1`.
 When the owner skips intake,
-report the explicit skip instead. Derive fixes, dispositions and round decisions from the
+report the explicit skip instead. After the intake and its fixes, run once per round
+`cross_review.py voice --run-dir <run-dir> --host <your CLI> --accepted <n> --rejected <n>
+--fixed <n>` (with several reviewers, any run directory of the round): it speaks the author's
+decisions when the user has Chytanka connected and does nothing otherwise ("Spoken statuses"
+in [cli-runtime.md](cli-runtime.md)). Derive fixes, dispositions and round decisions from the
 intake record. In a follow-up report, `Rejected by host: <IDs>` includes only rejections
 made on the host's own judgment, without an intake-skill attribution. Keep the run
 directory, target fingerprint and reviewer session with the review record.
@@ -438,8 +444,14 @@ Limits:
   the reviewed repository's code, such as its tests. The reviewer runs with the reviewed
   repository and its related Git paths (worktree root, main worktree root, Git directory
   location) forced untrusted, so the project `.codex/config.toml` (MCP servers, developer
-  instructions) is not loaded even when the user trusts that path. Project hooks
-  additionally need persisted hook trust, which the runner never bypasses.
+  instructions) is not loaded even when the user trusts that path. Every hook of the user
+  keeps running on the brief, one that checks prompts included, except the
+  `UserPromptSubmit` hook of Chytanka, which would add a spoken paragraph to the review.
+- **Spoken statuses.** The runner reads the user's Codex `hooks.json` and `config.toml` to see
+  that Chytanka is connected: its hook in the exact form the app installs, with a trust record
+  and not switched off. Only then it runs the adapter inside the installed app and no other
+  script, with `HOME` as its whole environment and a status of its own: the reviewer, model,
+  effort, round, and numbers of findings, never text of the review.
 - **agy.** The reviewer has no read-only flag: the runner relies on headless
   `agy`, which denies file writes, reads outside the repository, and commands, but runs
   every command in the user's global `permissions.allow` of `agy` settings without

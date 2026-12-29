@@ -19,6 +19,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import cross_review as cr  # noqa: E402
+import voice_status  # noqa: E402
+from test_voice_status import connect, heard, speaks  # noqa: E402
 
 SESSION = "11111111-1111-4111-8111-111111111111"
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cross_review.py")
@@ -40,6 +42,15 @@ def expected_claude(model=CLAUDE_MODEL, effort=CLAUDE_EFFORT):
         "--restricted", "--setting-sources", "",
         "--session-id", SESSION,
     ]
+
+
+def setUpModule():
+    # The literal argv tests must not depend on the hooks in the developer's Codex config.
+    home = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(home.cleanup)
+    patch = mock.patch.dict(os.environ, {"CODEX_HOME": home.name})
+    patch.start()
+    unittest.addModuleCleanup(patch.stop)
 
 
 def expected_agy(model=AGY_MODEL, effort=AGY_EFFORT):
@@ -289,6 +300,35 @@ class ArgvTests(unittest.TestCase):
         self.assertEqual(helper.call_count, 2)
         for argv in (run, resume):
             self.assertIn(trust_token("/x", "/y"), argv)
+
+
+class CodexVoiceHookTests(unittest.TestCase):
+    """Only the voice hook of Chytanka is off in a review; every other hook keeps running."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name).resolve()
+
+    def built(self):
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home), "HOME": str(self.home)}):
+            return (cr.build_run_command("codex", self.home, self.home, "m", "low", SESSION,
+                                         untrusted=["/r"]),
+                    cr.build_resume_command("codex", self.home, self.home, "m", "low", SESSION,
+                                            untrusted=["/r"]))
+
+    def test_run_and_resume_switch_off_one_hook(self):
+        token = "hooks.state={%s={enabled=false}}" % json.dumps(connect(self.home))
+        for argv in self.built():
+            self.assertEqual(argv[argv.index(token) - 1], "-c")
+            joined = " ".join(argv)
+            for absent in ("features.hooks", "pre_tool_use", "user_prompt_submit:0:0",
+                           "--dangerously-bypass-hook-trust"):
+                self.assertNotIn(absent, joined)
+
+    def test_without_chytanka_the_command_stays_as_it_was(self):
+        for argv in self.built():
+            self.assertFalse([part for part in argv if part.startswith("hooks.")])
 
 
 class SafetyMutantTests(unittest.TestCase):
@@ -943,7 +983,7 @@ FAKE_CODEX = (
 
 def fake_builder(source, argv_extra=None):
     """Replace only the command builder; subprocess stays real."""
-    def build(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False):
+    def build(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False, env=None):
         extra = [str(repo)]
         if reviewer == "codex":
             extra.append(str(Path(run_dir) / "review.md"))
@@ -1171,7 +1211,7 @@ class RunReviewTests(RunnerTestCase):
         seen = {}
         inner = fake_builder(FAKE_CLAUDE)
 
-        def spy(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False):
+        def spy(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False, env=None):
             seen["session"] = session_id
             seen["model"], seen["effort"] = model, effort
             return inner(reviewer, repo, run_dir, model, effort, session_id, untrusted)
@@ -2602,6 +2642,167 @@ class FollowupTests(RunnerTestCase):
         self.assertNotIn("yes", (run_dir / "run.log").read_text())
 
 
+class VoiceTests(RunnerTestCase):
+    """The spoken statuses travel beside the run and never through its artifacts."""
+
+    REVIEW = ("Requirements/spec compliance: PASS\nScope compliance: PASS\n"
+              "Code/engineering quality: FINDINGS\nRisk/domain concerns: PASS\n\n"
+              "## Findings\n\nID: F1\nSeverity: Important\nLocation: a.py:1\nIssue: x\n\n"
+              "ID: F2\nSeverity: Important\nLocation: b.py:1\nIssue: y\n")
+
+    def setUp(self):
+        super().setUp()
+        self.home = Path(self._tmp.name) / "codex home"
+        self.home.mkdir()
+        self.voiced = dict(self.env, CODEX_HOME=str(self.home), HOME=str(self.home))
+        self.source = FAKE_CODEX.replace(
+            "'Target reviewed: fixture\\nCoverage: complete\\n'", repr(self.REVIEW))
+        self.assertIn("ID: F2", self.source)
+
+    def run_voiced(self, source, reviewer="codex"):
+        with redirect_stderr(io.StringIO()) as err:
+            run_dir = self.run_fake(reviewer, source, env=self.voiced)
+        return run_dir, err.getvalue()
+
+    def texts(self):
+        return [event["last_assistant_message"][2:] for _, event in heard(self.home)]
+
+    @speaks
+    def test_the_report_is_unchanged_and_the_status_is_apart(self):
+        silent, _ = self.run_voiced(self.source)
+        self.assertEqual(heard(self.home), [])
+        connect(self.home)
+        spoken, _ = self.run_voiced(self.source)
+        self.assertEqual((spoken / "review.md").read_text("utf-8"), self.REVIEW)
+        for name in ("review.md", "brief.md", "summary.md"):
+            texts = [(run / name).read_text("utf-8").replace(run.name, "") for run in (silent, spoken)]
+            self.assertEqual(texts[0], texts[1], name)
+        self.assertEqual(sorted(p.name for p in silent.iterdir()),
+                         sorted(p.name for p in spoken.iterdir()))
+        for path in spoken.iterdir():
+            self.assertNotIn("\N{NEPTUNE}", path.read_text("utf-8"), path.name)
+        self.assertEqual(self.texts(), [
+            "Codex, cross-review, раунд 1. Починаю рев'ю. Модель %s, effort %s."
+            % (CODEX_MODEL, CODEX_EFFORT),
+            "Codex, cross-review, раунд 1. Знайдено два Important. Передаю результат автору."])
+        events = [event for _, event in heard(self.home)]
+        self.assertEqual(len({event["session_id"] for event in events}), 1)
+        self.assertEqual(len({event["turn_id"] for event in events}), 2)
+
+    def test_the_reviewer_is_named_before_its_cli_starts(self):
+        connect(self.home)
+        before, start = [], subprocess.Popen
+
+        def popen(argv, **kwargs):
+            if argv[:2] == [sys.executable, "-c"]:  # the fake reviewer, not the voice adapter
+                before.append((sys.stderr.getvalue(), len(heard(self.home))))
+            return start(argv, **kwargs)
+        with mock.patch.object(cr.subprocess, "Popen", popen):
+            self.run_voiced(self.source)
+        self.assertEqual(len(before), 1)
+        self.assertIn("starting reviewer codex · model %s (default) · effort %s (default) · round 1"
+                      % (CODEX_MODEL, CODEX_EFFORT), before[0][0])
+        self.assertEqual(before[0][1], 0 if voice_status.tomllib is None else 1)
+
+    def test_a_resume_of_an_old_run_names_its_values_as_given(self):
+        for sources, mark in ((None, "given"), ({"model": "default", "effort": "given"}, "default")):
+            with redirect_stderr(io.StringIO()) as err:
+                cr._announce("codex", "m", "low", True, 2, sources, True)
+            self.assertEqual(err.getvalue(), "cross-review: resuming reviewer codex · model m (%s) · "
+                             "effort low (given) · fast · round 2\n" % mark)
+
+    @speaks
+    def test_a_failed_review_is_told_too(self):
+        connect(self.home)
+        with self.assertRaises(cr.CrossReviewError), redirect_stderr(io.StringIO()):
+            self.run_fake("codex", "import sys; sys.exit(1)", env=self.voiced)
+        self.assertEqual(self.texts()[1:], ["Codex, cross-review, раунд 1. Рев'ю не завершено."])
+
+    @speaks
+    def test_an_answer_to_a_question_is_told_too(self):
+        run_dir, _ = self.run_voiced(self.source)
+        connect(self.home)
+        source = self.source.replace("assert sys.stdin.read()=='fixture brief', 'stdin'; ", "sys.stdin.read(); ")
+        with mock.patch.object(cr, "build_resume_command", fake_builder(source)), \
+                redirect_stderr(io.StringIO()):
+            cr.resume_review(run_dir, "question", self.voiced)
+        self.assertEqual(self.texts()[-1], "Codex, cross-review, раунд 1. Відповідь готова. "
+                         "Передаю результат автору.")
+
+    @speaks
+    def test_an_interrupted_review_is_told_too(self):
+        connect(self.home)
+        source = ("import os, signal, sys, time; sys.stdin.read(); "
+                  "os.kill(os.getppid(), signal.SIGINT); time.sleep(60)")
+        with self.assertRaises(cr.CrossReviewError) as caught, redirect_stderr(io.StringIO()):
+            self.run_fake("codex", source, env=self.voiced)
+        self.assertEqual(caught.exception.code, 130)
+        self.assertEqual(self.texts()[1:], ["Codex, cross-review, раунд 1. Рев'ю не завершено."])
+
+    def test_a_broken_adapter_does_not_change_the_outcome(self):
+        connect(self.home, body="import sys; sys.exit('broken')")
+        run_dir, _ = self.run_voiced(self.source)
+        self.assertEqual((run_dir / "review.md").read_text("utf-8"), self.REVIEW)
+
+    @speaks
+    def test_the_author_speaks_in_the_voice_of_the_host(self):
+        connect(self.home)
+        run_dir, _ = self.run_voiced(self.source)
+        argv = ["voice", "--run-dir", str(run_dir), "--accepted", "2", "--rejected", "1", "--fixed", "2"]
+        own = "cross-review:author:%s" % self.repo.resolve()
+        for claude, codex, host, expected in (
+                ("host", "", [], ("claude-summary", "host")), ("", "thread", [], ("codex", "thread")),
+                ("", "", [], ("codex", own)), ("host", "thread", [], ("codex", "thread")),
+                ("host", "thread", ["--host", "claude-code"], ("claude-summary", "host")),
+                ("host", "", ["--host", "codex"], ("codex", own)),
+                ("host", "", ["--host", "pi"], ("pi", own))):
+            with mock.patch.dict(os.environ, {
+                    "CLAUDE_CODE_SESSION_ID": claude, "CODEX_THREAD_ID": codex,
+                    "CODEX_HOME": str(self.home), "HOME": str(self.home)}), \
+                    redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(cr.main(argv + host), 0)
+            mode, event = heard(self.home)[-1]
+            self.assertEqual((mode, event["session_id"]), expected)
+            self.assertEqual(self.texts()[-1], "Автор, cross-review, раунд 1. Зауваження: "
+                             "прийнято два, відхилено одне, виправлено два.")
+            self.assertIn("прийнято два", err.getvalue())
+
+    def test_the_voice_command_refuses_a_bad_number_or_run(self):
+        run_dir, _ = self.run_voiced(self.source)
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home), "HOME": str(self.home)}), \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(cr.main(["voice", "--run-dir", str(run_dir)]), 0)
+            self.assertIn("no status was spoken", sys.stderr.getvalue())
+            self.assertEqual(cr.main(["voice", "--run-dir", str(run_dir), "--fixed", "-1"]), 2)
+            self.assertEqual(cr.main(["voice", "--run-dir", str(self.home / "none")]), 2)
+
+    def test_a_session_that_holds_a_spoken_summary_is_not_resumed(self):
+        source = self.source.replace(repr(self.REVIEW), repr(self.REVIEW + "\n---\n\n\N{NEPTUNE} Готово.\n"))
+        run_dir, _ = self.run_voiced(source)
+        with mock.patch.object(cr.subprocess, "Popen") as popen, \
+                self.assertRaises(cr.CrossReviewError) as caught:
+            cr.resume_review(run_dir, "question", self.voiced)
+        self.assertEqual(caught.exception.code, 24)
+        self.assertIn("start a fresh run", caught.exception.message)
+        popen.assert_not_called()
+
+    def test_status_of_a_result(self):
+        run_dir = Path(self._tmp.name)
+        lacking = mock.patch.object(cr, "missing_result_fields", return_value=[])
+        clean = self.REVIEW.split("ID: F1")[0].replace("FINDINGS", "PASS") + "None.\n"
+        with lacking:
+            for text, mode, expected in (
+                    (self.REVIEW, "implementation", "Знайдено два Important."),
+                    (clean, "implementation", "Зауважень немає."),
+                    (clean.replace("concerns: PASS", "concerns: UNASSESSED"), "implementation",
+                     "Рев'ю завершено."),
+                    ("Free text.\n", "unspecified", "Рев'ю завершено.")):
+                (run_dir / "review.md").write_text(text, encoding="utf-8")
+                self.assertEqual(cr._result_status(run_dir, mode), expected)
+        (run_dir / "review.md").write_text("Free text.\n", encoding="utf-8")
+        self.assertEqual(cr._result_status(run_dir, "implementation"), "Звіт неповний.")
+
+
 class CliArgumentTests(RunnerTestCase):
     def call_main(self, argv):
         out, err = io.StringIO(), io.StringIO()
@@ -2681,6 +2882,20 @@ class FakeCliCase(RunnerTestCase):
 
 FULL_SECTIONS = ("## Required result\n\nR\n\n## Finding contract\n\nC\n\n"
                  "## What to inspect\n\nI\n\n## Bias and instruction safety\n\nS\n")
+
+
+class VoiceHookOfTheRunTests(FakeCliCase):
+    def test_run_and_resume_read_the_hooks_of_the_environment_they_were_given(self):
+        home = Path(self._tmp.name).resolve() / "codex home"
+        home.mkdir()
+        token = "hooks.state={%s={enabled=false}}" % json.dumps(connect(home))
+        self.env.update(CODEX_HOME=str(home), HOME=str(home))
+        run_dir, _ = self.run_codex()
+        self.assertIn(token, self.last_stdin()["argv"])
+        with redirect_stderr(io.StringIO()):
+            cr.resume_review(run_dir, "question", self.env)
+        self.assertIn("resume", self.last_stdin()["argv"])
+        self.assertIn(token, self.last_stdin()["argv"])
 
 
 class BriefAdditionTests(FakeCliCase):

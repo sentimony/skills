@@ -12,6 +12,7 @@ Contents:
   `--target`, follow-up rounds;
 - [Artifacts](#artifacts): run directory files and usage parsing per reviewer;
 - [Production commands](#production-commands): the exact argv per reviewer and its flags;
+- [Spoken statuses](#spoken-statuses): what Chytanka reads aloud and when;
 - [Launch from the host](#launch-from-the-host): background launch per host and reviewer;
 - [Exit codes](#exit-codes).
 
@@ -31,6 +32,9 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
       --prompt "<follow-up>" [--pass-env <NAME>]...
+
+    python3 <skill-dir>/scripts/cross_review.py voice --run-dir <run-dir> \
+      [--host claude-code|codex|pi] [--accepted <n>] [--rejected <n>] [--fixed <n>]
 
 The runner reads the brief as UTF-8, starts the reviewer with `cwd` set to the repository,
 passes the brief on stdin, and sets no timeout. It refuses to start when
@@ -213,6 +217,8 @@ Findings are read from the `Findings` section of `review.md` (the whole text wit
 numbered lists, bold labels, and an ID and a severity on one line allowed; a finding marked
 `resolved` is the status of an earlier one and is not counted.
 
+The `voice` command speaks the author's decisions about a round; see "Spoken statuses".
+
 ## Artifacts
 
 Each `run` or `resume` creates a new private directory
@@ -314,7 +320,8 @@ Codex run:
       -C <repo> -o <run-dir>/review.md -
 
 Both Codex commands also carry `-c service_tier="default"` after the effort, or `"fast"` with
-`--fast`.
+`--fast`, and then the `hooks.state` override of the table below when the user has Chytanka
+connected to Codex.
 
 Codex resume (with `cwd` set to the repository from the previous run's header):
 
@@ -388,6 +395,7 @@ What each safety flag does:
 | `-s read-only` | Codex sandbox forbids writes for the run |
 | `-c sandbox_mode="read-only"` | `exec resume` has no `-s` and otherwise inherits the user's global sandbox, which can be `danger-full-access` |
 | `-c projects={...trust_level="untrusted"}` | marks the reviewed repository untrusted even when the user's `~/.codex/config.toml` trusts it or the main repository of its worktree, so Codex loads no project `.codex/config.toml` from it: no MCP servers or `developer_instructions`; project hooks also need persisted hook trust, which the runner never bypasses |
+| `-c hooks.state={"<source>:user_prompt_submit:<group>:<index>"={enabled=false}}` | switches off one hook, the `UserPromptSubmit` hook of Chytanka: it asks for a spoken paragraph inside the review, and a brief that forbids it did not help. The hook is found in `<CODEX_HOME or ~/.codex>/hooks.json` by its command, which must run the adapter of the app installed in `/Applications` or `~/Applications`; its place there is the key; Codex merges the override into the user's table, so every other hook, another `UserPromptSubmit` hook or a `PreToolUse` guard included, keeps its trust and runs |
 | `-o <run-dir>/review.md` | keeps only the final answer, separate from progress output |
 | `-` | brief or follow-up arrives on stdin |
 | `--tools "Read,Grep,Glob"` | the only built-in tools loaded into the Claude session |
@@ -468,6 +476,46 @@ the reviewed repository is forced untrusted. Project hooks did not run in the pr
 Codex requires persisted hook trust; that was not tested with hooks the user had already
 trusted.
 
+Observed with Codex 0.180.0 on 2026-12-28, with Chytanka 0.0.11 connected, a second
+`UserPromptSubmit` hook, and a `PreToolUse` guard that denies one file: without the
+`hooks.state` override a fresh run and an `exec resume` ended with the spoken paragraph; with
+it neither did, the second prompt hook ran, and the guard denied the read in both.
+`-c features.hooks=false` removed the paragraph too, but the guard did not run and the file was
+read, so the runner does not use it. A session that already holds a turn with the paragraph can
+go on imitating it on resume, so `resume` refuses a Codex run whose `review.md` ends with such
+a paragraph (exit `24`).
+
+## Spoken statuses
+
+[Chytanka](https://github.com/ihororlovskyi/chytanka) is a macOS app that reads short agent
+summaries aloud in Ukrainian. When its hook is connected to Codex, the runner speaks beside the
+review, never through it: no artifact of the run holds a word of a status.
+
+| When | Text | Voice |
+| --- | --- | --- |
+| before the reviewer CLI starts | `Codex, cross-review, раунд 1. Починаю рев'ю. Модель gpt-6.2-sol, effort medium.` | the reviewer |
+| after `review.md` is settled | `Codex, cross-review, раунд 1. Знайдено два Important. Передаю результат автору.` | the reviewer |
+| the review failed or was interrupted | `Codex, cross-review, раунд 1. Рев'ю не завершено.` | the reviewer |
+| `voice --run-dir <run-dir> --accepted 2 --rejected 1 --fixed 2` | `Автор, cross-review, раунд 1. Зауваження: прийнято два, відхилено одне, виправлено два.` | the host session |
+
+1. `scripts/voice_status.py` runs the app's own adapter (`agent-stop.py`) with a `Stop` event that holds only the status. The adapter puts it into the
+   app's queue, so the app's switches, voices, order, and pause apply. A repeat of the same
+   status within a minute is read once.
+2. The switch of Codex CLI in the app governs the statuses of Codex, `agy`, and OpenCode; Claude
+   Code and Pi have their own.
+3. The numbers come from the runner's reading of `review.md`. `Звіт неповний` means that the
+   result lacks a required part.
+4. The runner speaks only when `hooks.state` in `config.toml` holds a trust record of that hook
+   that is not switched off, and `features.hooks` is not `false`. It reads the file with `tomllib`, so before Python 3.11 nothing is
+   spoken. The hash is not recomputed, so `hooks.json` is not trusted for the script:
+   the only one that ever runs is `agent-stop.py` of the app installed in `/Applications` or
+   `~/Applications`.
+5. `--host` names the agent that decided and so its switch and voice. Without it the only session
+   id in the environment tells; with none or both, one agent started from the other, the status
+   goes out as Codex.
+6. A missing app or a failing adapter changes neither the outcome nor the exit code. An adapter
+   that hangs holds the runner for at most 5 seconds per status.
+
 ## Launch from the host
 
 A review can run for more than ten minutes. Wait for the runner's actual exit; a job that
@@ -515,12 +563,12 @@ other than `never`; only `codex exec` was observed as a host.
 | Code | Meaning | Agent action |
 | --- | --- | --- |
 | 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
-| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
+| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root; for `voice`, an unusable `--run-dir` or a negative number | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |
 | 22 | reviewer exited non-zero, `agy` reported a status other than `SUCCESS`, or Pi or OpenCode reported an error, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |
 | 23 | reviewer exited 0 with an empty or whitespace-only answer, including an `agy` turn ended by a denied tool call and a Pi or OpenCode run without a final answer | report unavailable and apply the fallback |
-| 24 | resume impossible: previous run directory missing or unsafe, header invalid or of an unknown schema, no valid session id, or `agy` started a new conversation instead of resuming | start a fresh `run` with a full brief if the follow-up is still needed |
+| 24 | resume impossible: previous run directory missing or unsafe, header invalid or of an unknown schema, no valid session id, a Codex run whose `review.md` ends with a spoken paragraph, or `agy` started a new conversation instead of resuming | start a fresh `run` with a full brief if the follow-up is still needed |
 | 130 | interrupted by SIGINT or SIGTERM; the runner stops the reviewer CLI | no review; partial artifacts stay for diagnosis |
 
 Whenever a run directory exists, the runner prints it and its artifact paths, also on
