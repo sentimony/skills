@@ -40,11 +40,10 @@ Inspect staged, unstaged, and untracked state independently:
 git rev-parse --show-toplevel
 git branch --show-current
 git rev-parse HEAD
-git status --short --branch --untracked-files=all
-git diff --cached --name-status
-git diff --name-status
-git ls-files --others --exclude-standard
 ```
+
+Obtain path lists and change content through [safe-diff.md](safe-diff.md), not raw
+status, name or stat output. Its untracked list helps select files for a second run.
 
 A verification of a branch carries over to the commit that merges it without a new run only
 when `git rev-parse <merge>^{tree}` equals the verified tree; any other tree needs a new run.
@@ -61,12 +60,15 @@ A detached HEAD is an identity to record. Then distinguish:
 | Selected untracked files | Explicit paths and digests of their actual contents |
 | Other relevant inputs | Applicable ignored config, generated inputs, submodules, runtime, and dependency identity |
 
-Read-only patch forms for fingerprinting are:
+Hash the following read-only patch forms locally with a pipe into a digest command; do
+not expose their raw output to the model or save it in an artifact. Enable pipe failure
+propagation and treat either command's failure as a gap:
 
 ```bash
-git diff --cached --binary --no-ext-diff --no-textconv
-git diff --binary --no-ext-diff --no-textconv
-git diff HEAD --binary --no-ext-diff --no-textconv
+set -o pipefail
+git diff --cached --binary --no-ext-diff --no-textconv | shasum -a 256
+git diff --binary --no-ext-diff --no-textconv | shasum -a 256
+git diff HEAD --binary --no-ext-diff --no-textconv | shasum -a 256
 ```
 
 Hash their exact byte output without normalization, recording the digest algorithm.
@@ -156,23 +158,13 @@ remains useful even when the whole claim set is incomplete or blocked.
 
 ## Deterministic scope inspection
 
-Resolve expected scope from the request, plan, and accepted supporting changes. Inspect:
-
-```bash
-git status --short --branch --untracked-files=all
-git diff --stat
-git diff --name-only
-git diff --cached --stat
-git diff --cached --name-only
-git ls-files --others --exclude-standard
-```
-
-For a branch target, also inspect `git diff --stat <resolved-base> HEAD` and
-`git diff --name-only <resolved-base> HEAD`, replacing the placeholder with the verified
-base. For relevant submodules or ignored inputs, inspect their own current state. File
-lists establish coverage, not content quality: read the actual diffs and selected new
-files, checking debug logs, temporary files, generated artifacts, secrets, unrelated
-edits, and accidental dependency changes. Inspect potential secrets without printing them.
+Resolve expected scope from the request, plan, and accepted supporting changes. Obtain
+the staged, unstaged, base-to-HEAD and selected untracked paths from the local scan.
+For relevant submodules or ignored inputs, inspect their own current state. File
+lists establish coverage, not content quality: inspect the sanitized diffs and selected
+new files using [safe-diff.md](safe-diff.md), checking debug logs, temporary files,
+generated artifacts, secrets, unrelated edits, and accidental dependency changes.
+Inspect potential secrets without printing them.
 
 An unexpected file is a signal requiring explanation rather than an automatic failure.
 Classify it as justified support, pre-existing unrelated work, an unintended change, or
