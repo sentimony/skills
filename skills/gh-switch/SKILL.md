@@ -127,7 +127,8 @@ saved default of `gh repo set-default`, addresses in the arguments, and the path
 Every argument that looks like `-R <owner/repo>` or an address counts, also when it is the text of
 another flag; pass such a text in a file (`--body-file`). All other writes stop with exit 2, among
 them another repository, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
-can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API,
+can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API, the project
+flags of `pr` and `issue`,
 secrets of an organization, GraphQL, aliases, and extensions.
 
 For such a write name the account: `--no-switch --exec --account <login> -- gh ...`. The helper checks
@@ -202,7 +203,7 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   it stops with exit 2 when no account was checked for it.
 - `--account LOGIN`: with `--no-switch`, use the account that the user or the instructions named for this
   one command; the repository is not checked and no row is added.
-- `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
+- `--exec` (a write runs without the interactive questions of `gh`): with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the remotes and the GitLab token instead of the gh account; `--target` does not apply.
 - `--migrate`: list the `GH_ACC` and `GL_ACC` lines of the main checkout's `.env/.env` that would be

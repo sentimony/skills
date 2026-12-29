@@ -81,7 +81,7 @@ if args[:2] == ["auth", "token"]:
 if os.environ.get("FAKE_GH_PROBE"):
     with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
         json.dump({"args": args[1:] if args[:1] == ["probe"] else args, "token": os.environ.get("GH_TOKEN"),
-                   "host": os.environ.get("GH_HOST"), "cwd": os.getcwd()}, probe)
+                   "host": os.environ.get("GH_HOST"), "prompt": os.environ.get("GH_PROMPT_DISABLED"), "cwd": os.getcwd()}, probe)
     print("probe-out")
     sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
@@ -771,7 +771,11 @@ class GhSwitchTest(unittest.TestCase):
         ("api", "-X", "PATCH", "repos/{}", "repos/other/x"),
         ("api", "repos/{}/forks", "-f", "organization=acme"), ("api", "repos/{}/transfer", "-f", "new_owner=acme"),
         ("api", "repos/{}/generate", "-f", "owner=acme"), ("api", "-X", "PUT", "repos/{}/pulls/7/update-branch"),
-        ("pr", "update-branch", "7"), ("api", "-X", "DELETE", "repositories/1"), ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"),
+        ("pr", "update-branch", "7"), ("api", "-X", "DELETE", "repositories/1"),
+        ("api", "-X", "PUT", "repos/{}/pulls/7/update%2Dbranch"), ("api", "-X", "POST", "repos/{}/%66orks"),
+        ("api", "-X", "PATCH", "repos/{}/issues/%252e"), ("issue", "edit", "7", "--add-project", "Roadmap"),
+        ("pr", "edit", "7", "--remove-project=Roadmap"), ("issue", "create", "-t", "x", "-pRoadmap"),
+        ("pr", "create", "--project", "Roadmap"), ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"),
         ("pr", "future-verb", "7"), ("pr", "--unknown", "view", "merge", "7"), ("auth", "logout"),
     )
 
@@ -795,6 +799,7 @@ class GhSwitchTest(unittest.TestCase):
             with self.subTest(gh_args):
                 code, seen, err = self.exec_probe(self.form(gh_args, "Sentimony/demo-app"))
                 self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+                self.assertEqual(seen["prompt"], "1")
                 code, seen, err = self.exec_probe(self.form(gh_args, "other/repo"))
                 self.assertEqual((code, seen), (2, None))
                 self.assertIn("--account <login>", err)
@@ -845,7 +850,7 @@ class GhSwitchTest(unittest.TestCase):
                            ("api", "-X", "DELETE", "https://ghe.test/repos/sentimony/demo-app"),
                            ("pr", "merge", "https://github.com@ghe.test/sentimony/demo-app/pull/7"),
                            ("repo", "edit", "ghe.example.test/acme/app", "--description", "x"),
-                           ("repo", "delete", "ghe.example.test:8443/acme/app"),
+                           ("repo", "delete", "ghe.example.test:8443/acme/app"), ("repo", "delete", "ghe/acme/app"),
                            ("api", "-X", "PATCH", "x", "--hostname", "ghe.test")):
             self.assertEqual(self.exec_probe(other_host, "--account", "octo-home")[:2], (2, None), other_host)
         for fine in (("api", "-X", "PATCH", "https://api.github.com/repos/other/app"), ("repo", "edit", "github.com/other/app"),

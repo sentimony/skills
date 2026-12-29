@@ -215,7 +215,9 @@ def write_targets(gh_args):
         paths = api_options(gh_args[1:])[1]
         path = re.sub(r"^(?:https://api\.github\.com)?/?", "", paths[0]).partition("?")[0] if len(paths) == 1 else ""
         match = re.fullmatch(r"repos/(\{owner\}/\{repo\}|:owner/:repo|[\w.-]+/[\w.-]+)(?:/([^/#\\]*)([^#\\]*))?", path)
-        if not match or ".." in path or re.search("%(?:2e|25|5c)", path, re.IGNORECASE):
+        # An escape of a plain character, "%" or "\\" only hides what the path is; "%2F" and the like are needed.
+        if not match or ".." in path or any(re.match(r"[\w.~%\\-]", chr(int(code, 16)), re.ASCII)
+                                            for code in re.findall("%([0-9A-Fa-f]{2})", path)):
             return None
         if (match.group(2) or "") not in API_WRITES or path.rstrip("/").endswith("/update-branch"):
             return None
@@ -225,6 +227,9 @@ def write_targets(gh_args):
         return None
     # Secrets and variables of an organization or a user belong to no repository.
     if words[0] in ("secret", "variable") and any(re.match("--org|--user|-[A-Za-z]*[ou]", arg) for arg in gh_args):
+        return None
+    # A project belongs to an owner of its own.
+    if words[0] in ("pr", "issue") and any(re.match("--(?:add-|remove-)?project|-[A-Za-z]*p", arg) for arg in gh_args):
         return None
     named, sure = repos_from_args(gh_args)
     return named + addressed_repos(gh_args), sure
@@ -785,6 +790,8 @@ def ensure_named(account, gh_args, environ):
     else:
         named = [environ.get("GH_REPO", ""), *repos_from_args(gh_args)[0], *addressed_repos(gh_args),
                  *(arg for arg in gh_args if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg))]
+        if gh_args[:1] in (["repo"], ["label"]):
+            named += [arg for arg in gh_args if re.fullmatch(r"[\w.-]+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg)]
         foreign = [name for name in named if name and not re.fullmatch(r"[^/:]+/[^/:]+", normalize_target(name))]
     if environ.get("GH_HOST", HOST).lower() not in ("", HOST) or foreign:
         raise Stop(CONFIG, f"the command names another host than {HOST}, which this helper does not check; gh not run")
@@ -862,10 +869,13 @@ def migrate(cwd, environ, confirmed):
             for (var, value), new in zip(found, written)]
 
 
-def exec_gh(message, gh_args, environ, cwd):
+def exec_gh(message, gh_args, environ, cwd, write=False):
     """Run gh in cwd, the checked project, with the arguments untouched and GH_TOKEN for that process only."""
     prefix = PREFIX.search(message) if message else None
     env = dict(environ)
+    if write:
+        # A question of gh can lead to another target: "pr create" offers a fork and a push.
+        env["GH_PROMPT_DISABLED"] = "1"
     if prefix:
         login = re.search(r"--user (\S+?)\)", prefix.group(0)).group(1)
         try:
@@ -970,7 +980,7 @@ def main(argv=None):
                                  possible=[*named, args.target or ""])
             else:
                 message = ensure(args.cwd, args.target or (sure or named or [""])[-1], os.environ, switch=False)
-            return exec_gh(message, gh_args, os.environ, args.cwd)
+            return exec_gh(message, gh_args, os.environ, args.cwd, write)
         else:
             message = (ensure_named(args.account, [], os.environ) if args.account else
                        ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write))
