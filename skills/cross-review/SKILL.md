@@ -349,9 +349,10 @@ When the intake skill is unavailable, follow "Intake without a skill" in
 For example, host intake that made one decision ends with `Review intake: host - 1`.
 When the owner skips intake,
 report the explicit skip instead. After the intake and its fixes, run once per round
-`cross_review.py voice --run-dir <run-dir> --accepted <n> --rejected <n> --fixed <n>`: it speaks
-the author's decisions when the user has Chytanka connected and does nothing otherwise
-("Spoken statuses" in [cli-runtime.md](cli-runtime.md)). Derive fixes, dispositions and round decisions from the
+`cross_review.py voice --run-dir <run-dir> --host <your CLI> --accepted <n> --rejected <n>
+--fixed <n>` (with several reviewers, any run directory of the round): it speaks the author's
+decisions when the user has Chytanka connected and does nothing otherwise ("Spoken statuses"
+in [cli-runtime.md](cli-runtime.md)). Derive fixes, dispositions and round decisions from the
 intake record. In a follow-up report, `Rejected by host: <IDs>` includes only rejections
 made on the host's own judgment, without an intake-skill attribution. Keep the run
 directory, target fingerprint and reviewer session with the review record.

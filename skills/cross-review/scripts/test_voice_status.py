@@ -16,14 +16,14 @@ import voice_status as vs  # noqa: E402
 ADAPTER = ("import json, sys\n"
            "with open(__file__ + '.log', 'a', encoding='utf-8') as log:\n"
            "    log.write(json.dumps([sys.argv[1], json.load(sys.stdin)]) + '\\n')\n")
+# config.toml needs tomllib, so before Python 3.11 nothing is spoken.
+speaks = unittest.skipIf(vs.tomllib is None, "needs tomllib")
 ADAPTER_PATH = "Applications/Chytanka.app/Contents/Resources/agent-stop.py"
 
 
 def connect(home, other_first=True, body=ADAPTER):
     """A home that is a Codex home too, with a connected Chytanka hook, a hook that checks
     prompts, and a guard. Returns the trust key of the Chytanka hook."""
-    if vs.tomllib is None:
-        raise unittest.SkipTest("nothing is spoken before Python 3.11")
     adapter = Path(home) / ADAPTER_PATH
     adapter.parent.mkdir(parents=True)
     adapter.write_text(body, encoding="utf-8")
@@ -101,12 +101,13 @@ class VoiceStatusTests(unittest.TestCase):
             self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
             self.assertFalse(Path(str(other) + ".log").exists())
 
+    @speaks
     def test_only_a_trusted_hook_that_is_on_speaks(self):
         key = connect(self.home)
         config = self.home / "config.toml"
         header = "[ hooks.state . %s ] # x\n" % json.dumps(key)
         trusted = "trusted_hash = 'sha256:x'\n"
-        for text, speaks in ((header + trusted, True), (header + trusted + "enabled = true\n", True),
+        for text, heard_one in ((header + trusted, True), (header + trusted + "enabled = true\n", True),
                              ("", False), (header, False), (header + "trusted_hash = ''\n", False),
                              (header + trusted + " enabled=false # off\n", False),
                              (header + trusted + '"enabled" = false\n', False),
@@ -126,7 +127,7 @@ class VoiceStatusTests(unittest.TestCase):
                              (header.replace(":1:0", ":0:0") + trusted, False),
                              (header.replace("hooks.json:", "other.json:") + trusted, False)):
             config.write_text(text)
-            self.assertEqual(vs.speak("Текст.", "codex", "voice", "turn", self.env), speaks, text)
+            self.assertEqual(vs.speak("Текст.", "codex", "voice", "turn", self.env), heard_one, text)
 
     def test_without_a_toml_reader_the_hook_is_off_and_nothing_is_spoken(self):
         key = connect(self.home)
@@ -134,6 +135,7 @@ class VoiceStatusTests(unittest.TestCase):
             self.assertEqual(vs.codex_flags(self.env), self.flags(self.home, key))
             self.assertFalse(vs.speak("Текст.", "codex", "voice", "turn", self.env))
 
+    @speaks
     def test_speak_hands_one_stop_event_to_the_adapter(self):
         connect(self.home)
         for agent, mode in (("codex", "codex"), ("claude-code", "claude-summary"), ("pi", "pi"),

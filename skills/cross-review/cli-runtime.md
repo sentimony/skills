@@ -12,6 +12,7 @@ Contents:
   `--target`, follow-up rounds;
 - [Artifacts](#artifacts): run directory files and usage parsing per reviewer;
 - [Production commands](#production-commands): the exact argv per reviewer and its flags;
+- [Spoken statuses](#spoken-statuses): what Chytanka reads aloud and when;
 - [Launch from the host](#launch-from-the-host): background launch per host and reviewer;
 - [Exit codes](#exit-codes).
 
@@ -31,6 +32,9 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
       --prompt "<follow-up>" [--pass-env <NAME>]...
+
+    python3 <skill-dir>/scripts/cross_review.py voice --run-dir <run-dir> \
+      [--host claude-code|codex|pi] [--accepted <n>] [--rejected <n>] [--fixed <n>]
 
 The runner reads the brief as UTF-8, starts the reviewer with `cwd` set to the repository,
 passes the brief on stdin, and sets no timeout. It refuses to start when
@@ -506,7 +510,10 @@ review, never through it: no artifact of the run holds a word of a status.
    spoken. The hash is not recomputed, so `hooks.json` is not trusted for the script:
    the only one that ever runs is `agent-stop.py` of the app installed in `/Applications` or
    `~/Applications`.
-5. A missing app or a failing adapter changes neither the outcome nor the exit code.
+5. `--host` names the agent that decided and so its switch and voice. Without it the only session
+   id in the environment tells; with none or both, one agent started from the other, the status
+   goes out as Codex.
+6. A missing app or a failing adapter changes neither the outcome nor the exit code.
 
 ## Launch from the host
 
@@ -555,12 +562,12 @@ other than `never`; only `codex exec` was observed as a host.
 | Code | Meaning | Agent action |
 | --- | --- | --- |
 | 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
-| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root | fix the invocation once; otherwise report unavailable |
+| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root; for `voice`, an unusable `--run-dir` or a negative number | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |
 | 22 | reviewer exited non-zero, `agy` reported a status other than `SUCCESS`, or Pi or OpenCode reported an error, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |
 | 23 | reviewer exited 0 with an empty or whitespace-only answer, including an `agy` turn ended by a denied tool call and a Pi or OpenCode run without a final answer | report unavailable and apply the fallback |
-| 24 | resume impossible: previous run directory missing or unsafe, header invalid or of an unknown schema, no valid session id, or `agy` started a new conversation instead of resuming | start a fresh `run` with a full brief if the follow-up is still needed |
+| 24 | resume impossible: previous run directory missing or unsafe, header invalid or of an unknown schema, no valid session id, a Codex run whose `review.md` ends with a spoken paragraph, or `agy` started a new conversation instead of resuming | start a fresh `run` with a full brief if the follow-up is still needed |
 | 130 | interrupted by SIGINT or SIGTERM; the runner stops the reviewer CLI | no review; partial artifacts stay for diagnosis |
 
 Whenever a run directory exists, the runner prints it and its artifact paths, also on

@@ -1269,7 +1269,7 @@ def render_summary(review: str, mode: str, usage: Optional[Mapping],
 
 def build_run_command(reviewer: str, repo: Path, run_dir: Path,
                       model: str, effort: str, session_id: str,
-                      untrusted=None, fast: bool = False) -> list:
+                      untrusted=None, fast: bool = False, env=None) -> list:
     """Build the argv for a fresh review run.
 
     Codex reads the brief from stdin ("-") and writes the final message to
@@ -1278,6 +1278,7 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
     the brief from stdin, run with cwd=repo, and report their own session id, so
     session_id is unused. untrusted lists the paths forced to an untrusted Codex project;
     None computes them from repo. fast asks Codex for its fast service tier.
+    env names the home whose Codex hooks are read; None means the environment of this process.
     """
     _validate_common(reviewer, model, effort)
     _require_fast(reviewer, fast)
@@ -1293,7 +1294,7 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "--json"] + list(_CODEX_RUN_SANDBOX)
                 + ["-m", model, "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)]) + voice_status.codex_flags()
+                + list(_CODEX_TIER[bool(fast)]) + voice_status.codex_flags(env)
                 + ["-c", _codex_untrusted_override(untrusted),
                    "-C", str(repo), "-o", str(Path(run_dir) / "review.md"), "-"])
 
@@ -1308,14 +1309,14 @@ def build_run_command(reviewer: str, repo: Path, run_dir: Path,
 
 def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
                          model: str, effort: str, session_id: str,
-                         untrusted=None, fast: bool = False) -> list:
+                         untrusted=None, fast: bool = False, env=None) -> list:
     """Build the argv for a follow-up in an existing reviewer session.
 
     The caller runs it with cwd=repo. Codex resume has no -s/-C flags and would
     inherit a permissive sandbox, so read-only is forced through -c sandbox_mode.
     Never uses --last: the session is always the explicit id. Pi resumes with --session,
-    which fails on an unknown id, while --session-id would start a new session. untrusted
-    and fast work as in build_run_command.
+    which fails on an unknown id, while --session-id would start a new session. untrusted,
+    fast and env work as in build_run_command.
     """
     _validate_common(reviewer, model, effort, _RESUME_EFFORTS)
     _require_fast(reviewer, fast)
@@ -1334,7 +1335,7 @@ def build_resume_command(reviewer: str, repo: Path, run_dir: Path,
             untrusted = codex_untrusted_paths(repo)
         return (["codex", "exec", "resume", "--json", "-m", model,
                  "-c", 'model_reasoning_effort="%s"' % effort]
-                + list(_CODEX_TIER[bool(fast)]) + voice_status.codex_flags()
+                + list(_CODEX_TIER[bool(fast)]) + voice_status.codex_flags(env)
                 + list(_CODEX_RESUME_SANDBOX)
                 + ["-c", _codex_untrusted_override(untrusted)]
                 + ["-o", str(Path(run_dir) / "review.md"), session_id, "-"])
@@ -2088,7 +2089,7 @@ def _require_cli(reviewer: str) -> str:
     return executable
 
 
-def _announce(reviewer: str, repo: Path, model: str, effort: str, fast: bool, round_no: int,
+def _announce(reviewer: str, model: str, effort: str, fast: bool, round_no: int,
               sources, resumed: bool) -> None:
     """Name the effective reviewer on stderr before its CLI starts."""
     # Headers before value_source count every value as given, as a followup round does.
@@ -2177,7 +2178,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         argv = build(run_dir)
         stdout_fd = fds["run.log"] if raw_name is None else fds[raw_name]
         resumed = previous_run is not None
-        _announce(reviewer, repo, model, effort, fast, round_no, header.get("value_source"), resumed)
+        _announce(reviewer, model, effort, fast, round_no, header.get("value_source"), resumed)
         _say(reviewer, repo, round_no, run_dir, "start", voice_status.started(
             model, effort, "уточнення рев'ю" if resumed else "рев'ю", fast), env)
         announced = True
@@ -2521,7 +2522,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda run_dir: build_run_command(reviewer, repo, run_dir, model, effort, session_id,
-                                          untrusted=untrusted, fast=fast),
+                                          untrusted=untrusted, fast=fast, env=env),
         session_id, extra, pass_env=pass_env, round_no=round_no, rounds_run=followup,
         mode=mode, fast=fast)
     _write_summary(run_dir, mode, _used_skill(extra))
@@ -2576,7 +2577,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
-                                             untrusted=untrusted, fast=fast),
+                                             untrusted=untrusted, fast=fast, env=env),
         session, dict({"resumed_from": str(previous)}, **kept),
         previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous,
@@ -2587,21 +2588,28 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     return run_dir
 
 
+# The session id variable of each host that has one.
+_HOST_SESSIONS = {"claude-code": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+
+
 def say_decisions(run_dir: Path, accepted: int, rejected: int, fixed: int,
-                  env: Mapping[str, str]) -> None:
-    """Speak what the author decided about the findings of a round, in the author's own voice."""
+                  env: Mapping[str, str], host: Optional[str] = None) -> None:
+    """Speak what the author decided about the findings of a round, in the author's own voice.
+    host is the agent that decided; without it the only session id in the environment tells,
+    and with none or both (one agent started from the other) the status goes out as Codex."""
     ensure_not_nested(env)
     if min(accepted, rejected, fixed) < 0:
         raise CrossReviewError(EXIT_INVALID_INPUT, "the numbers of findings cannot be negative")
     run_dir = Path(run_dir).absolute()
     meta = _load_run_header(run_dir, EXIT_INVALID_INPUT, "speak about")
+    if host is None:
+        named = [name for name, variable in _HOST_SESSIONS.items() if env.get(variable)]
+        host = named[0] if len(named) == 1 else "codex"
     # The host's session id gives this status the voice of the host's own summaries.
-    agent, voice = "codex", env.get("CODEX_THREAD_ID")
-    if env.get("CLAUDE_CODE_SESSION_ID"):
-        agent, voice = "claude-code", env["CLAUDE_CODE_SESSION_ID"]
+    voice = env.get(_HOST_SESSIONS.get(host, ""))
     text = "Автор, cross-review, раунд %d. %s" % (
         meta.get("round") or 1, voice_status.decided(accepted, rejected, fixed))
-    sent = voice_status.speak(text, agent, voice or "cross-review:author:%s" % meta["repo"],
+    sent = voice_status.speak(text, host, voice or "cross-review:author:%s" % meta["repo"],
                               "%s:decisions:%d:%d:%d" % (run_dir, accepted, rejected, fixed), env)
     print("cross-review: voice: %s" % (text if sent else "Chytanka is not connected to Codex"),
           file=sys.stderr)
@@ -2740,11 +2748,14 @@ def _main(argv, env) -> int:
         resume.add_argument("--pass-env", action="append", default=[], metavar="NAME")
         voice = sub.add_parser("voice", help="speak the author's decisions about a round")
         voice.add_argument("--run-dir", required=True, type=Path)
+        voice.add_argument("--host", choices=("claude-code", "codex", "pi"),
+                           help="the agent that decided")
         for name in ("accepted", "rejected", "fixed"):
             voice.add_argument("--" + name, type=int, default=0, metavar="N")
         args = parser.parse_args(argv)
         if args.command == "voice":
-            say_decisions(args.run_dir, args.accepted, args.rejected, args.fixed, env)
+            say_decisions(args.run_dir, args.accepted, args.rejected, args.fixed, env,
+                          args.host)
             return EXIT_OK
         if args.command == "run":
             run_dir = run_review(_LEGACY_AGENTS.get(args.agent, args.agent), args.repo, args.brief, args.model,

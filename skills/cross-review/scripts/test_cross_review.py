@@ -19,7 +19,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import cross_review as cr  # noqa: E402
-from test_voice_status import ADAPTER_PATH, connect, heard  # noqa: E402
+import voice_status  # noqa: E402
+from test_voice_status import connect, heard, speaks  # noqa: E402
 
 SESSION = "11111111-1111-4111-8111-111111111111"
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cross_review.py")
@@ -982,7 +983,7 @@ FAKE_CODEX = (
 
 def fake_builder(source, argv_extra=None):
     """Replace only the command builder; subprocess stays real."""
-    def build(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False):
+    def build(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False, env=None):
         extra = [str(repo)]
         if reviewer == "codex":
             extra.append(str(Path(run_dir) / "review.md"))
@@ -1210,7 +1211,7 @@ class RunReviewTests(RunnerTestCase):
         seen = {}
         inner = fake_builder(FAKE_CLAUDE)
 
-        def spy(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False):
+        def spy(reviewer, repo, run_dir, model, effort, session_id, untrusted=None, fast=False, env=None):
             seen["session"] = session_id
             seen["model"], seen["effort"] = model, effort
             return inner(reviewer, repo, run_dir, model, effort, session_id, untrusted)
@@ -2666,6 +2667,7 @@ class VoiceTests(RunnerTestCase):
     def texts(self):
         return [event["last_assistant_message"][2:] for _, event in heard(self.home)]
 
+    @speaks
     def test_the_report_is_unchanged_and_the_status_is_apart(self):
         silent, _ = self.run_voiced(self.source)
         self.assertEqual(heard(self.home), [])
@@ -2689,19 +2691,27 @@ class VoiceTests(RunnerTestCase):
 
     def test_the_reviewer_is_named_before_its_cli_starts(self):
         connect(self.home)
-        log = self.home / (ADAPTER_PATH + ".log")
-        source = "assert len(open(%r).read().splitlines()) == 1; " % str(log)
-        _, err = self.run_voiced("import os; " + source + self.source)
+        before, start = [], subprocess.Popen
+
+        def popen(argv, **kwargs):
+            if argv[:2] == [sys.executable, "-c"]:  # the fake reviewer, not the voice adapter
+                before.append((sys.stderr.getvalue(), len(heard(self.home))))
+            return start(argv, **kwargs)
+        with mock.patch.object(cr.subprocess, "Popen", popen):
+            self.run_voiced(self.source)
+        self.assertEqual(len(before), 1)
         self.assertIn("starting reviewer codex · model %s (default) · effort %s (default) · round 1"
-                      % (CODEX_MODEL, CODEX_EFFORT), err)
+                      % (CODEX_MODEL, CODEX_EFFORT), before[0][0])
+        self.assertEqual(before[0][1], 0 if voice_status.tomllib is None else 1)
 
     def test_a_resume_of_an_old_run_names_its_values_as_given(self):
         for sources, mark in ((None, "given"), ({"model": "default", "effort": "given"}, "default")):
             with redirect_stderr(io.StringIO()) as err:
-                cr._announce("codex", self.repo, "m", "low", True, 2, sources, True)
+                cr._announce("codex", "m", "low", True, 2, sources, True)
             self.assertEqual(err.getvalue(), "cross-review: resuming reviewer codex · model m (%s) · "
                              "effort low (given) · fast · round 2\n" % mark)
 
+    @speaks
     def test_a_failed_review_is_told_too(self):
         connect(self.home)
         with self.assertRaises(cr.CrossReviewError), redirect_stderr(io.StringIO()):
@@ -2713,16 +2723,23 @@ class VoiceTests(RunnerTestCase):
         run_dir, _ = self.run_voiced(self.source)
         self.assertEqual((run_dir / "review.md").read_text("utf-8"), self.REVIEW)
 
+    @speaks
     def test_the_author_speaks_in_the_voice_of_the_host(self):
         connect(self.home)
         run_dir, _ = self.run_voiced(self.source)
         argv = ["voice", "--run-dir", str(run_dir), "--accepted", "2", "--rejected", "1", "--fixed", "2"]
-        for extra, expected in (({"CLAUDE_CODE_SESSION_ID": "host"}, ("claude-summary", "host")),
-                                ({"CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": "thread"},
-                                 ("codex", "thread"))):
-            with mock.patch.dict(os.environ, dict(extra, CODEX_HOME=str(self.home), HOME=str(self.home))), \
+        own = "cross-review:author:%s" % self.repo.resolve()
+        for claude, codex, host, expected in (
+                ("host", "", [], ("claude-summary", "host")), ("", "thread", [], ("codex", "thread")),
+                ("", "", [], ("codex", own)), ("host", "thread", [], ("codex", "thread")),
+                ("host", "thread", ["--host", "claude-code"], ("claude-summary", "host")),
+                ("host", "", ["--host", "codex"], ("codex", own)),
+                ("host", "", ["--host", "pi"], ("pi", own))):
+            with mock.patch.dict(os.environ, {
+                    "CLAUDE_CODE_SESSION_ID": claude, "CODEX_THREAD_ID": codex,
+                    "CODEX_HOME": str(self.home), "HOME": str(self.home)}), \
                     redirect_stderr(io.StringIO()) as err:
-                self.assertEqual(cr.main(argv), 0)
+                self.assertEqual(cr.main(argv + host), 0)
             mode, event = heard(self.home)[-1]
             self.assertEqual((mode, event["session_id"]), expected)
             self.assertEqual(self.texts()[-1], "Автор, cross-review, раунд 1. Зауваження: "
@@ -2838,6 +2855,20 @@ class FakeCliCase(RunnerTestCase):
 
 FULL_SECTIONS = ("## Required result\n\nR\n\n## Finding contract\n\nC\n\n"
                  "## What to inspect\n\nI\n\n## Bias and instruction safety\n\nS\n")
+
+
+class VoiceHookOfTheRunTests(FakeCliCase):
+    def test_run_and_resume_read_the_hooks_of_the_environment_they_were_given(self):
+        home = Path(self._tmp.name).resolve() / "codex home"
+        home.mkdir()
+        token = "hooks.state={%s={enabled=false}}" % json.dumps(connect(home))
+        self.env.update(CODEX_HOME=str(home), HOME=str(home))
+        run_dir, _ = self.run_codex()
+        self.assertIn(token, self.last_stdin()["argv"])
+        with redirect_stderr(io.StringIO()):
+            cr.resume_review(run_dir, "question", self.env)
+        self.assertIn("resume", self.last_stdin()["argv"])
+        self.assertIn(token, self.last_stdin()["argv"])
 
 
 class BriefAdditionTests(FakeCliCase):
