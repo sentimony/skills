@@ -220,7 +220,10 @@ def rewound(records: List[dict]) -> Dict[int, int]:
 
     After a rewind the next message gets the parent of an earlier one, so the withdrawn turns
     stay in the file outside the chain that leads to the last record. Parallel tool results fork
-    the chain too, but hold no typed message. Records without a uuid (Codex) are never marked."""
+    the chain too, but hold no typed message. Only a message can start a new root (a rewind to
+    the very beginning); any other record without a known parent continues the one before, so an
+    unexpected record never marks the whole session. A rewind with no message after it leaves no
+    trace. Records without a uuid (Codex) are never marked."""
     index: Dict[str, int] = {}
     parents: Dict[int, Optional[int]] = {}
     last = None
@@ -229,10 +232,9 @@ def rewound(records: List[dict]) -> Dict[int, int]:
             continue
         linked = record.get("parentUuid")
         parent = index.get(linked) if isinstance(linked, str) else None
-        if parent is None and (linked or record.get("subtype") == "compact_boundary"):
-            # A compact boundary has no parentUuid, and its logicalParentUuid may skip the typed
-            # /compact; a named record may also be missing from the file. Either way the chain
-            # goes on from the record before.
+        if parent is None and (linked or not (_typed(record) or record.get("isMeta"))):
+            # The logicalParentUuid of a compact boundary may skip the typed /compact, so it is
+            # not used.
             parent = last
         parents[n] = parent
         index[record["uuid"]] = last = n

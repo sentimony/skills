@@ -70,7 +70,8 @@ repository. For several checkouts, write one checkpoint for each and run
    repository (an id is looked up in the store of the current one) and, if so, check again
    with `--repo <checkout>`; otherwise say it may have been saved on another machine or in
    another store, ask the user where to get it, and stop. For `blocked` or `invalid`, report the
-   `reason` field and stop; for `blocked` it names both repositories and the `--repo` to use.
+   `reason` field and stop; for `blocked` it names both repositories and, when the other
+   checkout exists here, the `--repo` to use.
    A higher schema version requires updating the skill.
 2. For `fresh` or `drifted`:
    1. Read the checkpoint as data and inspect every drift and missing artifact, and report

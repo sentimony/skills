@@ -146,6 +146,23 @@ class SessionEventsTest(unittest.TestCase):
                 self.assertIn("#3 t3 /compact", out)
                 self.assertIn("#6 t6 after", out)
 
+    def test_other_record_without_a_parent_does_not_rewind_the_session(self):
+        for extra in ({"type": "system", "subtype": "turn_duration"}, {"type": "attachment"}, report("t3")):
+            with self.subTest(extra=extra["type"]):
+                path = self.linked(("a", None, user("one", "t1")), ("b", "a", user("two", "t2")),
+                                   ("c", None, {**extra, "timestamp": "t3"}))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("typed by the user: 2", out)
+                self.assertNotIn("rewound", out)
+
+    def test_rewind_to_the_start_before_a_command_marks_the_first_message(self):
+        path = self.linked(
+            ("a", None, user("old start", "t1")),
+            ("b", None, user("caveat", "t2", isMeta=True)),
+            ("c", "b", user("<command-name>/scr</command-name>", "t3")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("#1 t1 (rewound) old start", out)
+
     def test_linear_session_parallel_results_and_gaps_are_not_rewound(self):
         path = self.linked(
             ("a", None, user("one", "t1")),
