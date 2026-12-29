@@ -176,8 +176,15 @@ class ContractTest(unittest.TestCase):
     def test_reply_without_the_token_is_unchanged(self):
         for reply in (b'{"a": 1.10, "a": 1e3, "b": "\\ud800"}', b"plain", b"", '["\u0456"]'.encode(), b"[NaN]"):
             self.assertEqual(gitlab_api.clean_reply(reply, OPAQUE), reply)
-        repeated = json.dumps({"a": OPAQUE})[:-1].encode() + b', "a": 1}'
-        self.assertFalse(leaks(gitlab_api.clean_reply(repeated, OPAQUE).decode(), OPAQUE))
+
+    def test_only_the_literal_with_the_token_changes(self):
+        reply = f'{{ "a": "{OPAQUE}",\t"a": 1.10, "b": [1e3, "\u0456"] }}'
+        self.assertEqual(gitlab_api.clean_reply(reply.encode(), OPAQUE).decode(), reply.replace(OPAQUE, "***"))
+        digits = "1234567890123456"
+        for number in (f"1000000.{digits}", f"-{digits}", f"{digits}e5", f"0.{digits}"):
+            cleaned = gitlab_api.clean_reply(f'[{number}, 2]'.encode(), digits).decode()
+            self.assertEqual(json.loads(cleaned)[1], 2)
+            self.assertNotIn(digits, cleaned)
 
     def test_mask_covers_the_shortest_accepted_token(self):
         value = OPAQUE[:16]

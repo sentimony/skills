@@ -49,6 +49,7 @@ REMOTE_LINE = re.compile(r"[^\t]+\t(.*) \((?:fetch|push)\)(?: \[[^\]]*\])?")
 # shorter value (GitLab makes at least 20 characters) could not be masked without hiding other text.
 TOKEN_VALUE = re.compile(r"[!#-&(-~]{16,}")
 API_PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})+")
+JSON_LITERAL = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|-?[0-9][0-9.eE+-]*')
 TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
 
@@ -267,32 +268,22 @@ def dump_json(data):
         return json.dumps(data).encode("ascii")  # a lone surrogate exists only as an escape
 
 
-def masked_json(data, token):
-    """The decoded JSON with the token masked in every key, string and number."""
-    if isinstance(data, dict):
-        return {mask(key, token): masked_json(value, token) for key, value in data.items()}
-    if isinstance(data, list):
-        return [masked_json(value, token) for value in data]
-    if isinstance(data, (str, int, float)) and not isinstance(data, bool):
-        text = data if isinstance(data, str) else json.dumps(data)
-        masked = mask(text, token)
-        return data if masked == text else masked
-    return data
-
-
 def clean_reply(reply, token):
     """The only way a reply leaves this module: with the token masked as sent and as decoded."""
+    def clean_literal(match):
+        literal = match.group(0)
+        value = json.loads(literal) if literal.startswith('"') else literal
+        masked = mask(value, token)
+        return literal if masked == value else json.dumps(masked)
+
     try:
-        data = json.loads(reply)
-        masked = masked_json(data, token)
-        if json.dumps(masked) != json.dumps(data):
-            # Masking the values and not the text keeps the JSON valid.
-            reply = dump_json(masked)
+        json.loads(reply)
+        # In valid JSON only strings and numbers can hold the token. Each one is replaced as a whole,
+        # so the reply stays valid and every other byte stays as it is.
+        return JSON_LITERAL.sub(clean_literal, reply.decode("utf-8")).encode("utf-8")
     except (ValueError, RecursionError):
-        pass
-    # What is left is no JSON value, for example plain text or a repeated key. The token is ASCII,
-    # so masking a Latin-1 view keeps every other byte as it is.
-    return mask(reply.decode("latin-1"), token).encode("latin-1")
+        # Not JSON. The token is ASCII, so masking a Latin-1 view keeps every other byte.
+        return mask(reply.decode("latin-1"), token).encode("latin-1")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
