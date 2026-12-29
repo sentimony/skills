@@ -252,6 +252,19 @@ def checked_path(path):
     return path
 
 
+def clean_reply(reply, token):
+    """The only way a reply leaves this module: masked as sent and as a JSON reader decodes it."""
+    # The token is ASCII, so masking a Latin-1 view keeps every other byte as it is.
+    masked = mask(reply.decode("latin-1"), token).encode("latin-1")
+    try:
+        text = json.dumps(json.loads(masked), ensure_ascii=False)
+    except (ValueError, RecursionError):
+        return masked
+    decoded = mask(text, token)
+    # Rewritten only when decoding would restore the token from its escaped form.
+    return masked if decoded == text else decoded.encode("utf-8", "surrogatepass")
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -283,7 +296,7 @@ def send(url, token, method="GET", body=None):
         with opener.open(request, timeout=gh.TIMEOUT) as response:
             reply = response.read(BODY_LIMIT + 1)
             if len(reply) > BODY_LIMIT:
-                raise Stop(NETWORK, f"GitLab API returned {response.status} with a body that is too large")
+                raise Stop(NETWORK, f"GitLab API returned {response.status} with a body that is too large{unknown}")
             if response.length:
                 # read() with a size does not report a body shorter than its Content-Length.
                 raise http.client.IncompleteRead(b"", response.length)
@@ -355,22 +368,19 @@ class Session:
         _, api, _, token = self.verify()
         url = f"{api}/{path}" + ("?" + urllib.parse.urlencode(list(query)) if query else "")
         status, headers, reply = send(url, token, method, body)
-        # The token is ASCII, so masking a Latin-1 view keeps every other byte as it is.
-        return status, headers, mask(reply.decode("latin-1"), token).encode("latin-1")
+        return status, headers, clean_reply(reply, token)
 
     def all_pages(self, path, query=()):
-        """Return (items, problem): problem is None, or the Stop that cut the list short."""
-        items, page = [], 1
+        """Return (status, items, problem): problem is None, or the Stop that cut the list short."""
+        items, page, status = [], 1, None
         query = [pair for pair in query if pair[0] != "page"]
         if not any(key == "per_page" for key, _ in query):
             query.append(("per_page", "100"))
         for _ in range(MAX_PAGES):
             try:
-                _, headers, body = self.request("GET", path, [*query, ("page", str(page))])
+                latest, headers, body = self.request("GET", path, [*query, ("page", str(page))])
                 try:
-                    # Decoding can restore a token that the reply held in escaped form.
-                    text = json.dumps(json.loads(body), ensure_ascii=False)
-                    part = json.loads(mask(text, self.verified[3]))
+                    part = json.loads(body)
                 except (ValueError, RecursionError):
                     part = None
                 if not isinstance(part, list):
@@ -378,17 +388,19 @@ class Session:
             except Stop as stop:
                 if page == 1:
                     raise
-                return items, stop
+                return status, items, stop
+            status = latest
             items += part
             # Only the page number is taken from the reply, never the address of the next page.
             following = (headers.get("X-Next-Page") or "").strip()
             if not following:
                 more = has_next_link(headers)
-                return items, Stop(HTTP, "the next page is given only as a link, which is not followed") if more else None
+                problem = Stop(HTTP, "the next page is given only as a link, which is not followed") if more else None
+                return status, items, problem
             if not re.fullmatch("[0-9]{1,9}", following) or int(following) <= page:
-                return items, Stop(HTTP, "GitLab API returned an unusable next page number")
+                return status, items, Stop(HTTP, "GitLab API returned an unusable next page number")
             page = int(following)
-        return items, Stop(HTTP, f"the list has more than {MAX_PAGES} pages")
+        return status, items, Stop(HTTP, f"the list has more than {MAX_PAGES} pages")
 
 
 def has_next_link(headers):
@@ -438,9 +450,9 @@ def main(argv=None):
         session = Session(args.cwd, os.environ)
         problem = None
         if args.all_pages:
-            items, problem = session.all_pages(args.path, args.query)
+            status, items, problem = session.all_pages(args.path, args.query)
             reply = (json.dumps(items, ensure_ascii=False) + "\n").encode("utf-8")
-            note = f"GET 200, {len(items)} items"
+            note = f"GET {status}, {len(items)} items"
         else:
             status, headers, reply = session.request(args.method, args.path, args.query, body)
             note = f"{args.method} {status}"

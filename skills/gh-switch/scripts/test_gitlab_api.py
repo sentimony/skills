@@ -384,6 +384,13 @@ class TrustTest(Project):
         self.assertEqual(gh_switch.main_checkout(forged), self.project)
         self.assert_refused(forged)
 
+    def test_separate_git_dir_is_refused(self):
+        tree = self.tmp / "separate"
+        git(self.tmp, "init", "-q", "--separate-git-dir", str(self.tmp / "store.git"), str(tree))
+        git(tree, "remote", "add", "origin", "git@gitlab.example.test:acme/notes.git")
+        self.write_token(OPAQUE, tree)
+        self.assert_refused(tree)
+
     def test_submodule_is_its_own_checkout(self):
         sub = self.project / "sub"
         git(self.project, "commit", "-q", "--allow-empty", "-m", "init")
@@ -649,6 +656,15 @@ class ServerTest(Project):
         FakeGitLab.replies["projects/1/issues"] = (200, {}, f'[{{"title": "a {escaped} b"}}]'.encode())
         code, out, _ = self.run_api("--all-pages", "projects/1/issues")
         self.assertEqual((code, json.loads(out)), (0, [{"title": "a *** b"}]))
+        code, out, _ = self.run_api("projects/1/issues")
+        self.assertEqual((code, json.loads(out)), (0, [{"title": "a *** b"}]))
+
+    def test_oversized_reply_to_a_write_has_an_unknown_result(self):
+        FakeGitLab.replies["projects/1/issues"] = (201, {}, b"[" + b" " * 64 + b"]")
+        session = self.session()
+        with mock.patch.object(gitlab_api, "BODY_LIMIT", 32), self.assertRaises(gh_switch.Stop) as caught:
+            session.request("POST", "projects/1/issues", body=b"{}")
+        self.assertIn("the result of this POST is unknown", str(caught.exception))
 
     def test_reply_shorter_than_announced_is_an_error(self):
         FakeGitLab.replies["projects/1/issues"] = (200, {}, "short")

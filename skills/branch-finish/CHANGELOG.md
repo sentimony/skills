@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-1. Updating a merge request goes through `gh-switch`, which sends the project's GitLab token only to the confirmed address, instead of an API call with `GITLAB_TOKEN` (ihororlovskyi/skills-aiassist#488).
+1. Updating a merge request goes through `scripts/gitlab_api.py` of `gh-switch`, which sends the project's GitLab token only to the confirmed address, instead of an API call with `GITLAB_TOKEN`; without it the update is reported as not done (ihororlovskyi/skills-aiassist#488).
 
 ## [0.0.27] - 2026-12-08 - [0.0.122]
 
