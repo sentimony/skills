@@ -446,7 +446,7 @@ class TrustTest(Project):
                 self.write_token(None, raw=raw)
                 self.assert_refused(reads=1)
         self.assertFalse(marker.exists())
-        for value in (PREFIXED, "corp-" + OPAQUE):
+        for value in (PREFIXED, "corp-" + OPAQUE, OPAQUE[:16]):
             self.write_token(value)
             self.assert_passes()
         self.write_token(None, raw=f"OTHER=1\r\nGITLAB_TOKEN={OPAQUE}\r\n")
@@ -566,6 +566,13 @@ class ServerTest(Project):
         patcher.start()
         self.addCleanup(patcher.stop)
         return gitlab_api.Session(self.project, self.environ)
+
+    def test_public_methods_do_not_return_the_token(self):
+        FakeGitLab.replies["projects/1"] = (200, {}, [])
+        session = self.session()
+        self.assertIsNone(session.verify())
+        for result in (session.request("GET", "projects/1"), session.all_pages("projects/1")):
+            self.assertFalse(leaks(repr(result), OPAQUE))
 
     def test_owner_check_is_reused_until_something_changes(self):
         FakeGitLab.replies["projects/1"] = (200, {}, {})

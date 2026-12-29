@@ -339,7 +339,7 @@ class Session:
     def __init__(self, cwd, environ):
         self.root = gh.project_root(cwd)
         self.environ = environ
-        self.verified = None
+        self._verified = None
         if self.root is None:
             raise Stop(CONFIG, "not a Git project; nothing was sent")
 
@@ -355,9 +355,13 @@ class Session:
 
     def verify(self):
         """Check the remotes and, when anything changed since the last check, the token's owner."""
+        self._checked_state()
+
+    def _checked_state(self):
+        # Internal: the state holds the token, which no public method returns.
         state = self._state()
-        if state != self.verified:
-            self.verified = None
+        if state != self._verified:
+            self._verified = None
             _, api, login, token = state
             status, _, body = send(f"{api}/user", token)
             try:
@@ -371,14 +375,14 @@ class Session:
             if self._state() != state:
                 raise Stop(CONFIG, "the remotes, the account or the token changed during the check; "
                                    "nothing more was sent")
-            self.verified = state
+            self._verified = state
         return state
 
     def request(self, method, path, query=(), body=None):
         """Return (status, headers, masked body as bytes)."""
         checked_path(path)
         try:
-            _, api, _, token = self.verify()
+            _, api, _, token = self._checked_state()
         except Stop as stop:
             stop.reply = b""  # the caller did not ask for the user request
             raise
