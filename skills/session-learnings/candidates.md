@@ -33,9 +33,10 @@ Target: <file and section>
 ## The session events script
 
 `python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
-transcript, prints bounded excerpts with secret values masked (names holding a secret
-word, `Bearer` and `--token` values, known token prefixes), makes no network call and
-writes nothing. It finds the transcript by the
+transcript and prints bounded excerpts. It masks recognized credential fields,
+headers, URL credentials, signed parameters, common token shapes and private keys
+before truncation. Skip ambiguous fragments and personal data in every destination.
+It makes no network call and writes no transcript data. It finds the transcript by the
 session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (both resolving is ambiguous: both
 are listed, exit 3), else by the one transcript of the working directory touched in the last
 day (several are listed, exit 3; none, exit 4);
@@ -59,7 +60,7 @@ day (several are listed, exit 3; none, exit 4);
    row here, so confirm it with `--around` before relying on it.
 3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
    (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
-   collapsed, so check line breaks against the record before quoting.
+   collapsed, so skip quotes whose meaning depends on lost line breaks.
 4. `--limit <n>` keeps the newest n rows per list (default 40); an omission is reported on
    stderr. A Codex rollout is reshaped to the same form; its shell function name and exit-code
    wording are matched loosely, so check a Codex row against `--around` before quoting it.

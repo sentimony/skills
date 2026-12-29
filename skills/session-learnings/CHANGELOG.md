@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.28] - 2026-12-29 - [0.0.127]
+
+### Changed
+
+1. Mask credentials before shortening excerpts in both transcript views. Preserve withdrawal markers and harmless look-alikes.
+
 ## [0.0.27] - 2026-12-29 - [0.0.127]
 
 ### Added
