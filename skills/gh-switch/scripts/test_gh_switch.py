@@ -243,7 +243,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assert_switched(self.run_helper())
 
     def test_gl_acc_does_not_change_github_switch(self):
-        git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:io/okr.git")
+        git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:acme/notes.git")
         self.set_acc("octo-home")
         self.set_acc("octo-lab", "GL_ACC")
         self.write_env(f"GITLAB_TOKEN='{SYNTH}'\n")
@@ -297,7 +297,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertIn("no project config for this target", result.stderr)
 
     def test_silent_without_key_and_github_remote(self):
-        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:io/okr.git")
+        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:acme/notes.git")
         self.assert_silent_noop(self.run_helper())
         self.assertEqual(self.calls(), [])
 
@@ -666,7 +666,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertFalse(self.probe.exists())
 
     def test_no_switch_names_a_clone_without_a_github_remote(self):
-        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:io/okr.git")
+        git(self.project, "remote", "set-url", "origin", "git@gitlab.example.test:acme/notes.git")
         result = self.run_helper("--no-switch")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
@@ -948,7 +948,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertFalse(self.table().exists())
 
     def test_gitlab_mode_without_a_row_never_writes_the_table(self):
-        git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:io/okr.git")
+        git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:acme/notes.git")
         self.write_env(f"GITLAB_TOKEN={SYNTH}\n")
         result = self.run_helper("--gitlab")
         self.assertEqual(result.returncode, 2)
@@ -1396,7 +1396,7 @@ class EnsureGitLabTest(unittest.TestCase):
         self.project = self.tmp / "project"
         self.project.mkdir()
         git(self.project, "init", "-q")
-        git(self.project, "remote", "add", "origin", "git@gitlab.example.test:io/okr.git")
+        git(self.project, "remote", "add", "origin", "git@gitlab.example.test:acme/notes.git")
         self.home = self.tmp / "home"
         (self.home / ".sentimony" / "skills" / "gh-switch").mkdir(parents=True)
         self.environ = {"HOME": str(self.home)}
@@ -1451,7 +1451,7 @@ class EnsureGitLabTest(unittest.TestCase):
 
     def test_host_comes_from_https_and_ssh_remotes(self):
         self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        for url in ("https://gitlab.example.test/io/okr.git", "ssh://git@gitlab.example.test:2222/io/okr.git"):
+        for url in ("https://gitlab.example.test/acme/notes.git", "ssh://git@gitlab.example.test:2222/acme/notes.git"):
             with self.subTest(url=url):
                 self.requests.clear()
                 git(self.project, "remote", "set-url", "origin", url)
@@ -1506,7 +1506,7 @@ class EnsureGitLabTest(unittest.TestCase):
         self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         git(self.project, "remote", "set-url", "origin", "git@github.com:sentimony/demo-app.git")
         for name, url in (("local", "../other"), ("dotted", "backup.example/repo.git"),
-                          ("file", "file:///tmp/repo.git"), ("alias", "gitlab-work:io/okr.git")):
+                          ("file", "file:///tmp/repo.git"), ("alias", "gitlab-other:acme/notes.git")):
             git(self.project, "remote", "add", name, url)
         self.assertIsNone(self.ensure())
         self.assertEqual(self.requests, [])
@@ -1546,7 +1546,7 @@ class EnsureGitLabTest(unittest.TestCase):
 
     def test_more_than_one_gitlab_host_stops(self):
         self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        git(self.project, "remote", "add", "upstream", "git@gitlab.other.test:io/okr.git")
+        git(self.project, "remote", "add", "upstream", "git@gitlab.other.test:acme/notes.git")
         self.assertEqual(self.stop()[0], gh_switch.CONFIG)
         self.assertEqual(self.requests, [])
 

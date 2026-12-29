@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-- The tests use made-up account names and a made-up SSH alias; the helper and the instructions are unchanged.
+- The tests use made-up account names, SSH aliases and repository names; the helper and the instructions are unchanged.
 
 ## [0.0.18] - 2026-12-11 - [0.0.124]
 
