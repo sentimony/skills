@@ -50,6 +50,7 @@ NO_ACC = ("gh-switch: no GH_ACC for this project in accounts.md; account unchang
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: use gitlab_api.py)"
 # Only these gh commands count as reads; "*" stands for every subcommand. Anything else, a new or an
 # extension command included, is treated as a write, so a gap here stops a read and never lets a write pass.
+# Every name is a built-in command of MIN_GH, so no alias and no extension can stand behind it.
 READS = {
     "pr": "list status checkout checks diff view",
     "issue": "list status view",
@@ -58,14 +59,13 @@ READS = {
     "run": "list view watch download",
     "workflow": "list view",
     "project": "list view field-list item-list",
-    "discussion": "list view",
     "gist": "list view clone",
     "ruleset": "list view check",
     "attestation": "verify download trusted-root",
     "variable": "list get",
     **dict.fromkeys(("cache", "label", "secret", "org", "ssh-key", "gpg-key"), "list"),
     "auth": "status",
-    **dict.fromkeys(("search", "status", "browse", "co", "event", "help", "version", "completion", "licenses"), "*"),
+    **dict.fromkeys(("search", "status", "browse", "help", "version", "completion"), "*"),
 }
 # Flags of gh api that take a value; the letter is the short form.
 API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--field", "-q": "--jq",
@@ -80,33 +80,42 @@ VALUE_FLAGS = ("-b", "--body", "-t", "--title", "-f", "-F", "--field", "--raw-fi
 
 
 REPO_VALUE = re.compile(r"(?:https?://)?(?:[\w.-]+/){1,2}[\w.-]+/?")
-JOINED_REPO = re.compile(r"-[A-Za-z]*R=?(.*)", re.DOTALL)
 
 
-def repo_from_args(gh_args):
-    """The repository named by -R or --repo in the gh arguments, the last one as gh takes it, else "".
+def repos_from_args(gh_args):
+    """Return (certain, possible) repositories of -R and --repo, each in order.
 
-    A short flag such as -m takes a value in one command and none in another, so after it a repository
-    flag still counts: a wrong guess stops a command and never hides another repository.
+    Which flags take a value depends on the command, so a -R right after another flag can be that flag's
+    value ("-b -Rx/y") or a flag of its own ("-m -R x/y"): it is only possible, and a write has to be
+    safe in both readings. After a long flag known to take a value it is that value.
     """
-    found, before = "", None
-    rest = iter(gh_args)
-    for arg in rest:
-        previous, before = before, arg if arg in VALUE_FLAGS else None
+    certain, possible = [], []
+    index, previous = 0, ""
+    while index < len(gh_args):
+        arg, following = gh_args[index], gh_args[index + 1] if index + 1 < len(gh_args) else ""
+        index += 1
+        if arg == "--":
+            break
+        if previous.startswith("--") and previous in VALUE_FLAGS:
+            previous = ""
+            continue
+        sure = not previous.startswith("-") or "=" in previous
+        previous = arg
         if arg in ("-R", "--repo"):
-            found = next(rest, "")
-            continue
-        if previous and previous.startswith("--"):
-            before = None  # the value of a long flag, whatever it looks like
-            continue
-        joined = JOINED_REPO.fullmatch(arg)
-        if arg.startswith("--repo="):
-            found = arg[len("--repo="):]
-        elif joined and not joined.group(1):
-            found = next(rest, "")
-        elif joined and REPO_VALUE.fullmatch(joined.group(1)):
-            found = joined.group(1)
-    return found
+            (certain if sure else possible).append(following)
+            if sure:
+                index, previous = index + 1, ""
+        elif arg.startswith("--repo="):
+            (certain if sure else possible).append(arg[len("--repo="):])
+        elif arg.startswith("-R"):
+            (certain if sure else possible).append(arg[2:].lstrip("="))
+        elif not arg.startswith("--"):
+            # "-sRx/y" and "-sR x/y": joined short flags, when the letters before R take no value.
+            joined = re.match("-[A-Za-z]*?R=?", arg)
+            value = (arg[joined.end():] or following) if joined else ""
+            if REPO_VALUE.fullmatch(value):
+                possible.append(value)
+    return certain, possible
 
 
 def api_options(args):
@@ -648,7 +657,8 @@ def unchecked(write, message, why):
     return message
 
 
-def ensure(cwd, target, environ, switch=True, write=False):
+def ensure(cwd, target, environ, switch=True, write=False, possible=()):
+    """Check the account for target; a write also has to be safe for every possible repository."""
     named = ("run it with --cwd of a clone of that repository, or ask the user for the account and prefix gh with "
              f'GH_TOKEN="$(gh auth token --hostname {HOST} --user <login>)"')
     root = project_root(cwd)
@@ -659,7 +669,8 @@ def ensure(cwd, target, environ, switch=True, write=False):
         return unchecked(write, None, f"GH_HOST names another host than {HOST}, which this helper does not check")
     repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
-    if target and normalize_target(target) not in repos:
+    named_repos = {normalize_target(name) for name in (target, *(possible if write else ())) if name}
+    if not named_repos <= repos:
         message = "gh-switch: no project config for this target; account unchanged"
         aliases = unresolved_aliases(root)
         if aliases:
@@ -678,7 +689,7 @@ def ensure(cwd, target, environ, switch=True, write=False):
                          f"this project has no github.com remote and no GH_ACC row; {row}")
     # .env/.env may hold secrets, so an old GH_ACC line in it is never looked up here: only the
     # user's --migrate reads it.
-    login, recorded = adopt_login(root, main, repos, target, environ)
+    login, recorded = adopt_login(root, main, repos, target if len(named_repos) == 1 else "", environ)
     if login is None:
         # Silence here used to read as "account matches", and agents then switched by hand.
         return unchecked(write, NO_ACC, f"the account of this project is not clear; {row}")
@@ -837,16 +848,21 @@ def main(argv=None):
             import gitlab_api
             gitlab_api.check(args.cwd, os.environ)
         elif args.exec_gh:
-            named = repo_from_args(gh_args)
-            if args.target and named and normalize_target(args.target) != normalize_target(named):
-                raise Stop(CONFIG, "--target %s differs from the repository %s named in the gh arguments; gh not run"
-                           % (args.target, named))
+            certain, possible = repos_from_args(gh_args)
+            for named in certain:
+                if args.target and normalize_target(args.target) != normalize_target(named):
+                    raise Stop(CONFIG, f"--target {args.target} differs from the repository {named} named in the gh "
+                                       "arguments; gh not run")
             write = args.write or is_write_command(gh_args)
             hosts = [value for name, value in api_options(gh_args) if name == "--hostname"]
             if write and any(host.lower() != HOST for host in hosts):
                 raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
                                    "gh not run")
-            message = ensure(args.cwd, args.target or named, os.environ, switch=False, write=write)
+            # A repository named only possibly is no proof, so it never picks the account of a write.
+            target = args.target or (certain[-1] if certain else "")
+            if not write and not target and possible:
+                target = possible[-1]
+            message = ensure(args.cwd, target, os.environ, switch=False, write=write, possible=(*certain, *possible))
             return exec_gh(message, gh_args, os.environ, args.cwd)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)

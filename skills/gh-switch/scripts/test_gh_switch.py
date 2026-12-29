@@ -672,6 +672,7 @@ class GhSwitchTest(unittest.TestCase):
                      ["release", "upload", "v1", "f"], ["release", "delete-asset", "v1", "f"], ["pr", "new"],
                      ["pr", "revert", "7"], ["repo", "delete", "o/r"], ["label", "create", "x"], ["secret", "set", "X"],
                      ["workflow", "run", "x"], ["run", "rerun", "1"], ["auth", "token"], ["some-extension", "view"],
+                     ["co", "7"], ["event", "listen"],
                      ["pr", "--body", "view", "merge", "7"], ["api", "x", "--input", "--method=GET"],
                      ["api", "x", "-iXPATCH"], ["api", "x", "-H", "-XGET", "-f", "a=b"], ["api", "-X", "x"]):
             with self.subTest(args):
@@ -710,6 +711,12 @@ class GhSwitchTest(unittest.TestCase):
         cases = (("target", self.project, ("pr", "merge", "7", "-R", "other/repo"), {}),
                  ("target after a short flag", self.project, ("pr", "merge", "7", "-m", "-R", "other/repo"), {}),
                  ("joined target", self.project, ("pr", "merge", "7", "-sR", "other/repo"), {}),
+                 ("value of a short flag", self.project,
+                  ("issue", "comment", "7", "-R", "other/repo", "-b", "-Rsentimony/demo-app"), {}),
+                 ("value of an unknown flag", self.project,
+                  ("release", "create", "v1", "-R", "other/repo", "-n", "-Rsentimony/demo-app"), {}),
+                 ("capital R in the owner", self.project, ("pr", "merge", "7", "-RfooRsentimony/demo-app"), {}),
+                 ("first target", self.project, ("pr", "merge", "7", "-R", "other/repo", "-R", "sentimony/demo-app"), {}),
                  ("last target", self.project, ("pr", "merge", "7", "-R", "sentimony/demo-app", "-R", "other/repo"), {}),
                  ("other host in the target", self.project, ("pr", "merge", "7", "-R", "ghe.test/sentimony/demo-app"), {}),
                  ("GH_REPO", self.project, ("pr", "merge", "7"), {"GH_REPO": "other/repo"}),
@@ -729,6 +736,24 @@ class GhSwitchTest(unittest.TestCase):
         for cwd, args in ((self.project, ("--target", "other/repo")), (bare, ()), (plain, ())):
             self.assertEqual(self.run_helper("--no-switch", "--write", *args, cwd=cwd).returncode, 2)
             self.assertEqual(self.run_helper("--no-switch", *args, cwd=cwd).returncode, 0)
+
+    def test_write_with_the_project_named_in_any_form_runs(self):
+        self.set_acc("octo-home")
+        for gh_args in (("pr", "merge", "7", "--squash", "-R", "sentimony/demo-app"),
+                        ("pr", "merge", "7", "-sR", "sentimony/demo-app"), ("pr", "merge", "7", "-Rsentimony/demo-app"),
+                        ("pr", "merge", "7", "--repo=https://github.com/sentimony/demo-app"),
+                        ("issue", "comment", "7", "-b", "Really bad"), ("issue", "comment", "7", "--body", "-Rx/y")):
+            with self.subTest(gh_args):
+                result = self.run_exec(*gh_args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                seen = json.loads(self.probe.read_text(encoding="utf-8"))
+                self.assertEqual((seen["args"], seen["token"]), (list(gh_args), "FAKE-GH-TOKEN-octo-home"))
+
+    def test_possible_repository_never_picks_the_account_of_a_write(self):
+        self.owned_by_octo_home()
+        git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
+        self.assertEqual(self.run_exec("issue", "comment", "7", "-b", "-Rocto-work/app").returncode, 2)
+        self.assertEqual(self.run_exec("issue", "comment", "7", "-Rocto-work/app").returncode, 0)
 
     def test_exec_runs_gh_in_the_checked_project(self):
         self.set_acc("octo-home")
