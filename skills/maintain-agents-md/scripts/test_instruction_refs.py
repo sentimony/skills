@@ -71,7 +71,7 @@ class InstructionRefsTest(unittest.TestCase):
 
     def test_external_repo_url_home_and_pattern_are_skipped(self):
         code, out = self.agents(
-            "`io/exports` `https://x.dev/a.md` `~/.codex/AGENTS.md` "
+            "`acme/exports` `https://x.dev/a.md` `~/.codex/AGENTS.md` "
             "`data/*.json` `docs/<name>.md` `git@host:o/r.git`\n")
         self.assertEqual(code, 0, out)
         for kind in ("repo slug", "url", "home", "pattern"):
@@ -240,14 +240,14 @@ class InstructionRefsTest(unittest.TestCase):
             shutil.rmtree(real, ignore_errors=True)
 
     def test_subdirectory_named_after_its_parent_in_the_same_item(self):
-        (self.root / "repositories" / "io-upstars").mkdir(parents=True)
+        (self.root / "repositories" / "acme").mkdir(parents=True)
         write(self.root / ".gitignore", "repositories/\n")
         code, out = self.agents(
-            "- `repositories/` groups clones: `io-upstars/` and `gone-dir/`.\n- `io-upstars/`.\n")
+            "- `repositories/` groups clones: `acme/` and `gone-dir/`.\n- `acme/`.\n")
         self.assertEqual(code, 1, out)
         self.assertIn("broken AGENTS.md:1  `gone-dir/`", out)
-        self.assertIn("broken AGENTS.md:2  `io-upstars/`", out)
-        self.assertNotIn("AGENTS.md:1  `io-upstars/`", out)
+        self.assertIn("broken AGENTS.md:2  `acme/`", out)
+        self.assertNotIn("AGENTS.md:1  `acme/`", out)
 
     def test_negated_mention_is_skipped_not_broken(self):
         write(self.root / "docs" / "x.md")
