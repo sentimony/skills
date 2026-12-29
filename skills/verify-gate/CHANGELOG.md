@@ -12,6 +12,8 @@ Each heading ends with the repository release that shipped the version.
 
 1. Scan scope changes locally and inspect line-numbered sanitized output; report binary,
    ambiguous and failed analysis as coverage gaps.
+2. Bound input and output sizes, avoid following worktree symlinks, withhold sensitive
+   fingerprints, and align tree-identity guidance with incomplete coverage.
 
 ## [0.0.19] - 2026-12-08 - [0.0.122]
 

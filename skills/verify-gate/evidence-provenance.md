@@ -54,28 +54,21 @@ A detached HEAD is an identity to record. Then distinguish:
 | State | Identity needed |
 | --- | --- |
 | Committed content | Resolved base and HEAD, or the exact selected commits |
-| Staged changes | Exact cached patch bytes and their digest |
-| Unstaged changes | Exact unstaged patch bytes and their digest |
-| Combined tracked changes | Exact HEAD-to-working-tree patch bytes and their digest |
-| Selected untracked files | Explicit paths and digests of their actual contents |
+| Staged changes | The staged channel and its available safe fingerprints |
+| Unstaged changes | The unstaged channel and its available safe fingerprints |
+| Combined tracked changes | Both tracked channels and their available safe fingerprints |
+| Selected untracked files | Selected paths and their available safe fingerprints |
 | Other relevant inputs | Applicable ignored config, generated inputs, submodules, runtime, and dependency identity |
 
-Hash the following read-only patch forms locally with a pipe into a digest command; do
-not expose their raw output to the model or save it in an artifact. Enable pipe failure
-propagation and treat either command's failure as a gap:
-
-```bash
-set -o pipefail
-git diff --cached --binary --no-ext-diff --no-textconv | shasum -a 256
-git diff --binary --no-ext-diff --no-textconv | shasum -a 256
-git diff HEAD --binary --no-ext-diff --no-textconv | shasum -a 256
-```
-
-Hash their exact byte output without normalization, recording the digest algorithm.
-Digest selected untracked files individually, including path and executable mode where
-relevant. Track symlink targets and relevant submodule revisions or dirty state explicitly.
-An unchanged status listing is insufficient: file contents can change while status remains
-the same. Recompute the relevant fingerprints after checks and before the verdict.
+Use only the identity and fingerprints the local scan is permitted to disclose. Do not
+print or record a digest of raw sensitive or ambiguous content, including a raw patch or
+selected-file digest: it can confirm a guessed value. The scan withholds such fingerprints
+and records a gap. Preserve the available identity and the gap; a hidden fingerprint does
+not prove stability and prevents a full PASS for a claim depending on that input. Track
+relevant executable modes, symlink targets and submodule revisions or dirty state without
+revealing sensitive content. An unchanged status listing is insufficient: file contents
+can change while status remains the same. Recheck available safe fingerprints after checks
+and before the verdict; report a gap when the relevant input cannot be reidentified safely.
 
 Use ephemeral evidence or an existing workflow record. Fingerprinting creates no new
 verification directory and does not require staging, stashing, committing, or discarding
@@ -93,7 +86,7 @@ discovered in the project; the placeholders are not commands to execute.
 ```text
 Verdict: <PASS | FAIL | INCOMPLETE VERIFICATION | BLOCKED>
 Claims: <proposed completion claims and acceptance boundary>
-Tree: <worktree, branch, base if applicable, HEAD, patch and selected-file fingerprints>
+Tree: <worktree, branch, base if applicable, HEAD, available safe fingerprints and gaps>
 Captured: <time and relevant environment; only when the claim depends on time or environment state>
 
 Unit tests
