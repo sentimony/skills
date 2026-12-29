@@ -53,8 +53,9 @@ repository. For several checkouts, write one checkpoint for each and run
       terminal forms `resume_command_terminal` and `resume_command_terminal_codex`, as
       `write` printed them. For another repository the session commands carry
       `--repo <checkout>` and run from the current project. A host in `skill_missing_for`
-      has no copy of this skill in the checkout or the user folders: its terminal command
-      passes the checkpoint path instead, so give the user that one and say why.
+      has no copy of this skill in the checkout or the user folders (a plugin copy counts only
+      when this script runs from it): its terminal command passes the checkpoint path instead
+      and works either way, so give the user that one and say why.
 
    The script validates the draft, writes atomically and updates the latest pointer; a
    budget warning does not truncate the body. Save does not change project files, commit,

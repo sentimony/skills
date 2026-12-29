@@ -156,13 +156,24 @@ class SessionEventsTest(unittest.TestCase):
                 self.assertNotIn("rewound", out)
 
     def test_trailing_service_record_with_an_old_parent_does_not_rewind_the_session(self):
-        for kind in ({"type": "system", "subtype": "turn_duration"}, {"type": "attachment"}):
+        for kind in ({"type": "system", "subtype": "turn_duration"}, {"type": "attachment"},
+                     call("c2", "pwd", "t4")):
             with self.subTest(kind=kind["type"]):
                 path = self.linked(("a", None, user("one", "t1")), ("b", "a", user("two", "t2")),
                                    ("c", "b", call("c1", "ls", "t3")), ("d", "a", {**kind, "timestamp": "t4"}))
                 _, out, _ = run(["--all", "--transcript", path], self.dir)
                 self.assertIn("typed by the user: 2", out)
                 self.assertNotIn("rewound", out)
+
+    def test_message_replaced_by_a_notification_is_rewound(self):
+        path = self.linked(
+            ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
+            ("c", "b", user("withdrawn", "t3")),
+            ("d", "b", user("<task-notification>done</task-notification>", "t4")),
+            ("e", "d", call("c2", "pwd", "t5")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("#3 t3 (rewound) withdrawn", out)
+        self.assertIn("#1 t1 one", out)
 
     def test_rewind_to_the_start_before_a_command_marks_the_first_message(self):
         path = self.linked(

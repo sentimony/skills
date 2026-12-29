@@ -215,15 +215,22 @@ def boundary_of(records: List[dict]) -> int:
     return last
 
 
+def _opens(record: dict) -> bool:
+    # Any message can open a turn, a notification or the caveat before a slash command too.
+    content = _content(record)
+    return record.get("type") == "user" and not (isinstance(content, list) and any(
+        isinstance(b, dict) and b.get("type") == "tool_result" for b in content))
+
+
 def rewound(records: List[dict]) -> Dict[int, int]:
     """Map each record of an abandoned branch to the typed message that opened it (1-based).
 
     After a rewind the next message gets the parent of an earlier one, so the withdrawn turns
-    stay in the file outside the chain that leads to the last message. Parallel tool results fork
-    the chain too, but hold no typed message. Only a message can start a new root (a rewind to
-    the very beginning); any other record without a known parent continues the one before, so an
-    unexpected record never marks the whole session. A rewind with no message after it leaves no
-    trace. Records without a uuid (Codex) are never marked."""
+    stay in the file outside the chain that leads to the last message. A turn counts as withdrawn
+    only when another message took its place at the fork, so parallel tool results and a late
+    record with an old parent mark nothing. Only a message can start a new root (a rewind to the
+    very beginning); any other record without a known parent continues the one before. A rewind
+    with no message after it leaves no trace. Records without a uuid (Codex) are never marked."""
     index: Dict[str, int] = {}
     parents: Dict[int, Optional[int]] = {}
     last = None
@@ -232,7 +239,7 @@ def rewound(records: List[dict]) -> Dict[int, int]:
             continue
         linked = record.get("parentUuid")
         parent = index.get(linked) if isinstance(linked, str) else None
-        if parent is None and (linked or not (_typed(record) or record.get("isMeta"))):
+        if parent is None and (linked or not _opens(record)):
             # The logicalParentUuid of a compact boundary may skip the typed /compact, so it is
             # not used.
             parent = last
@@ -241,15 +248,21 @@ def rewound(records: List[dict]) -> Dict[int, int]:
     # The conversation ends at its last message; a trailing service record may link further back.
     tail = max((n for n in parents if _typed(records[n - 1]) or records[n - 1].get("type") == "assistant"),
                default=None)
-    active = set()
+    # Each record of the active chain with the one after it; None stands before the first.
+    following: Dict[Optional[int], Optional[int]] = {}
+    after = None
     while tail is not None:
-        active.add(tail)
-        tail = parents[tail]
+        following[tail] = after
+        tail, after = parents[tail], tail
+    following[None] = after
+    forks: Dict[int, Optional[int]] = {}
     owners: Dict[int, int] = {}
     for n, parent in parents.items():
-        if n in active:
+        if n in following:
             continue
-        if _typed(records[n - 1]):
+        forks[n] = parent if parent in following else forks[parent]
+        instead = following[forks[n]]
+        if _typed(records[n - 1]) and instead and _opens(records[instead - 1]):
             owners[n] = n
         elif parent in owners:
             owners[n] = owners[parent]
