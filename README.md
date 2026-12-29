@@ -57,7 +57,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.126
 | 21 | `playwright-debug` <sup>[0.0.24](skills/playwright-debug/SKILL.md)</sup> | Test and debug local web apps with Playwright. |
 | 22 | `agent-browser-debug` <sup>[0.0.15](skills/agent-browser-debug/SKILL.md)</sup> | Slash-only: debug local web apps with agent-browser. |
 | 23 | `commit-all` <sup>[0.0.31](skills/commit-all/SKILL.md)</sup> | Commit all current changes without a message, on the user's request. |
-| 24 | `gh-switch` <sup>[0.0.19](skills/gh-switch/SKILL.md)</sup> | Keep the active GitHub account matching the project. |
+| 24 | `gh-switch` <sup>[0.0.20](skills/gh-switch/SKILL.md)</sup> | Keep the active GitHub account matching the project. |
 | 25 | `frontend-craft` <sup>[0.0.18](skills/frontend-craft/SKILL.md)</sup> | Design and build user-facing interfaces. |
 | 26 | `vitest` <sup>[0.0.20](skills/vitest/SKILL.md)</sup> | Configure, write and debug Vitest tests. |
 | 27 | `typescript` <sup>[0.0.24](skills/typescript/SKILL.md)</sup> | Fix compiler errors, tsconfig and typing problems. |

@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.20] - 2026-12-29 - [0.0.127]
+
+### Security
+
+- The GitLab token went to whatever host the project's remote named, and the port of an HTTPS remote was lost. It now goes only to the HTTPS address the user confirmed by hand in `~/.sentimony/skills/gh-switch/gitlab-hosts.md` (mode 0600; the skill only reads it). Every non-GitHub remote, fetch and push, must match that address before `.env/.env` is read and again before each request; a foreign or similar host, another port, `http://`, an unconfirmed SSH alias, and a forged `.git` file stop with exit 2 (ihororlovskyi/skills-aiassist#488).
+- The token parser rejects control characters, non-ASCII text, and shell expansions. Masking also covers the token inside a longer Base64 string.
+
+### Added
+
+- `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
+
+### Changed
+
+- **Breaking:** `--gitlab` and GitLab API calls stop until the user adds the `API` row for the project. Add `SSH_HOST` for an SSH alias, and change an `http://` remote to SSH or HTTPS.
+- **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
+- `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.
+- `--migrate` looks up `GL_ACC` in a project with a GitLab remote only after its address is confirmed.
+
 ## [0.0.19] - 2026-12-29 - [0.0.127]
 
 ### Changed

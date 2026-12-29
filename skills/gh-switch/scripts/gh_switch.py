@@ -15,8 +15,9 @@ the helper appends one (atomically, under a lock) when the account is unambiguou
 remote owner that is a logged-in login, or the GH_ACC every sibling clone of the same owner
 has in the table. GITLAB_TOKEN stays in the project's .env/.env. --migrate lists (and with
 --yes writes) the old GH_ACC and GL_ACC lines of .env/.env as rows. Exit codes: 0 proceed,
-2 configuration error, 3 login needed, 4 token override, 5 gh, auth state, or GitLab API
-problem, 6 switch not confirmed, 7 GitLab token of another account. Prints one
+2 configuration error, 3 login needed, 4 token override, 5 gh, auth or Git state problem,
+6 switch not confirmed, 7 GitLab token rejected or of another account, 8 GitLab HTTP error,
+9 GitLab not reached. --gitlab and all GitLab requests live in gitlab_api.py. Prints one
 "gh-switch: <from> -> <to>" line after a confirmed switch. With --no-switch it checks GH_ACC
 the same way but never switches, and prints the per-command token prefix alone on stdout (the
 explanation goes to stderr). With --no-switch --exec the helper runs gh itself with the arguments after
@@ -25,9 +26,7 @@ process only; it exits with gh's own exit code and never prints the token.
 """
 
 import argparse
-import base64
 import fcntl
-import http.client
 import json
 import os
 import re
@@ -35,9 +34,6 @@ import shlex
 import stat
 import subprocess
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 HOST = "github.com"
@@ -45,9 +41,6 @@ MIN_GH = (2, 81, 0)
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 GITLAB_USER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,254}")
 REMOTE = re.compile(r"^((?:(?:https|ssh|git)://)?)(?:[^@/\s]+@)?([^:/\s]+)[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
-URL_REMOTE = re.compile(r"^[a-z][a-z0-9+.-]*://(?:[^@/\s]+@)?([^:/\s]+)", re.IGNORECASE)
-SCP_REMOTE = re.compile(r"^(?:[^@/:\s]+@)?([^:/\s]+):")
-TOKEN_VALUE = re.compile(r"[^\s'\"]+")
 OVERRIDES = ("GH_TOKEN", "GITHUB_TOKEN")
 CONFIG, LOGIN_NEEDED, OVERRIDE, STATE, UNCONFIRMED, MISMATCH = 2, 3, 4, 5, 6, 7
 TIMEOUT = 60
@@ -349,6 +342,10 @@ LEGACY_HINT = ("gh-switch: {var} is in .env/.env but not in accounts.md; account
                "confirm the import, then run: gh_switch.py --migrate --yes --cwd {cwd}")
 
 
+def legacy_hint(var, cwd):
+    return LEGACY_HINT.format(var=var, cwd=shlex.quote(str(cwd)))[len("gh-switch: "):]
+
+
 def legacy_acc(root, var):
     text = read_env(main_checkout(root))
     return None if text is None else read_key(text, var, "<login>")
@@ -394,36 +391,6 @@ def accounts():
 
 def find(entries, login):
     return next((entry for entry in entries if str(entry.get("login", "")).lower() == login.lower()), None)
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def fetch_user(url, token):
-    request = urllib.request.Request(url, headers={"PRIVATE-TOKEN": token, "Accept": "application/json"})
-    try:
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=TIMEOUT) as response:
-            if response.status != 200:
-                raise Stop(STATE, f"GitLab API returned {response.status}")
-            body = response.read(65536)
-    except urllib.error.HTTPError as error:
-        error.close()
-        if 300 <= error.code < 400:
-            raise Stop(STATE, f"GitLab API redirected ({error.code}); the token was not sent further")
-        if error.code == 401:
-            raise Stop(STATE, "GitLab API rejected GITLAB_TOKEN (401); check or renew the token")
-        raise Stop(STATE, f"GitLab API returned {error.code}")
-    except (OSError, ValueError, http.client.HTTPException):
-        raise Stop(STATE, "GitLab API could not be reached")
-    try:
-        user = json.loads(body).get("username")
-    except (ValueError, AttributeError):
-        user = None
-    if not isinstance(user, str) or not GITLAB_USER.fullmatch(user):
-        raise Stop(STATE, "GitLab API returned an unreadable user")
-    return user
 
 
 def owners_of(repos):
@@ -703,73 +670,22 @@ def select(login, environ, switch):
     return f"gh-switch: {previous or 'none'} -> {wanted['login']}"
 
 
-def gitlab_hosts(root):
-    hosts = set()
-    # Unlike the gh branch, a failed read must not look like "no GitLab remote": that would
-    # skip the token check silently.
-    try:
-        done = run(["git", "-C", str(root), "remote", "-v"])
-    except (OSError, subprocess.TimeoutExpired):
-        done = None
-    if done is None or done.returncode != 0:
-        raise Stop(STATE, "could not read the Git remotes")
-    for line in done.stdout.splitlines():
-        parts = line.split()
-        url = parts[1] if len(parts) > 1 else ""
-        # Git reads "host:path" as SCP-like only when no slash precedes the colon; anything else
-        # without a scheme is a local path. A host without a dot is an SSH alias or a local name.
-        match = URL_REMOTE.match(url) or SCP_REMOTE.match(url)
-        host = match.group(1).lower() if match else ""
-        if "." in host and host != HOST:
-            hosts.add(host)
-    return hosts
-
-
-def mask(text, token):
-    forms = {token, urllib.parse.quote(token, safe="")}
-    for encode in (base64.b64encode, base64.urlsafe_b64encode):
-        encoded = encode(token.encode("utf-8")).decode("ascii")
-        forms |= {encoded, encoded.rstrip("=")}
-    for form in sorted(forms, key=len, reverse=True):
-        text = text.replace(form, "***")
-    return text
-
-
-def ensure_gitlab(cwd, environ):
-    root = project_root(cwd)
-    if root is None:
-        return None
-    hosts = gitlab_hosts(root)
-    if not hosts:
-        return None
-    login = lookup(read_table(environ), main_checkout(root), "GL_ACC")
-    if login is None:
-        message = "no GL_ACC row for this project in accounts.md; the helper does not write GL_ACC itself"
-        if has_legacy(root, "GL_ACC"):
-            message += ". " + LEGACY_HINT.format(var="GL_ACC", cwd=shlex.quote(str(cwd)))[len("gh-switch: "):]
-        raise Stop(CONFIG, message)
-    text = read_env(root)
-    if len(hosts) > 1:
-        raise Stop(CONFIG, "remotes point to more than one non-GitHub host; GL_ACC cannot pick one")
-    token = None if text is None else read_key(text, "GITLAB_TOKEN", "<token>")
-    if not token or not TOKEN_VALUE.fullmatch(token):
-        raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, or malformed")
-    try:
-        user = fetch_user(f"https://{hosts.pop()}/api/v4/user", token)
-    except Stop as stop:
-        raise Stop(stop.code, mask(str(stop), token)) from None
-    if user.lower() != login.lower():
-        raise Stop(MISMATCH, mask(f"GITLAB_TOKEN belongs to {user}, expected {login}", token))
-    return None
-
-
 def migrate(cwd, environ, confirmed):
     root = project_root(cwd)
     if root is None:
         raise Stop(CONFIG, "not a Git project; nothing to migrate")
     main = main_checkout(root)
-    found = []
+    found, skipped = [], []
     for var in ACC_VARS:
+        if var == "GL_ACC":
+            # The GitLab line is looked up only after the user confirmed the GitLab address.
+            import gitlab_api
+            try:
+                if gitlab_api.remotes(root):
+                    gitlab_api.confirmed_api(root, environ)
+            except Stop as stop:
+                skipped.append(f"gh-switch: GL_ACC not looked up: {stop}")
+                continue
         value = legacy_acc(root, var)
         if value is None:
             continue
@@ -779,7 +695,7 @@ def migrate(cwd, environ, confirmed):
             raise Stop(CONFIG, f"{var} in .env/.env is empty or malformed; nothing imported") from None
         found.append((var, value))
     if not found:
-        return [f"gh-switch: nothing to migrate for {main}/"]
+        return skipped or [f"gh-switch: nothing to migrate for {main}/"]
     rows = read_table(environ)
     for var, value in found:
         current = lookup(rows, main, var)
@@ -787,10 +703,10 @@ def migrate(cwd, environ, confirmed):
             raise Stop(CONFIG, f"accounts.md already has {var}={current} for this project, .env/.env has "
                                f"{value}; nothing imported")
     if not confirmed:
-        return [f"gh-switch: would add: {format_row(main, var, value)}" for var, value in found]
+        return [f"gh-switch: would add: {format_row(main, var, value)}" for var, value in found] + skipped
     written = append_rows(environ, main, found)
     return [f"gh-switch: {'added to' if new else 'already in'} accounts.md: {format_row(main, var, value)}"
-            for (var, value), new in zip(found, written)]
+            for (var, value), new in zip(found, written)] + skipped
 
 
 def exec_gh(message, gh_args, environ):
@@ -866,7 +782,8 @@ def main(argv=None):
             for line in migrate(args.cwd, os.environ, args.yes):
                 print(line)
         elif args.gitlab:
-            ensure_gitlab(args.cwd, os.environ)
+            import gitlab_api
+            gitlab_api.check(args.cwd, os.environ)
         elif args.exec_gh:
             named = repo_from_args(gh_args)
             if args.target and named and normalize_target(args.target) != normalize_target(named):
@@ -894,4 +811,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # gitlab_api imports this file by name; without the alias it would get a second Stop class.
+    sys.modules["gh_switch"] = sys.modules[__name__]
     sys.exit(main())
