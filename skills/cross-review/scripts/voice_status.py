@@ -29,6 +29,7 @@ MARK = "\N{NEPTUNE}"  # starts the paragraph the adapter reads aloud
 _LABELS = (MARK, "Підсумок для Читанки:", "Підсумок для Лесі:")
 _FENCE_RE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 _TAIL_START_RE = re.compile(r"^(?:-{3,}[ \t\r]*$|%s)" % "|".join(_LABELS), re.M)
+_TAIL_LIMIT = 10000  # characters; a longer tail is no spoken summary, and the cap bounds the scan
 
 NAMES = {"codex": "Codex", "claude-code": "Claude Code", "agy": "Antigravity",
          "antigravity": "Antigravity", "pi": "Pi", "opencode": "OpenCode"}
@@ -197,8 +198,9 @@ def _is_spoken(text):
 def split_tail(text):
     """(answer, spoken tail) when the answer ends with the paragraphs a voice hook asked for;
     (text, "") otherwise. A line of valid JSON never starts with a label or a divider."""
-    for start in _TAIL_START_RE.finditer(text):
+    for start in _TAIL_START_RE.finditer(text, max(0, len(text) - _TAIL_LIMIT)):
         head, tail = text[:start.start()], text[start.start():]
-        if head.strip() and _is_spoken(tail) and not _inside_fence(head):
-            return head, tail.strip()
+        if head.strip() and _is_spoken(tail):
+            # A spoken tail holds no fence, so a block open here stays open for every later start.
+            return (text, "") if _inside_fence(head) else (head, tail.strip())
     return text, ""

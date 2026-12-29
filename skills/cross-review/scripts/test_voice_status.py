@@ -67,6 +67,13 @@ class VoiceStatusTests(unittest.TestCase):
                 key = connect(home, other_first)
                 self.assertEqual(vs.codex_flags({"CODEX_HOME": home, "HOME": home}), self.flags(home, key))
 
+    def test_a_codex_home_with_a_non_ascii_path_is_written_as_is(self):
+        home = str(self.home / "дім")
+        os.mkdir(home)
+        key = connect(home)
+        flag = vs.codex_flags({"CODEX_HOME": home, "HOME": home})[1]
+        self.assertIn('"%s"={enabled=false}' % key, flag)
+
     def test_the_hook_is_off_whatever_form_its_trust_record_has(self):
         key = connect(self.home)
         for text in ("", "hooks.state = {%s = {trusted_hash = 'sha256:x'}}\n" % json.dumps(key)):
@@ -184,6 +191,15 @@ class VoiceStatusTests(unittest.TestCase):
                 with self.subTest(head=head, end=end):
                     self.assertEqual(vs.split_tail(head + end), (head + end, ""))
         self.assertEqual(vs.split_tail("\N{NEPTUNE} Готово."), ("\N{NEPTUNE} Готово.", ""))
+
+    def test_split_tail_scans_only_the_end_of_a_long_answer(self):
+        long = "# Report\n" + "---\n\nText.\n\n" * 200000
+        with unittest.mock.patch.object(vs, "_is_spoken", wraps=vs._is_spoken) as checked:
+            self.assertEqual(vs.split_tail(long), (long, ""))
+            self.assertLess(checked.call_count, 1000)
+        self.assertEqual(vs.split_tail(long + "---\n\n\N{NEPTUNE} Готово.")[1], "---\n\n\N{NEPTUNE} Готово.")
+        endless = "Text.\n\n\N{NEPTUNE} " + "а" * vs._TAIL_LIMIT
+        self.assertEqual(vs.split_tail(endless), (endless, ""))
 
 
 if __name__ == "__main__":

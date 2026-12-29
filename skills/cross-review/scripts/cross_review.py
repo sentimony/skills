@@ -2611,7 +2611,7 @@ def say_decisions(run_dir: Path, accepted: int, rejected: int, fixed: int,
         meta.get("round") or 1, voice_status.decided(accepted, rejected, fixed))
     sent = voice_status.speak(text, host, voice or "cross-review:author:%s" % meta["repo"],
                               "%s:decisions:%d:%d:%d" % (run_dir, accepted, rejected, fixed), env)
-    print("cross-review: voice: %s" % (text if sent else "Chytanka is not connected to Codex"),
+    print("cross-review: voice: %s" % (text if sent else "no status was spoken"),
           file=sys.stderr)
 
 

@@ -2718,6 +2718,27 @@ class VoiceTests(RunnerTestCase):
             self.run_fake("codex", "import sys; sys.exit(1)", env=self.voiced)
         self.assertEqual(self.texts()[1:], ["Codex, cross-review, раунд 1. Рев'ю не завершено."])
 
+    @speaks
+    def test_an_answer_to_a_question_is_told_too(self):
+        run_dir, _ = self.run_voiced(self.source)
+        connect(self.home)
+        source = self.source.replace("assert sys.stdin.read()=='fixture brief', 'stdin'; ", "sys.stdin.read(); ")
+        with mock.patch.object(cr, "build_resume_command", fake_builder(source)), \
+                redirect_stderr(io.StringIO()):
+            cr.resume_review(run_dir, "question", self.voiced)
+        self.assertEqual(self.texts()[-1], "Codex, cross-review, раунд 1. Відповідь готова. "
+                         "Передаю результат автору.")
+
+    @speaks
+    def test_an_interrupted_review_is_told_too(self):
+        connect(self.home)
+        source = ("import os, signal, sys, time; sys.stdin.read(); "
+                  "os.kill(os.getppid(), signal.SIGINT); time.sleep(60)")
+        with self.assertRaises(cr.CrossReviewError) as caught, redirect_stderr(io.StringIO()):
+            self.run_fake("codex", source, env=self.voiced)
+        self.assertEqual(caught.exception.code, 130)
+        self.assertEqual(self.texts()[1:], ["Codex, cross-review, раунд 1. Рев'ю не завершено."])
+
     def test_a_broken_adapter_does_not_change_the_outcome(self):
         connect(self.home, body="import sys; sys.exit('broken')")
         run_dir, _ = self.run_voiced(self.source)
@@ -2751,6 +2772,7 @@ class VoiceTests(RunnerTestCase):
         with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home), "HOME": str(self.home)}), \
                 redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["voice", "--run-dir", str(run_dir)]), 0)
+            self.assertIn("no status was spoken", sys.stderr.getvalue())
             self.assertEqual(cr.main(["voice", "--run-dir", str(run_dir), "--fixed", "-1"]), 2)
             self.assertEqual(cr.main(["voice", "--run-dir", str(self.home / "none")]), 2)
 
