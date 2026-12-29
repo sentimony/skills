@@ -16,7 +16,9 @@ Modifications relative to upstream (notice per Apache-2.0 §4(b)):
   with a text-free-page fallback, replacing `networkidle` (which never settles
   with HMR websockets).
 3. `SKILL.md`: SPDX license id, "Use when..." description, deduplicated
-  sections, console + pageerror capture in the main example.
-4. Examples: portable `/tmp` output paths, `pageerror` handler, concrete-state
-  waits instead of fixed timeouts.
+  sections, fixed labels for console and page-error events, and local sanitization
+  or omission of sensitive captures.
+4. Examples: fixed event labels and element counts instead of raw page data, screenshots
+  omitted unless proven safe, manual sign-in in a fresh browser, and concrete-state waits.
 5. Typo fix: "abslutely" → "absolutely".
+6. Synthetic-secret fixtures and tests exercise output omission and checkpoint handling.

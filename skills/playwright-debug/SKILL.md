@@ -379,12 +379,12 @@ reliable; `requestfailed` and dev-server noise are hints that need confirmation.
 
 ## Reference Files
 
-- **examples/** - Examples showing common patterns:
-  - `element_discovery.py` - Discovering buttons, links, and inputs on a page
-  - `static_html_automation.py` - Using file:// URLs for local HTML
-  - `console_logging.py` - Capturing console logs and page errors during automation
-  - `png_colors.py` - Dependency-free PNG color reader (standard library only): most frequent colors, a pixel with `--at`, a box mean with `--box`
-  - `console_audit.py` - Multi-page console audit with dedup, noise filtering, an optional login-then-audit step, and the late-binding lambda trap. It is a copy-and-edit template, not a CLI: set the URL list and the login block by editing the constants at the top
-- **attribution.md** - Fork notice (Apache-2.0, upstream `webapp-testing`) and the list of
-  changes relative to upstream. Read it only when auditing licensing or provenance; it is not needed for
-  testing a web app.
+1. **examples/** - Examples showing common patterns:
+   1. `element_discovery.py` - Counting buttons, links, and inputs without printing page content
+   2. `static_html_automation.py` - Using file:// URLs for local HTML
+   3. `console_logging.py` - Counting console and page-error events; content is omitted
+   4. `png_colors.py` - Dependency-free PNG color reader (standard library only): most frequent colors, a pixel with `--at`, a box mean with `--box`
+   5. `console_audit.py` - Multi-page console audit with dedup, noise filtering, an optional login-then-audit step, and the late-binding lambda trap. It is a copy-and-edit template, not a CLI: set the URL list and the login block by editing the constants at the top
+2. **attribution.md** - Fork notice (Apache-2.0, upstream `webapp-testing`) and the list of
+   changes relative to upstream. Read it only when auditing licensing or provenance; it is not needed for
+   testing a web app.

@@ -56,12 +56,19 @@ print(saved.getvalue())
 
     def test_other_examples_hide_exception_details(self):
         value = gen('example-error', ALNUM, 43)
-        code = '''import ast, os, pathlib, sys
-tree = ast.parse(pathlib.Path(sys.argv[1]).read_text())
-node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(
-    isinstance(t, ast.Attribute) and t.attr == 'excepthook' for t in n.targets))
-exec(compile(ast.Module(body=[node], type_ignores=[]), sys.argv[1], 'exec'))
-raise RuntimeError(os.environ['SYNTHETIC_TEST_VALUE'])
+        code = '''import os, runpy, sys, types
+def fail(**kwargs): raise RuntimeError(os.environ['SYNTHETIC_TEST_VALUE'])
+class Context:
+    def __enter__(self): return types.SimpleNamespace(chromium=types.SimpleNamespace(launch=fail))
+    def __exit__(self, *args): pass
+sync = types.ModuleType('playwright.sync_api')
+sync.sync_playwright = lambda: Context()
+sync.TimeoutError = type('TimeoutError', (Exception,), {})
+playwright = types.ModuleType('playwright')
+playwright.sync_api = sync
+sys.modules['playwright'] = playwright
+sys.modules['playwright.sync_api'] = sync
+runpy.run_path(sys.argv[1])
 '''
         for name in ('element_discovery.py', 'static_html_automation.py'):
             target = EXAMPLE.parent / name

@@ -20,15 +20,15 @@ with sync_playwright() as p:
 
     # Discover all buttons on the page
     buttons = page.locator('button').all()
-    print(f"Found {len(buttons)} buttons:")
+    print(f"Found {len(buttons)} buttons")
 
     # Discover links
     links = page.locator('a[href]').all()
-    print(f"\nFound {len(links)} links:")
+    print(f"\nFound {len(links)} links")
 
     # Discover input fields
     inputs = page.locator('input, textarea, select').all()
-    print(f"\nFound {len(inputs)} input fields:")
+    print(f"\nFound {len(inputs)} input fields")
     # Element text, attributes, URLs, and screenshots are omitted: page content may
     # contain secrets. Only expose them after reliable local sanitization.
 
