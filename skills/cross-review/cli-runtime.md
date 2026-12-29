@@ -513,7 +513,8 @@ review, never through it: no artifact of the run holds a word of a status.
 5. `--host` names the agent that decided and so its switch and voice. Without it the only session
    id in the environment tells; with none or both, one agent started from the other, the status
    goes out as Codex.
-6. A missing app or a failing adapter changes neither the outcome nor the exit code.
+6. A missing app or a failing adapter changes neither the outcome nor the exit code. An adapter
+   that hangs holds the runner for at most 5 seconds per status.
 
 ## Launch from the host
 

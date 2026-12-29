@@ -199,8 +199,9 @@ def split_tail(text):
     """(answer, spoken tail) when the answer ends with the paragraphs a voice hook asked for;
     (text, "") otherwise. A line of valid JSON never starts with a label or a divider."""
     for start in _TAIL_START_RE.finditer(text, max(0, len(text) - _TAIL_LIMIT)):
-        head, tail = text[:start.start()], text[start.start():]
-        if head.strip() and _is_spoken(tail):
+        tail = text[start.start():]
+        head = text[:start.start()] if _is_spoken(tail) else ""
+        if head.strip():
             # A spoken tail holds no fence, so a block open here stays open for every later start.
             return (text, "") if _inside_fence(head) else (head, tail.strip())
     return text, ""
