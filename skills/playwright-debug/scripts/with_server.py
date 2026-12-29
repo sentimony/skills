@@ -25,12 +25,6 @@ import sys
 import os
 import signal
 import argparse
-import tempfile
-
-LOG_TAIL_BYTES = 64 * 1024
-LOG_LINE_CHARS = 500
-LOG_TOTAL_CHARS = 25_000
-
 
 def is_port_free(host, port):
     """Check whether the automation host is free on the requested port."""
@@ -42,33 +36,8 @@ def is_port_free(host, port):
 
 
 def sanitize_log_tail(path, lines=50):
-    """Return a bounded log tail as untrusted display data."""
-    end = '--- END UNTRUSTED SERVER LOG ---'
-    line_count = max(0, min(lines, 50))
-    try:
-        with open(path, 'rb') as log_file:
-            log_file.seek(0, os.SEEK_END)
-            read_size = min(log_file.tell(), LOG_TAIL_BYTES)
-            log_file.seek(-read_size, os.SEEK_END)
-            raw = log_file.read(read_size)
-        decoded_lines = raw.decode('utf-8', errors='replace').splitlines()
-        raw_lines = decoded_lines[-line_count:] if line_count else []
-    except OSError:
-        raw_lines = ['[no output captured]']
-
-    sanitized = []
-    remaining_chars = LOG_TOTAL_CHARS
-    for line in reversed(raw_lines):
-        clean = ''.join(char for char in line if char.isprintable())
-        clean = clean[-LOG_LINE_CHARS:]
-        clean = clean[-remaining_chars:]
-        sanitized.append(clean)
-        remaining_chars -= len(clean)
-        if remaining_chars == 0:
-            break
-    sanitized.reverse()
-    begin = f'--- BEGIN UNTRUSTED SERVER LOG (showing {len(sanitized)} of max {line_count} lines) ---'
-    return '\n'.join([begin, *(f'| {line}' for line in sanitized), end])
+    """Omit the log: arbitrary server output cannot be safely sanitized by truncation."""
+    return '[server log omitted: may contain secrets]'
 
 
 def raise_if_process_exited(process, host, port, log_path):
@@ -169,10 +138,6 @@ def main():
         })
 
     server_processes = []
-    log_files = []
-    started_log_paths = []  # Only servers that actually reached "ready"; a log path is
-    # not printed for a server that never started - its bounded tail is already the
-    # failure-path diagnostic (see raise_if_process_exited / sanitize_log_tail).
 
     try:
         # Start all servers
@@ -185,33 +150,31 @@ def main():
 
             print(f"Starting server {i+1}/{len(servers)}")
 
-            # Unread PIPEs fill up (~64KB) and block the server, so write output to a log file
-            log_file = tempfile.NamedTemporaryFile(
-                mode='w', prefix=f"with_server_port{server['port']}_", suffix='.log', delete=False)
-            log_files.append(log_file)
-
             # The command is split with shlex and run without a shell, so shell
             # metacharacters in --server are inert; for cd/&& chains pass an
             # explicit shell: --server "bash -c 'cd app && npm run dev'".
             # start_new_session puts the command and its children in one process
             # group so cleanup can kill them all (terminate() alone leaves orphans)
-            process = start_server(server['argv'], log_file)
+            process = start_server(server['argv'], subprocess.DEVNULL)
             server_processes.append(process)
 
             # Wait for this server to be ready
             print(f"Waiting for server on {server['host']}:{server['port']}...")
             wait_for_server(
-                server['host'], server['port'], process, log_file.name, args.timeout)
+                server['host'], server['port'], process, None, args.timeout)
 
             print(f"Server ready on {server['host']}:{server['port']}")
-            print(f"Server log: {log_file.name}")
-            started_log_paths.append(log_file.name)
+            print('Server log omitted: may contain secrets')
 
         print(f"\nAll {len(servers)} server(s) ready")
 
         # Run the command
-        print(f"Running: {' '.join(args.command)}\n")
-        result = subprocess.run(args.command)
+        print('Running requested command\n')
+        # The command may print arbitrary application data, including secrets. Keep
+        # the streams discarded; callers needing evidence must write a
+        # separately sanitized artifact in their own automation process.
+        result = subprocess.run(args.command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print('Command output omitted: may contain secrets')
         sys.exit(result.returncode)
 
     finally:
@@ -230,10 +193,6 @@ def main():
             except ProcessLookupError:
                 pass  # Process group already gone
             print(f"Server {i+1} stopped")
-        for log_file in log_files:
-            log_file.close()
-        for path in started_log_paths:
-            print(f"Server log: {path}")
         print("All servers stopped")
 
 

@@ -14,12 +14,16 @@ nothing else.
 """
 
 import ast
+import contextlib
+import io
 import json
 import sys
 import tempfile
 import types
 import unittest
+import subprocess
 from pathlib import Path
+import synthetic_contract as contract
 
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "console_audit.py"
@@ -65,9 +69,10 @@ EXAMPLE_NAMESPACE = load_example()
 
 usable_result = EXAMPLE_NAMESPACE["usable_result"]
 load_checkpoint = EXAMPLE_NAMESPACE["load_checkpoint"]
-printable = EXAMPLE_NAMESPACE["printable"]
 add_message = EXAMPLE_NAMESPACE["add_message"]
 counted = EXAMPLE_NAMESPACE["counted"]
+check_origin = EXAMPLE_NAMESPACE["check_origin"]
+login = EXAMPLE_NAMESPACE["login"]
 MAX_LEN = EXAMPLE_NAMESPACE["MAX_LEN"]
 MAX_MESSAGES = EXAMPLE_NAMESPACE["MAX_MESSAGES"]
 
@@ -79,7 +84,7 @@ def writer_shaped(status="ok", error_code=None, messages=None):
     return {
         "status": status,
         "error_code": error_code,
-        "messages": {"[console.error] boom": 3} if messages is None else messages,
+        "messages": {"[console.error] observation 1": 3} if messages is None else messages,
     }
 
 
@@ -91,8 +96,8 @@ class UsableResultTests(unittest.TestCase):
             writer_shaped(status="incomplete", messages={}),
             writer_shaped(status="hydration-error", error_code="TimeoutError"),
             writer_shaped(status="navigation-error", error_code="Error"),
-            writer_shaped(messages=counted(["a", "a", "b"])),
-            writer_shaped(messages={"x" * MAX_LEN: MAX_MESSAGES}),
+            writer_shaped(messages=counted(["[pageerror] observation 1", "[pageerror] observation 1", "[pageerror] observation 2"])),
+            writer_shaped(messages={"[pageerror] observation 1": MAX_MESSAGES}),
         ):
             with self.subTest(entry=entry):
                 self.assertTrue(usable_result(entry))
@@ -305,44 +310,10 @@ class LoadCheckpointTests(unittest.TestCase):
         self.assertEqual(load_checkpoint(), {})
 
 
-class PrintableTests(unittest.TestCase):
-    def test_what_a_terminal_would_act_on_is_escaped(self):
-        """Mutation target: a report line that repaints, rings, or forges a line of its own."""
-        for character in (
-            "\x1b", "\x07", "\x00", "\n", "\r", "\t", "\x7f", "\x9b",
-            "\u061c", "\u200b", "\u200e", "\u2028", "\u202e", "\u2069", "\ufeff",
-        ):
-            rendered = printable(f"before{character}after")
-            with self.subTest(codepoint=hex(ord(character))):
-                self.assertNotIn(character, rendered)
-                self.assertEqual(rendered, f"before\\u{ord(character):04x}after")
-
-    def test_ordinary_text_is_left_alone(self):
-        """Mutation target: an escape so broad the evidence stops being readable."""
-        for text in (
-            "[console.error] Hydration mismatch in <div>",
-            "[http 404] http://127.0.0.1:5173/api/users?id=7",
-            "помилка: не вдалося завантажити",
-            "エラー: 読み込み失敗",
-        ):
-            with self.subTest(text=text):
-                self.assertEqual(printable(text), text)
-
-    def test_an_escaped_message_is_accepted_by_the_validator(self):
-        """Mutation target: an escape and a validator that disagree, so no crawl can resume."""
-        message = printable(f"[pageerror] \x1b[2J{TERMINAL_MARKER}\n")[:MAX_LEN]
-
-        self.assertTrue(usable_result(writer_shaped(messages={message: 1})))
-        self.assertIn(TERMINAL_MARKER, message)
-        self.assertNotIn("\x1b", message)
-
-
 class AddMessageTests(unittest.TestCase):
     """The ingest point every console, pageerror and requestfailed event passes through.
 
-    Testing printable() alone leaves the connection untested: a collector that appends
-    the raw text, or that truncates before escaping, keeps printable() green while the
-    live crawl prints what the page wrote. These drive the collector itself.
+    Drive the collector itself so raw page content cannot reach the checkpoint.
     """
 
     def test_a_page_s_text_is_escaped_as_it_is_collected(self):
@@ -354,7 +325,7 @@ class AddMessageTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertNotIn("\x1b", messages[0])
         self.assertNotIn("\n", messages[0])
-        self.assertIn(TERMINAL_MARKER, messages[0])
+        self.assertNotIn(TERMINAL_MARKER, messages[0])
         self.assertTrue(usable_result(writer_shaped(messages=counted(messages))))
 
     def test_the_length_bound_applies_to_the_escaped_text(self):
@@ -363,7 +334,7 @@ class AddMessageTests(unittest.TestCase):
 
         add_message(messages, "\x1b" * MAX_LEN)
 
-        self.assertEqual(len(messages[0]), MAX_LEN)
+        self.assertLess(len(messages[0]), MAX_LEN)
         self.assertTrue(usable_result(writer_shaped(messages=counted(messages))))
 
     def test_collection_stops_at_the_checkpoint_bound(self):
@@ -375,6 +346,12 @@ class AddMessageTests(unittest.TestCase):
         self.assertEqual(len(messages), MAX_MESSAGES)
         self.assertTrue(usable_result(writer_shaped(messages=counted(messages))))
 
+    def test_other_console_types_are_not_navigation_errors(self):
+        messages = []
+        add_message(messages, '[console.assert] synthetic observation')
+        self.assertTrue(messages[0].startswith('[console.other]'))
+        self.assertTrue(usable_result(writer_shaped(messages=counted(messages))))
+
 
 class CountedTests(unittest.TestCase):
     def test_repeated_messages_collapse_to_counts(self):
@@ -384,9 +361,117 @@ class CountedTests(unittest.TestCase):
 
     def test_its_output_is_what_the_validator_accepts(self):
         """Mutation target: a writer and a validator that drift apart on the same file."""
-        messages = [f"[console.error] {index}" for index in range(MAX_MESSAGES)]
+        messages = [f"[console.error] observation {index + 1}" for index in range(MAX_MESSAGES)]
 
         self.assertTrue(usable_result(writer_shaped(messages=counted(messages))))
+
+
+class SecretBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        original = EXAMPLE_NAMESPACE.copy()
+        original['OBSERVATIONS'] = dict(original['OBSERVATIONS'])
+        def restore():
+            EXAMPLE_NAMESPACE.clear()
+            EXAMPLE_NAMESPACE.update(original)
+        self.addCleanup(restore)
+
+    def test_contract_values_are_omitted_from_observations_and_reload(self):
+        contract.self_test()
+        with tempfile.TemporaryDirectory() as directory:
+            EXAMPLE_NAMESPACE['OUTPUT'] = Path(directory) / 'checkpoint.json'
+            EXAMPLE_NAMESPACE['BASE'] = 'http://127.0.0.1:5173'
+            EXAMPLE_NAMESPACE['ROUTES'] = ['/']
+            EXAMPLE_NAMESPACE['TREE'] = {'head': 'a' * 40, 'status': 'clean'}
+            EXAMPLE_NAMESPACE['tree_identity'] = lambda: EXAMPLE_NAMESPACE['TREE']
+            messages = []
+            for case, payload, _, value in contract.cases():
+                add_message(messages, '[console.error] ' + payload)
+                self.assertFalse(contract.leaks(messages[-1], value), case)
+            case, payload, cut_value = contract.cut_case(500)
+            add_message(messages, '[console.error] ' + payload)
+            self.assertFalse(contract.leaks(messages[-1], cut_value), case)
+            add_message(messages, '[console.error] control response')
+            add_message(messages, '[console.error] problematic response')
+            self.assertNotEqual(messages[-2], messages[-1])
+            EXAMPLE_NAMESPACE['results'] = {'/': writer_shaped(messages=counted(messages))}
+            EXAMPLE_NAMESPACE['write_checkpoint']()
+            saved = EXAMPLE_NAMESPACE['OUTPUT'].read_text()
+            resumed = json.dumps(load_checkpoint())
+            for case, _, _, value in contract.cases():
+                self.assertFalse(contract.leaks(saved, value), case + ':checkpoint')
+                self.assertFalse(contract.leaks(resumed, value), case + ':resume')
+            self.assertFalse(contract.leaks(saved, cut_value), 'C34:checkpoint')
+            self.assertFalse(contract.leaks(resumed, cut_value), 'C34:resume')
+
+    def test_report_and_uncaught_exception_omit_synthetic_values(self):
+        value = contract.gen('report', contract.ALNUM, 43)
+        messages = []
+        add_message(messages, '[pageerror] ' + value)
+        EXAMPLE_NAMESPACE['results'] = {'/': writer_shaped(messages=counted(messages))}
+        EXAMPLE_NAMESPACE['LOGIN'] = None
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            EXAMPLE_NAMESPACE['print_report']()
+        self.assertFalse(contract.leaks(output.getvalue(), value), 'report')
+        self.assertIn('Content omitted:', output.getvalue())
+        code = '''import ast, os, pathlib, sys
+tree = ast.parse(pathlib.Path(sys.argv[1]).read_text())
+node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(
+    isinstance(t, ast.Attribute) and t.attr == 'excepthook' for t in n.targets))
+exec(compile(ast.Module(body=[node], type_ignores=[]), sys.argv[1], 'exec'))
+raise RuntimeError(os.environ['SYNTHETIC_TEST_VALUE'])
+'''
+        child_env = dict(__import__('os').environ, SYNTHETIC_TEST_VALUE=value)
+        result = subprocess.run([sys.executable, '-c', code, str(EXAMPLE)],
+                                capture_output=True, text=True, env=child_env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(contract.leaks(result.stdout + result.stderr, value), 'stderr')
+        self.assertIn('details omitted', result.stderr)
+
+    def test_manual_login_checks_origin_before_and_after_owner_interaction(self):
+        from unittest.mock import patch
+        EXAMPLE_NAMESPACE['BASE'] = 'https://app.example:8443'
+        EXAMPLE_NAMESPACE['LOGIN'] = {'path': '/login'}
+
+        class Page:
+            def __init__(self, target=None): self.url, self.target = '', target
+            def goto(self, url, **kwargs): self.url = self.target or url
+
+        page = Page()
+        with patch('builtins.input', return_value='done') as prompt:
+            login(page)
+        self.assertEqual(prompt.call_count, 1)
+        with patch('builtins.input', return_value='done') as prompt:
+            with self.assertRaises(ValueError):
+                login(Page('https://outside.example/login'))
+        prompt.assert_not_called()
+
+        page = Page()
+        def redirect(_prompt):
+            page.url = 'https://outside.example/after'
+            return 'done'
+        with patch('builtins.input', side_effect=redirect):
+            with self.assertRaises(ValueError):
+                login(page)
+        with patch('builtins.input', return_value=''):
+            with self.assertRaises(SystemExit):
+                login(Page())
+
+    def test_manual_login_requires_a_visible_terminal(self):
+        from unittest.mock import patch
+        EXAMPLE_NAMESPACE['LOGIN'] = {'path': '/login'}
+        with patch.object(sys.stdin, 'isatty', return_value=False):
+            with self.assertRaises(SystemExit) as caught:
+                EXAMPLE_NAMESPACE['require_interactive']()
+        self.assertIn('interactive terminal', str(caught.exception))
+
+    def test_crawl_rejects_redirected_origin(self):
+        EXAMPLE_NAMESPACE['BASE'] = 'https://app.example:8443'
+        class Page:
+            url = 'https://outside.example/landing'
+            def goto(self, url, **kwargs): pass
+        with self.assertRaises(ValueError):
+            EXAMPLE_NAMESPACE['goto_approved'](Page(), 'https://app.example:8443/route')
 
 
 if __name__ == "__main__":

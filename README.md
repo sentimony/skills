@@ -46,7 +46,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.126
 | 10 | `reverse-cross-review` <sup>[0.0.1](skills/reverse-cross-review/SKILL.md)</sup> | Compare independent Codex and Claude Code patches with a third CLI review. |
 | 11 | `request-review` <sup>[0.0.23](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
 | 12 | `received-review` <sup>[0.0.25](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
-| 13 | `debug` <sup>[0.0.26](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |
+| 13 | `debug` <sup>[0.0.27](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |
 | 14 | `verify-gate` <sup>[0.0.19](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
 | 15 | `branch-finish` <sup>[0.0.27](skills/branch-finish/SKILL.md)</sup> | Merge, push, open a PR or clean up verified work. |
 | 16 | `prose-craft` <sup>[0.0.13](skills/prose-craft/SKILL.md)</sup> | Edit prose to fit its reader. |
@@ -54,8 +54,8 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.126
 | 18 | `negafix` <sup>[0.0.18](skills/negafix/SKILL.md)</sup> | Ban "it's not just X, it's Y" constructions. |
 | 19 | `skill-crafting` <sup>[0.0.16](skills/skill-crafting/SKILL.md)</sup> | Create, evaluate and retire agent skills. |
 | 20 | `echarts` <sup>[0.0.22](skills/echarts/SKILL.md)</sup> | Build and debug Apache ECharts charts. |
-| 21 | `playwright-debug` <sup>[0.0.24](skills/playwright-debug/SKILL.md)</sup> | Test and debug local web apps with Playwright. |
-| 22 | `agent-browser-debug` <sup>[0.0.15](skills/agent-browser-debug/SKILL.md)</sup> | Slash-only: debug local web apps with agent-browser. |
+| 21 | `playwright-debug` <sup>[0.0.25](skills/playwright-debug/SKILL.md)</sup> | Test and debug local web apps with Playwright. |
+| 22 | `agent-browser-debug` <sup>[0.0.16](skills/agent-browser-debug/SKILL.md)</sup> | Slash-only: debug local web apps with agent-browser. |
 | 23 | `commit-all` <sup>[0.0.31](skills/commit-all/SKILL.md)</sup> | Commit all current changes without a message, on the user's request. |
 | 24 | `gh-switch` <sup>[0.0.19](skills/gh-switch/SKILL.md)</sup> | Keep the active GitHub account matching the project. |
 | 25 | `frontend-craft` <sup>[0.0.18](skills/frontend-craft/SKILL.md)</sup> | Design and build user-facing interfaces. |
