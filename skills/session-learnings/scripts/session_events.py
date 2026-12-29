@@ -227,8 +227,8 @@ def rewound(records: List[dict]) -> Dict[int, int]:
 
     After a rewind the next message gets the parent of an earlier one, so the withdrawn turns
     stay in the file outside the chain that leads to the last message. A turn counts as withdrawn
-    only when another message took its place at the fork, so parallel tool results and a late
-    record with an old parent mark nothing. Only a message can start a new root (a rewind to the
+    only when another message took its place at the fork, service records before it aside, so
+    parallel tool results and a late record with an old parent mark nothing. Only a message can start a new root (a rewind to the
     very beginning); any other record without a known parent continues the one before. A rewind
     with no message after it leaves no trace. Records without a uuid (Codex) are never marked."""
     index: Dict[str, int] = {}
@@ -262,6 +262,9 @@ def rewound(records: List[dict]) -> Dict[int, int]:
             continue
         forks[n] = parent if parent in following else forks[parent]
         instead = following[forks[n]]
+        # A summary written while the user was away, say, may stand before the next message.
+        while instead and records[instead - 1].get("type") not in ("user", "assistant"):
+            instead = following[instead]
         if _typed(records[n - 1]) and instead and _opens(records[instead - 1]):
             owners[n] = n
         elif parent in owners:

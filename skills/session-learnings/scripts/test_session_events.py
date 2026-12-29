@@ -175,6 +175,28 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("#3 t3 (rewound) withdrawn", out)
         self.assertIn("#1 t1 one", out)
 
+    def test_service_records_before_the_next_message_do_not_hide_a_rewind(self):
+        for kind in ({"type": "system", "subtype": "away_summary"}, {"type": "system", "subtype": "local_command"},
+                     {"type": "attachment"}):
+            with self.subTest(kind=kind.get("subtype", kind["type"])):
+                path = self.linked(
+                    ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
+                    ("c", "b", user("withdrawn", "t3")), ("d", "c", call("c2", "make", "t4")),
+                    ("e", "b", {**kind, "timestamp": "t5"}), ("f", "e", {**kind, "timestamp": "t6"}),
+                    ("g", "f", user("two", "t7")))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("#3 t3 (rewound, 1 tool call after it) withdrawn", out)
+                self.assertIn("#1 t1 one", out)
+                self.assertIn("#7 t7 two", out)
+
+    def test_service_records_before_an_answer_mark_nothing(self):
+        path = self.linked(
+            ("a", None, user("one", "t1")), ("b", "a", user("side", "t2")),
+            ("c", "a", {"type": "system", "subtype": "away_summary", "timestamp": "t3"}),
+            ("d", "c", call("c1", "ls", "t4")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertNotIn("rewound", out)
+
     def test_rewind_to_the_start_before_a_command_marks_the_first_message(self):
         path = self.linked(
             ("a", None, user("old start", "t1")),
