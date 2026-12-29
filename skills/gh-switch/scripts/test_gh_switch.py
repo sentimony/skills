@@ -632,7 +632,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, f"gh-switch: no github.com remote in {self.project}; nothing to check "
-                                        "(GitLab: run with --gitlab)\n")
+                                        "(GitLab: use gitlab_api.py)\n")
         self.assertEqual(self.calls(), [])
         # Without --no-switch the helper stays silent, as before.
         self.assert_silent_noop(self.run_helper())

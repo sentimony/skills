@@ -8,6 +8,7 @@ and must not be written to files that outlive a test; a failure names a case, ne
 import base64
 import contextlib
 import hashlib
+import html
 import http.server
 import io
 import json
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -150,6 +152,14 @@ class ContractTest(unittest.TestCase):
                 self.assertFalse(leaks(masked, value), (name, number))
                 self.assertTrue(masked.startswith("see ") and masked.endswith(" end"), (name, number))
                 self.assertTrue("***" in masked and len(masked) < 40, (name, number))
+
+    def test_mask_covers_html_entities_and_stays_linear(self):
+        value = "a&b<c>d" + OPAQUE[:12]
+        self.assertEqual(gitlab_api.mask(html.escape(value), value), "***")
+        started = time.monotonic()
+        for filler in ("\\", "%25", "%"):
+            gitlab_api.mask(filler * 1_000_000, OPAQUE)
+        self.assertLess(time.monotonic() - started, 30)
 
     def test_mask_covers_the_shortest_accepted_token(self):
         value = OPAQUE[:16]
@@ -461,6 +471,11 @@ class TrustTest(Project):
             gh_switch.migrate(self.project, self.environ, confirmed=False)
         self.assertEqual((caught.exception.code, read.call_count), (gh_switch.CONFIG, 0))
         self.write_trust(good)
+        git(self.project, "remote", "add", "mirror", "git@mirror.example:a/b.git")
+        with mock.patch.object(gh_switch, "read_env") as read, self.assertRaises(gh_switch.Stop):
+            gh_switch.migrate(self.project, self.environ, confirmed=False)
+        self.assertEqual(read.call_count, 0)
+        git(self.project, "remote", "remove", "mirror")
         lines = gh_switch.migrate(self.project, self.environ, confirmed=False)
         self.assertIn("GH_ACC=octo-home", lines[0])
         self.assertIn(f"GL_ACC={USER}", lines[1])

@@ -92,7 +92,7 @@ alone on one line (the explanation goes to stderr): `GH_TOKEN="$(gh auth token -
 It is a shell expression, not a token value. When there is no prefix (no row, no project
 config), stdout is empty and the explanation is on stderr: an empty `P` means run `gh` as is, except
 before a write command (below). In a clone with no github.com remote and no `accounts.md` row the helper prints one stderr
-line, `gh-switch: no github.com remote in <dir>; nothing to check (GitLab: run with --gitlab)`, with
+line, `gh-switch: no github.com remote in <dir>; nothing to check (GitLab: use gitlab_api.py)`, with
 stdout empty and exit 0, so an empty result is never a failed read. Put it on that one command only,
 never `export` it, and run the helper again before the next `gh` command:
 `P=$(python3 <skill>/scripts/gh_switch.py --no-switch --cwd <dir>) && eval "$P gh ..."`.
@@ -183,7 +183,8 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
 - `--gitlab`: check the remotes and the GitLab token instead of the gh account; `--target` does not apply.
 - `--migrate`: list the `GH_ACC` and `GL_ACC` lines of the main checkout's `.env/.env` that would be
   added to `accounts.md`; with `--yes` (only after the user confirmed) add them, all or none.
-  In a project with a GitLab remote it stops with exit 2 until the user confirmed the address.
+  In a project with any remote other than github.com or a local path it stops with exit 2 until that
+  remote matches the confirmed GitLab address.
   `--yes` needs `--migrate`; `--migrate` cannot be combined with `--gitlab`, `--target` or
   `--no-switch`.
 
