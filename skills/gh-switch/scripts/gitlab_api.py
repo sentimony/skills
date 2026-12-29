@@ -471,12 +471,17 @@ def query_pair(text):
     return key, value
 
 
+def no_constant(name):
+    raise ValueError(f"{name} is not JSON")
+
+
 def read_body(source):
     try:
         data = sys.stdin.buffer.read() if source == "-" else Path(source).read_bytes()
-        json.loads(data)
+        # Python alone would also take NaN, Infinity and UTF-16.
+        json.loads(data.decode("utf-8"), parse_constant=no_constant)
     except (OSError, ValueError, RecursionError):
-        raise Stop(CONFIG, "--input is not a readable JSON document; nothing was sent")
+        raise Stop(CONFIG, "--input is not a readable JSON document in UTF-8; nothing was sent")
     return data
 
 

@@ -715,6 +715,13 @@ class ServerTest(Project):
                 self.assertEqual(self.run_api(*args)[0], 2)
         self.assertEqual(FakeGitLab.seen, [])
 
+    def test_body_must_be_strict_json(self):
+        for body in (b'{"a": NaN}', b"[Infinity]", b"[-Infinity]", '{"a": 1}'.encode("utf-16"),
+                     '{"a": 1}'.encode("utf-8-sig"), b"", b"[1,]"):
+            with self.subTest(body=body):
+                self.assertEqual(self.run_api("--method", "POST", "--input", "-", "projects/1", stdin=body)[0], 2)
+        self.assertEqual(FakeGitLab.seen, [])
+
     def test_body_file_is_not_opened_before_the_address_is_confirmed(self):
         self.write_trust("")
         with mock.patch.object(gitlab_api, "read_body") as read, mock.patch.dict(os.environ, self.environ), \
