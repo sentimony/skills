@@ -183,6 +183,12 @@ class ContractTest(unittest.TestCase):
             cleaned = gitlab_api.clean_reply(reply.encode(), value).decode()
             self.assertEqual(cleaned, '["***", 1]')
 
+    def test_other_encodings_are_masked(self):
+        for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-8-sig"):
+            for reply in (f'[{{"a": "{OPAQUE}"}}]', f"see {OPAQUE} end"):
+                cleaned = gitlab_api.clean_reply(reply.encode(encoding), OPAQUE).replace(b"\0", b"")
+                self.assertFalse(leaks(cleaned.decode("latin-1"), OPAQUE), encoding)
+
     def test_only_the_literal_with_the_token_changes(self):
         reply = f'{{ "a": "{OPAQUE}",\t"a": 1.10, "b": [1e3, "\u0456"] }}'
         self.assertEqual(gitlab_api.clean_reply(reply.encode(), OPAQUE).decode(), reply.replace(OPAQUE, "***"))
@@ -474,7 +480,8 @@ class TrustTest(Project):
         marker = self.tmp / "ran"
         cases = {
             "missing": "OTHER=1\n", "short": f"GITLAB_TOKEN={OPAQUE[:15]}\n",
-            "backslash": f"GITLAB_TOKEN={OPAQUE}\\n\n", "empty": "GITLAB_TOKEN=\n",
+            "backslash": f"GITLAB_TOKEN={OPAQUE}\\n\n",
+            "json syntax": "GITLAB_TOKEN=[12345678,12345678]\n", "empty": "GITLAB_TOKEN=\n",
             "duplicate": f"GITLAB_TOKEN={OPAQUE}\nGITLAB_TOKEN={OPAQUE}\n",
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",
@@ -713,6 +720,10 @@ class ServerTest(Project):
         FakeGitLab.replies["projects/1/issues"] = (200, {}, b'[{"title": "\\ud800"}]')
         code, out, _ = self.run_api("--all-pages", "projects/1/issues")
         self.assertEqual((code, out), (0, '[{"title": "\\ud800"}]\n'))
+
+    def test_list_in_another_encoding_is_refused(self):
+        FakeGitLab.replies["projects/1/issues"] = (200, {}, json.dumps([OPAQUE]).encode("utf-16"))
+        self.assertEqual(self.run_api("--all-pages", "projects/1/issues")[:2], (8, ""))
 
     def test_incomplete_lists_are_marked(self):
         def failing(request):

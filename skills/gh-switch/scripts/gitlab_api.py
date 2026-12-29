@@ -45,9 +45,9 @@ MAX_PAGES = 1000
 HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 API_URL = re.compile(r"https://([^/:@?#\s]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*/api/v4)/?")
 REMOTE_LINE = re.compile(r"[^\t]+\t(.*) \((?:fetch|push)\)(?: \[[^\]]*\])?")
-# Printable ASCII without quotes and spaces: the value is opaque, but it must fit a header. A
+# The characters of a bearer token (RFC 6750) with any prefix: none of them is JSON or shell syntax. A
 # shorter value (GitLab makes at least 20 characters) could not be masked without hiding other text.
-TOKEN_VALUE = re.compile(r"[!#-&(-~]{16,}")
+TOKEN_VALUE = re.compile(r"[A-Za-z0-9._~+/=-]{16,}")
 API_PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})+")
 JSON_LITERAL = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|-?[0-9][0-9.eE+-]*')
 TOKEN_PARAMS = ("private_token", "access_token", "job_token")
@@ -55,13 +55,13 @@ TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
 def any_spelling(value):
     """A pattern for value with each character raw, percent-encoded, or escaped, in any mix."""
-    # Every repeat is bounded, so a long run in a reply costs linear time. Deeper nesting than eight
+    # The zero bytes are those of UTF-16 and UTF-32. Every repeat is bounded, so a long run in a reply costs linear time. Deeper nesting than eight
     # levels stays unmasked; no GitLab reply nests that deep.
     named = {"&": "|&amp;", "<": "|&lt;", ">": "|&gt;"}
     return "".join(
         rf"(?:{re.escape(char)}|\\{{1,8}}(?:{re.escape(char)}|u00(?i:{ord(char):02x}))"
         rf"|%(?:25){{0,8}}(?i:{ord(char):02x})"
-        rf"|&#(?:0{{0,8}}{ord(char)}|[xX]0{{0,8}}(?i:{ord(char):02x}));{named.get(char, '')})" for char in value)
+        rf"|&#(?:0{{0,8}}{ord(char)}|[xX]0{{0,8}}(?i:{ord(char):02x}));{named.get(char, '')})\x00{{0,3}}" for char in value)
 
 
 @functools.lru_cache(maxsize=4)
@@ -243,8 +243,9 @@ def confirmed_api(root, environ):
 def read_token(root):
     text = gh.read_env(root)
     token = None if text is None else gh.read_key(text, "GITLAB_TOKEN", "<token>")
-    if not token or not TOKEN_VALUE.fullmatch(token) or re.search(r"\\|\$[({]|`", token):
-        raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, malformed, or shorter than 16 characters")
+    if not token or not TOKEN_VALUE.fullmatch(token):
+        raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, shorter than 16 characters, or has "
+                           "characters other than letters, digits and ._~+/=-")
     return token
 
 
@@ -279,10 +280,11 @@ def clean_reply(reply, token):
         return cleaned if mask(cleaned, token) == cleaned else '"***"'
 
     try:
-        json.loads(reply)
+        text = reply.decode("utf-8")
+        json.loads(text)
         # In valid JSON only strings and numbers can hold the token. Each one is replaced as a whole,
         # so the reply stays valid and every other byte stays as it is.
-        return JSON_LITERAL.sub(clean_literal, reply.decode("utf-8")).encode("utf-8")
+        return JSON_LITERAL.sub(clean_literal, text).encode("utf-8")
     except (ValueError, RecursionError):
         # Not JSON. The token is ASCII, so masking a Latin-1 view keeps every other byte.
         return mask(reply.decode("latin-1"), token).encode("latin-1")
@@ -419,7 +421,7 @@ class Session:
             try:
                 latest, following, body = self.request("GET", path, [*query, ("page", str(page))])
                 try:
-                    part = json.loads(body)
+                    part = json.loads(body.decode("utf-8"))  # another encoding is no list
                 except (ValueError, RecursionError):
                     part = None
                 if not isinstance(part, list):
