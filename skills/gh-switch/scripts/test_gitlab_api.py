@@ -568,11 +568,14 @@ class ServerTest(Project):
         return gitlab_api.Session(self.project, self.environ)
 
     def test_public_methods_do_not_return_the_token(self):
-        FakeGitLab.replies["projects/1"] = (200, {}, [])
-        session = self.session()
-        self.assertIsNone(session.verify())
-        for result in (session.request("GET", "projects/1"), session.all_pages("projects/1")):
-            self.assertFalse(leaks(repr(result), OPAQUE))
+        for headers in ({}, {"X-Echo": OPAQUE}, {"X-Next-Page": OPAQUE}, {"Link": f'<{OPAQUE}>; rel="next"'}):
+            FakeGitLab.replies["projects/1"] = (200, headers, [])
+            session = self.session()
+            self.assertIsNone(session.verify())
+            for result in (session.request("GET", "projects/1"), session.all_pages("projects/1")):
+                self.assertFalse(leaks("".join(map(str, result)), OPAQUE), list(headers))
+                self.assertTrue(all(item is None or isinstance(item, (int, list, bytes, gh_switch.Stop))
+                                    for item in result))
 
     def test_owner_check_is_reused_until_something_changes(self):
         FakeGitLab.replies["projects/1"] = (200, {}, {})

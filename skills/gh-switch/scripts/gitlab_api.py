@@ -379,7 +379,7 @@ class Session:
         return state
 
     def request(self, method, path, query=(), body=None):
-        """Return (status, headers, masked body as bytes)."""
+        """Return (status, next page, masked body as bytes); the next page is as next_page() gives it."""
         checked_path(path)
         try:
             _, api, _, token = self._checked_state()
@@ -388,7 +388,7 @@ class Session:
             raise
         url = f"{api}/{path}" + ("?" + urllib.parse.urlencode(list(query)) if query else "")
         status, headers, reply = send(url, token, method, body)
-        return status, headers, clean_reply(reply, token)
+        return status, next_page(headers), clean_reply(reply, token)
 
     def all_pages(self, path, query=()):
         """Return (status, items, problem): problem is None, or the Stop that cut the list short."""
@@ -398,7 +398,7 @@ class Session:
             query.append(("per_page", "100"))
         for _ in range(MAX_PAGES):
             try:
-                latest, headers, body = self.request("GET", path, [*query, ("page", str(page))])
+                latest, following, body = self.request("GET", path, [*query, ("page", str(page))])
                 try:
                     part = json.loads(body)
                 except (ValueError, RecursionError):
@@ -411,20 +411,24 @@ class Session:
                 return status, items, stop
             status = latest
             items += part
-            # Only the page number is taken from the reply, never the address of the next page.
-            following = (headers.get("X-Next-Page") or "").strip()
-            if not following:
-                more = has_next_link(headers)
-                problem = Stop(HTTP, "the next page is given only as a link, which is not followed") if more else None
-                return status, items, problem
-            if not re.fullmatch("[0-9]{1,9}", following) or int(following) <= page:
-                return status, items, Stop(HTTP, "GitLab API returned an unusable next page number")
-            page = int(following)
+            if following is None:
+                return status, items, None
+            if following <= page:
+                return status, items, Stop(HTTP, "GitLab API gave no usable number of the next page; a link to it "
+                                                 "is not followed")
+            page = following
         return status, items, Stop(HTTP, f"the list has more than {MAX_PAGES} pages")
 
 
-def has_next_link(headers):
-    return bool(re.search(r'rel="?next\b', headers.get("Link") or ""))
+def next_page(headers):
+    """The number of the next page, None on the last one, 0 when a next page has no usable number.
+
+    Nothing else of the reply headers leaves the module: they could echo the token.
+    """
+    number = (headers.get("X-Next-Page") or "").strip()
+    if re.fullmatch("[0-9]{1,9}", number):
+        return int(number)
+    return 0 if number or re.search(r'rel="?next\b', headers.get("Link") or "") else None
 
 
 def check(cwd, environ):
@@ -478,9 +482,9 @@ def main(argv=None):
             reply = (json.dumps(items, ensure_ascii=False) + "\n").encode("utf-8")
             note = f"GET {status}, {len(items)} items"
         else:
-            status, headers, reply = session.request(args.method, args.path, args.query, body)
+            status, following, reply = session.request(args.method, args.path, args.query, body)
             note = f"{args.method} {status}"
-            if args.method == "GET" and ((headers.get("X-Next-Page") or "").strip() or has_next_link(headers)):
+            if args.method == "GET" and following is not None:
                 note += "; more pages exist, use --all-pages"
         sys.stdout.buffer.write(reply)
         sys.stdout.buffer.flush()
