@@ -407,13 +407,15 @@ class ResumeAndOriginTests(unittest.TestCase):
 
     def test_main_frame_excursion_remains_a_violation_after_return(self):
         EXAMPLE_NAMESPACE['BASE'] = 'https://app.example:8443'
-        frame = types.SimpleNamespace(url='https://app.example:8443/start')
+        class Frame:
+            def __init__(self, url): self.url = url
+        frame = Frame('https://app.example:8443/start')
         page = types.SimpleNamespace(main_frame=frame)
         violation = [False]
         observe = EXAMPLE_NAMESPACE['track_main_frame']
         observe(page, frame, violation)
         self.assertEqual(violation, [False])
-        observe(page, types.SimpleNamespace(url='https://outside.example/frame'), violation)
+        observe(page, Frame(frame.url), violation)
         self.assertEqual(violation, [False])
         frame.url = 'https://outside.example/landing'
         observe(page, frame, violation)
@@ -425,6 +427,16 @@ class ResumeAndOriginTests(unittest.TestCase):
         self.assertEqual(result['status'], 'navigation-error')
         self.assertEqual(result['error_code'], 'Error')
         self.assertTrue(usable_result(result))
+
+    def test_unreadable_navigation_frame_fails_closed(self):
+        class Request:
+            def is_navigation_request(self): return True
+            @property
+            def frame(self): raise EXAMPLE_NAMESPACE['PlaywrightError']('unavailable')
+        page = types.SimpleNamespace(main_frame=object())
+        violation = [False]
+        EXAMPLE_NAMESPACE['track_navigation_request'](page, Request(), violation)
+        self.assertEqual(violation, [True])
 
     def test_intermediate_redirect_request_marks_violation(self):
         EXAMPLE_NAMESPACE['BASE'] = 'https://app.example:8443'

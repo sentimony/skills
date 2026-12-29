@@ -174,7 +174,8 @@ Write throwaway scripts to your scratchpad/temp directory, not into the user's r
   owner must use a trusted login flow and stop if its redirect behavior is unknown. Origin
   checks and main-frame navigation observers detect unexpected destinations after navigation
   starts, including intermediate HTTP redirects and excursions that return during collection;
-  they do not prevent a redirect from transmitting data. The login observer covers only its
+  they do not prevent a redirect from transmitting data. Events arriving after the final
+  collection-boundary flush may be missed. The login observer covers only its
   original page, not popups or new tabs: stop if the login requires one. The report
   names omitted content. Observation labels deduplicate within one process only; a resumed
   run can assign a new label to a previously seen message.

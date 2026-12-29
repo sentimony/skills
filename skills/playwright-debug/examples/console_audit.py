@@ -392,6 +392,7 @@ with sync_playwright() as p:
                 page.wait_for_timeout(2500)
                 # Only a flag here, not the status: teardown below still produces messages
                 # for this route, so 'ok' cannot be decided before they are counted.
+                page.wait_for_timeout(1)  # Deliver events queued at the collection boundary.
                 check_origin(page.url)
                 route_finished = True
             except Exception as error:
