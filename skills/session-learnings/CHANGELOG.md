@@ -4,7 +4,7 @@
 
 ### Added
 
-1. `session_events.py` marks a typed message the user withdrew by going back to an earlier point: `(rewound)`, or `(rewound, 5 tool calls after it)` when the agent had already acted on it; `--around` marks every record of such a turn. A compaction does not mark the messages before it. Codex transcripts carry no such links and are never marked (ihororlovskyi/skills-aiassist#442).
+1. `session_events.py` marks a typed message the user withdrew by going back to an earlier point: `(rewound)`, or `(rewound, 5 tool calls after it)` when the agent had already acted on it; `--around` marks every record of such a turn. A turn counts as withdrawn when another message, a notification included, took its place. A compaction does not mark the messages before it. Codex transcripts carry no such links and are never marked (ihororlovskyi/skills-aiassist#442).
 
 ### Changed
 

@@ -192,6 +192,16 @@ class SessionEventsTest(unittest.TestCase):
                 self.assertIn("#1 t1 one", out)
                 self.assertIn("#7 t7 two", out)
 
+    def test_late_answer_of_a_withdrawn_turn_does_not_bring_it_back(self):
+        path = self.linked(
+            ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
+            ("c", "b", user("withdrawn", "t3")), ("d", "c", call("c2", "make", "t4")),
+            ("e", "b", user("two", "t5")), ("f", "d", call("c3", "make test", "t6")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("#3 t3 (rewound, 2 tool calls after it) withdrawn", out)
+        self.assertIn("#1 t1 one", out)
+        self.assertIn("#5 t5 two", out)
+
     def test_service_records_before_an_answer_mark_nothing(self):
         path = self.linked(
             ("a", None, user("one", "t1")), ("b", "a", user("side", "t2")),

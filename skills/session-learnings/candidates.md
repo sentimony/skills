@@ -49,13 +49,14 @@ day (several are listed, exit 3; none, exit 4);
    shell exit code other than 0, `is_error`, or a result that begins with `<error>` or `<tool_use_error>`), each
    with its call and the next successful call of the same program, and compactions.
    A mention of an error inside a document or a skill is not a result and never listed.
-   A typed message starts with `(rewound)` when the user went back to an earlier point and
-   the conversation went on without it (Claude Code only, by `parentUuid`), and with
-   `(rewound, 5 tool calls after it)` when the agent had already acted on it: those calls may
-   have left changes on disk or outside that the current context does not know about. The mark
-   relies on three properties of the transcript, checked on 2687 local ones on 2026-12-29: a
-   record's `uuid` is unique, a later message without `parentUuid` is a return to the very
-   start, and a notification is linked to the message the conversation had reached. It is a lead like every row here, so confirm it with `--around` before relying on it.
+   A typed message starts with `(rewound)` when the user went back to an earlier point and the
+   conversation went on without it (Claude Code only, by `parentUuid`), and with
+   `(rewound, 5 tool calls after it)` when the agent had already acted on it: those calls may have left
+   changes on disk or outside that the current context does not know about. The mark relies on
+   three properties of the transcript, checked on 2687 local ones on 2026-12-29: a record's
+   `uuid` is unique, a later message without `parentUuid` is a return to the very start, and a
+   notification is linked to the message the conversation had reached. It is a lead like every
+   row here, so confirm it with `--around` before relying on it.
 3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
    (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
    collapsed, so check line breaks against the record before quoting.

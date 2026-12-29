@@ -216,7 +216,8 @@ def boundary_of(records: List[dict]) -> int:
 
 
 def _opens(record: dict) -> bool:
-    # Any message can open a turn, a notification or the caveat before a slash command too.
+    # Any message can open a turn: an image alone, a notification or the caveat before a slash
+    # command too.
     content = _content(record)
     return record.get("type") == "user" and not (isinstance(content, list) and any(
         isinstance(b, dict) and b.get("type") == "tool_result" for b in content))
@@ -245,9 +246,9 @@ def rewound(records: List[dict]) -> Dict[int, int]:
             parent = last
         parents[n] = parent
         index[record["uuid"]] = last = n
-    # The conversation ends at its last message; a trailing service record may link further back.
-    tail = max((n for n in parents if _opens(records[n - 1]) or records[n - 1].get("type") == "assistant"),
-               default=None)
+    # The last message tells where the conversation goes on. A late answer or service record may
+    # still belong to a withdrawn turn.
+    tail = max((n for n in parents if _opens(records[n - 1])), default=None)
     # Each record of the active chain with the one after it; None stands before the first.
     following: Dict[Optional[int], Optional[int]] = {}
     after = None
