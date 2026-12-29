@@ -11,6 +11,7 @@ with the `sentimony/skills` release that shipped the version.
 2. When `--repo` names another repository than the working directory, `resume_command` and `resume_command_codex` carry `--repo <root>`, so they work from the current project.
 3. `resume-check` fills `reason` for `blocked` with both repositories and, when the other checkout exists here, the `--repo` to use.
 4. `SKILL.md` describes `--repo <checkout>` for save and resume, what a project named in the request means, one checkpoint per checkout, and asks about another repository first on `not-found`; `argument-hint` lists the option.
+5. The Git commands in the resume block of a checkpoint list every untracked file (`status --porcelain --untracked-files=all`), as the saved state does, so a new untracked directory no longer looks like a difference.
 
 ## [0.0.18] - 2026-12-27 - [0.0.126]
 

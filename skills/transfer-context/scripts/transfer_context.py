@@ -807,7 +807,7 @@ def resume_check(target, args):
     if not same:
         result['verdict'] = 'blocked'
         hint = ('run again with --repo ' + shlex.quote(old['root']) if Path(old['root']).is_dir()
-                else 'that checkout is not on this machine')
+                else 'that checkout is not found here')
         result['reason'] = 'the checkpoint belongs to %s, the current repository is %s; %s' % (
             old['root'], current['root'], hint)
         return result

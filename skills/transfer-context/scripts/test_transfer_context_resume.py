@@ -188,7 +188,7 @@ class ResumeTests(unittest.TestCase):
         path.write_text(text.replace(json.dumps(str(self.repo.resolve())), json.dumps(gone)))
         result = self.check(str(path))
         self.assertEqual(result['verdict'], 'blocked', result['reason'])
-        self.assertIn('not on this machine', result['reason'])
+        self.assertIn('not found here', result['reason'])
         self.assertNotIn('--repo', result['reason'])
         path.write_text(text)
         git(other, 'remote', 'add', 'origin', 'https://github.com/O/R')

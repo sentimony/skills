@@ -231,6 +231,8 @@ class WriteTests(unittest.TestCase):
             self.assertNotIn('transfer-context resume', words[4])
             self.assertIn('not installed for ' + name, warnings)
         self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])
+        prefix = 'git -C ' + shlex.quote(str(self.repo.resolve()))
+        self.assertIn('\n' + prefix + ' status --porcelain --untracked-files=all\n', Path(path).read_text())
 
     def test_subdirectory_outside_git_needs_the_repo_option(self):
         plain = Path(self.tmp.name) / 'plain'
