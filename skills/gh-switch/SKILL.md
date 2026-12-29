@@ -140,7 +140,8 @@ python3 <skill>/scripts/gitlab_api.py --cwd <dir> --method POST --input <file.js
 - The path is relative to `/api/v4`: no leading slash, host, query, or dot segments.
 - `--method` is `GET` (default), `POST`, `PUT` or `DELETE`. A supported method is no permission: a
   write still needs the user's authorization.
-- `--query KEY=VALUE` repeats. `--input` takes a JSON body from a file, or from stdin with `-`.
+- `--query KEY=VALUE` repeats. `--input` takes the body from a file, or from stdin with `-`: strict
+  JSON in UTF-8, without `NaN`, `Infinity`, or a byte order mark (anything else is exit 2).
 - `--all-pages` joins the pages of a list into one JSON array. `INCOMPLETE LIST` on stderr and a
   non-zero exit mean that stdout holds only a part.
 - The body, also of an HTTP error, goes to stdout, the status and errors to stderr. Print only the fields you need.
@@ -234,7 +235,8 @@ helper. This holds everywhere in this workflow, not only after a failed command.
 
 This covers access errors such as "Could not resolve to a Repository" and commands that
 were cut off before they reported a result, whether you ran them or the user did.
-For GitLab this means a 401 or 403 from the API.
+For a GitLab API call follow exits 7, 8 and 9 of the table above instead of the steps below: another
+run of the helper fixes neither a rejected token nor a 403.
 
 1. Run the helper again.
 2. A command that only reads may be repeated once after the helper switched. A command
@@ -292,8 +294,8 @@ For GitLab this means a 401 or 403 from the API.
   This protects the module's own requests against a foreign remote or project data. It does not
   stop an agent or program with the user's rights that reads `.env/.env` itself, rewrites
   `gitlab-hosts.md`, sets another `HOME` for the module, or passes the token to `glab`: mode 0600 is
-  no barrier for the same user, and `HOME` is trusted. Masking covers the spellings of GitLab replies
-  up to eight levels of nested escaping. Never set `HOME` for these scripts.
+  no barrier for the same user, and `HOME` is trusted. Masking covers
+  up to eight backslashes before a character and up to eight levels of percent-encoding. Never set `HOME` for these scripts.
   The token stays inside the helper process: not in its argv,
   not in the environment of the commands it starts, with one exception: `--no-switch --exec`
   runs `gh auth token --hostname github.com --user <login>` (argument list, no shell), keeps

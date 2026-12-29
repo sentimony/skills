@@ -11,11 +11,11 @@ Each heading ends with the repository release that shipped the version.
 ### Security
 
 - The GitLab token went to whatever host the project's remote named, and the port of an HTTPS remote was lost. It now goes only to the HTTPS address the user confirmed by hand in `~/.sentimony/skills/gh-switch/gitlab-hosts.md` (mode 0600; the skill only reads it). Every non-GitHub remote, fetch and push, must match that address before `.env/.env` is read and again before each request; a foreign or similar host, another port, `http://`, an unconfirmed SSH alias, and a forged `.git` file stop with exit 2 (ihororlovskyi/skills-aiassist#488).
-- The token parser accepts only 16 or more letters, digits, and `._~+/=-`, with at least one letter other than `e`. Masking also covers the token inside a longer Base64 string.
+- The token parser accepts only 16 or more letters, digits, and `._~+/=-`, with at least one letter other than `e` or `E`. Masking also covers the token inside a longer Base64 string.
 
 ### Added
 
-- `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
+- `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a strict UTF-8 JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
 
 ### Changed
 

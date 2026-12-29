@@ -61,12 +61,22 @@ they are, because they are the recovery source, and the failure routes to `debug
 4. **Create or update the pull request if the capability exists.** An existing pull request is
    updated or reported, never duplicated. After a push into a branch with an open pull request
    (or merge request), compare its title and description with `git log <base>..HEAD`; when they
-   do not cover the new commits, update them (GitHub: `gh pr edit`; GitLab:
-   `scripts/gitlab_api.py` of the installed `gh-switch`; when that file is missing or refuses the
-   call, leave the merge request as it is, report it, and never read `GITLAB_TOKEN` yourself). A
-   title for a pull request that will be squash-merged stays within 72 characters, because the
-   squash commit takes it as its subject. Where creation tooling is
-   absent, report the pushed branch and the exact next step available to the user.
+   do not cover the new commits, update them (GitHub: `gh pr edit`; GitLab: the
+   command below). A title for a pull request that will be squash-merged stays within 72 characters,
+   because the squash commit takes it as its subject. Where creation tooling is absent, report the
+   pushed branch and the exact next step available to the user.
+
+   For GitLab read "GitLab API calls" in the installed `gh-switch` first, then write
+   `{"title": "...", "description": "..."}` to a file and run:
+
+   ```bash
+   python3 <gh-switch>/scripts/gitlab_api.py --cwd <repo> --method PUT --input <file.json> \
+     "projects/<group>%2F<project>/merge_requests/<iid>"
+   ```
+
+   The choice of this option covers the title and description of this branch's merge request and no
+   other write. When the script is missing or refuses the call, leave the merge request as it is,
+   report it, and never read `GITLAB_TOKEN` yourself.
 5. **Report.** Name the pull request only if one exists, and name each pull request whose
    title or description was updated.
 

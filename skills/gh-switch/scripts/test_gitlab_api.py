@@ -175,6 +175,13 @@ class ContractTest(unittest.TestCase):
         reply = f'{{ "a": "{OPAQUE}",\t"a": 1.10, "b": [1e3, "\u0456"] }}'
         self.assertEqual(gitlab_api.clean_reply(reply.encode(), OPAQUE).decode(), reply.replace(OPAQUE, "***"))
 
+    def test_masking_depth_is_the_documented_one(self):
+        def percent(levels):
+            return "".join("%" + "25" * (levels - 1) + f"{ord(char):02X}" for char in OPAQUE)
+        for spelled in (percent(1), percent(8), "".join("\\" * 8 + char for char in OPAQUE)):
+            self.assertEqual(gitlab_api.mask(spelled, OPAQUE), "***")
+        self.assertEqual(gitlab_api.mask(percent(9), OPAQUE), percent(9))
+
     def test_masking_covers_leading_zeros_and_stays_linear(self):
         zeros = "".join(f"&#00{ord(char)};" for char in OPAQUE)
         self.assertEqual(gitlab_api.mask(zeros, OPAQUE), "***")

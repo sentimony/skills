@@ -46,7 +46,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 API_URL = re.compile(r"https://([^/:@?#\s]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*/api/v4)/?")
 REMOTE_LINE = re.compile(r"[^\t]+\t(.*) \((?:fetch|push)\)(?: \[[^\]]*\])?")
 # The characters of a bearer token (RFC 6750) with any prefix: none of them is JSON or shell syntax,
-# and with one letter besides "e" the token is no number. A shorter value (GitLab makes at least 20
+# and with one letter besides "e" and "E" the token is no number. A shorter value (GitLab makes at least 20
 # characters) could not be masked without hiding other text.
 TOKEN_VALUE = re.compile(r"(?=.*[A-DF-Za-df-z])[A-Za-z0-9._~+/=-]{16,}")
 API_PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})+")
@@ -56,11 +56,11 @@ TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
 def any_spelling(value):
     """A pattern for value with each character raw, percent-encoded, or escaped, in any mix."""
-    # Every repeat is bounded, so a long run in a reply costs linear time. Deeper nesting than eight
-    # levels stays unmasked; no GitLab reply nests that deep.
+    # Every repeat is bounded, so a long run in a reply costs linear time. More than eight
+    # backslashes or levels of percent-encoding stay unmasked; no GitLab reply nests that deep.
     return "".join(
         rf"(?:{re.escape(char)}|\\{{1,8}}(?:{re.escape(char)}|u00(?i:{ord(char):02x}))"
-        rf"|%(?:25){{0,8}}(?i:{ord(char):02x})"
+        rf"|%(?:25){{0,7}}(?i:{ord(char):02x})"
         rf"|&#(?:0{{0,8}}{ord(char)}|[xX]0{{0,8}}(?i:{ord(char):02x}));)" for char in value)
 
 
