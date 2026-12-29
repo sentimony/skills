@@ -236,7 +236,7 @@ class WriteTests(unittest.TestCase):
         for name, own, other in (('CLAUDE_CODE_SESSION_ID', 'claude', 'codex'),
                                  ('CODEX_THREAD_ID', 'codex', 'claude')):
             with self.subTest(host=own):
-                self.draft.write_text(self.draft.read_text().replace('next step', 'next step ' + own))
+                # The second host gets the checkpoint the first one wrote: nothing changed since.
                 data, warnings = self.write_from(self.repo, home, **{name: 'session'})
                 self.assertIn('not installed for ' + own, warnings)
                 self.assertNotIn('not installed for ' + other, warnings)

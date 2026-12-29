@@ -668,6 +668,11 @@ def _auto_fill(text, meta, facts):
     return head + '\n' + '\n'.join(parts)
 
 
+def _agent():
+    env = os.environ
+    return 'claude-code' if env.get('CLAUDE_CODE_SESSION_ID') else 'codex' if env.get('CODEX_THREAD_ID') else 'other'
+
+
 def write_checkpoint(draft_path, args):
     text = Path(draft_path).read_text(encoding='utf-8')
     meta, body = parse_checkpoint(text)
@@ -702,7 +707,7 @@ def write_checkpoint(draft_path, args):
     path = store / (transfer_id + '.md')
     env = os.environ
     session = env.get('CLAUDE_CODE_SESSION_ID') or env.get('CODEX_THREAD_ID')
-    agent = 'claude-code' if env.get('CLAUDE_CODE_SESSION_ID') else 'codex' if env.get('CODEX_THREAD_ID') else 'other'
+    agent = _agent()
     usage = measure_usage(args, env, store)
     usage.pop('level', None)
     result = dict(model, schema_version=1, transfer_id=transfer_id,
@@ -1087,8 +1092,9 @@ def main(argv=None):
             start, stop = _section_span(body, 'Resume prompt')
             resume = body[start:stop].strip()
             session, terminal, missing = _resume_commands(path, meta['project'])
-            # Warn about the host that saves; skill_missing_for names the other one too.
-            saving = {'claude-code': 'claude', 'codex': 'codex'}.get(meta['source']['agent'])
+            # Warn about the host that saves now, which a reused checkpoint may not name;
+            # skill_missing_for names the other one too.
+            saving = {'claude-code': 'claude', 'codex': 'codex'}.get(_agent())
             for host in missing:
                 if saving not in (None, host):
                     continue
