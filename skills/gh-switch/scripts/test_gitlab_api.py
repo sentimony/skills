@@ -303,6 +303,7 @@ class TrustTest(Project):
         for url in ("https://evil.example/a/b.git", "https://sub.gitlab.example.test/a/b.git",
                     "https://gitlab.example.test.evil.example/a/b.git", "https://gitlab.example.test:8443/a/b.git",
                     "https://gitlab.example.test@evil.example/a/b.git", "git@evil.example:a/b.git",
+                    "https://user:pass@evil.example/a/b.git", "https://gitlab.example.test:pass@evil.example/a/b.git",
                     "https://gitlab.example.test./a/b.git", "http://gitlab.example.test/a/b.git",
                     "git://gitlab.example.test/a/b.git", "https://gitlab.example.test\\@evil.example/a/b.git",
                     "ext::sh -c x", "gitlab.example.test::https://evil.example/a/b.git",
@@ -313,6 +314,7 @@ class TrustTest(Project):
 
     def test_matching_remotes_pass(self):
         for url in ("https://gitlab.example.test/a/b.git", "https://me@GitLab.example.test:443/a/b.git",
+                    "https://user:pass@gitlab.example.test/a/b.git",
                     "ssh://git@gitlab.example.test:2222/a/b.git", "git@gitlab.example.test:a/b.git"):
             with self.subTest(url=url):
                 self.set_remote(url)
@@ -609,9 +611,9 @@ class ServerTest(Project):
         FakeGitLab.seen.clear()
         for name in ("partial", "absent"):
             with self.subTest(install=name):
-                code, out, _ = self.run_api("projects/1", scripts=installs / name / "gh-switch" / "scripts")
-                self.assertNotEqual(code, 0)
-                self.assertEqual((out, FakeGitLab.seen), ("", []))
+                code, out, err = self.run_api("projects/1", scripts=installs / name / "gh-switch" / "scripts")
+                self.assertEqual((code, out, FakeGitLab.seen), (1, "", []))
+                self.assertIn({"partial": "No module named 'gh_switch'", "absent": "FileNotFoundError"}[name], err)
 
     def test_owner_check_only(self):
         self.assertEqual(self.run_api("--gitlab", script="gh_switch.py"), (0, "", ""))
@@ -626,6 +628,23 @@ class ServerTest(Project):
         FakeGitLab.replies["user"] = (401, {}, {"message": "401 Unauthorized"})
         self.assertEqual(self.run_api("projects/1")[0], 7)
         self.assertEqual(self.paths(), [("GET", "/api/v4/user")] * 3)
+
+    def test_username_case_is_ignored(self):
+        self.write_accounts("Octo-LAB")
+        self.assertEqual(self.run_api("--gitlab", script="gh_switch.py"), (0, "", ""))
+
+    def test_incomplete_owner_reply_is_no_proof(self):
+        for reply, expected in (((202, {}, {"username": USER}), 8), ((200, {}, (b'{"username": "octo-lab"}',)), 9)):
+            with self.subTest(code=expected):
+                FakeGitLab.seen.clear()
+                FakeGitLab.replies["user"] = reply
+                self.assertEqual(self.run_api("projects/1")[:2], (expected, ""))
+                self.assertEqual(self.paths(), [("GET", "/api/v4/user")])
+
+    def test_gitlab_mode_ignores_github_state(self):
+        # GH_TOKEN would stop the gh check with exit 4.
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "x"}):
+            self.assertEqual(self.run_api("--gitlab", script="gh_switch.py"), (0, "", ""))
 
     def test_unreadable_user(self):
         for number, body in enumerate((b"not json", {"username": ""}, {"username": "bad name!"}, [1], {})):
@@ -864,12 +883,12 @@ class ServerTest(Project):
     def test_interrupted_write_is_sent_once_and_reported_as_unknown(self):
         source = self.tmp / "body.json"
         source.write_text("{}", encoding="utf-8")
-        for reply in ((200, {}, "drop"), (502, {}, b"bad gateway")):
+        for reply, expected in (((200, {}, "drop"), 9), ((502, {}, b"bad gateway"), 8)):
             with self.subTest(code=reply[0]):
                 FakeGitLab.seen.clear()
                 FakeGitLab.replies["projects/1/issues"] = reply
                 code, _, err = self.run_api("--method", "POST", "--input", str(source), "projects/1/issues")
-                self.assertIn(code, (8, 9))
+                self.assertEqual(code, expected)
                 self.assertIn("the result of this POST is unknown", err)
                 self.assertEqual(self.paths().count(("POST", "/api/v4/projects/1/issues")), 1)
 

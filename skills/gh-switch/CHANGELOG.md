@@ -15,11 +15,13 @@ Each heading ends with the repository release that shipped the version.
 
 ### Added
 
+- `--write` also works without `--no-switch`.
 - `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a strict UTF-8 JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
 
 ### Changed
 
 - **Breaking:** `--gitlab` and GitLab API calls stop until the user adds the `API` row for the project. Add `SSH_HOST` for an SSH alias, and change an `http://` remote to SSH or HTTPS.
+- **Breaking:** no `gh` check opens `.env/.env` any more, not even to look for an old `GH_ACC` line. A missing row is still added from the remote owner, the logged-in accounts, and the rows of sibling clones when they name one account. Otherwise commands that read go on, and one that writes (`--exec`, `--write`) stops with exit 2 until the row exists; before, it ran under the active account when `.env/.env` had no old line.
 - **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
 - `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.
 - `--migrate` in a project with any remote other than github.com or a local path stops until that remote matches the confirmed address.

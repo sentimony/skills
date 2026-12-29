@@ -369,13 +369,29 @@ class GhSwitchTest(unittest.TestCase):
         git(self.project, "worktree", "add", "-q", str(worktree))
         self.assert_switched(self.run_helper(cwd=worktree))
 
-    def test_env_gh_acc_alone_is_not_used_and_hints_at_migration(self):
-        self.write_env("GH_ACC=octo-home\n")
-        result = self.run_helper()
+    def lock_env(self):
+        """Put a directory in place of .env/.env: any attempt to read it stops the helper."""
+        (self.project / ".env" / ".env").mkdir(parents=True)
+        with self.assertRaises(gh_switch.Stop):
+            gh_switch.read_env(self.project)
+
+    def test_no_github_mode_opens_the_env_file(self):
+        self.lock_env()
+        self.assert_no_acc(self.run_helper())
+        self.assert_no_acc(self.run_helper("--no-switch"), "stderr")
+        self.assertEqual(self.run_exec("probe", "pr", "view", "7").returncode, 0)
+        git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:acme/notes.git")
+        self.assert_no_acc(self.run_helper())
+        self.set_acc("octo-home")
+        self.assert_switched(self.run_helper("--write"))
+
+    def test_clear_account_is_added_without_the_env_file_and_the_write_runs(self):
+        self.lock_env()
+        git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/demo-app.git")
+        result = self.run_exec("probe", "pr", "edit", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("is in .env/.env but not in accounts.md", result.stdout)
-        self.assertIn(f"--migrate --yes --cwd {self.project}", result.stdout)
-        self.assertEqual(self.switch_calls(), [])
+        self.assertIn(self.row("octo-home"), result.stderr)
+        self.assertEqual(json.loads(self.probe.read_text(encoding="utf-8"))["token"], "FAKE-GH-TOKEN-octo-home")
 
     def test_unreadable_remotes_stop_the_github_check(self):
         real_run = gh_switch.run
@@ -659,32 +675,37 @@ class GhSwitchTest(unittest.TestCase):
             with self.subTest(args):
                 self.assertFalse(gh_switch.is_write_command(args))
 
-    def test_no_row_with_env_gh_acc_stops_a_write_command(self):
-        # Fixture directory only; the key's value is never printed.
-        self.write_env("GH_ACC=octo-home\n")
-        for extra in (("--write",), ("--exec", "--", "gh", "pr", "edit", "7"),
-                      ("--exec", "--", "gh", "pr", "ready", "7"), ("--exec", "--", "gh", "pr", "merge", "7"),
-                      ("--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
+    def test_unclear_account_stops_only_a_write_command(self):
+        self.lock_env()
+        for extra in (("--write",), ("--no-switch", "--write"), ("--no-switch", "--exec", "--", "gh", "pr", "edit", "7"),
+                      ("--no-switch", "--exec", "--", "gh", "pr", "merge", "7"),
+                      ("--no-switch", "--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
             with self.subTest(extra):
-                result = self.run_helper("--no-switch", *extra)
+                result = self.run_helper(*extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(result.stdout, "")
-                self.assertIn("--migrate --yes", result.stderr)
-                self.assertNotIn("octo-home", result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_no_row_with_env_gh_acc_still_allows_reads(self):
-        self.write_env("GH_ACC=octo-home\n")
-        result = self.run_helper("--no-switch")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("--migrate --yes", result.stderr)
+                self.assertIn(self.row("<login>"), result.stderr)
+        self.assertEqual([call for call in self.calls() if call[0] in ("pr", "api") or call[:2] == ["auth", "switch"]], [])
+        self.assertFalse(self.table().exists())
         result = self.run_exec("probe", "pr", "view", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.probe.exists())
 
-    def test_write_flag_needs_no_switch(self):
-        for args in (("--write",), ("--no-switch", "--write", "--gitlab")):
+    def test_two_possible_accounts_stop_a_write_command(self):
+        git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/demo-app.git")
+        git(self.project, "remote", "add", "fork", "git@github.com:octo-work/demo-app.git")
+        self.assertEqual(self.run_helper("--write").returncode, 2)
+        self.assertFalse(self.table().exists())
+
+    def test_old_env_line_is_imported_only_by_migrate(self):
+        self.write_env("GH_ACC=octo-home\n")
+        self.assert_no_acc(self.run_helper())
+        self.assertEqual(self.run_helper("--write").returncode, 2)
+        self.assertEqual(self.run_helper("--migrate", "--yes").returncode, 0)
+        self.assert_switched(self.run_helper("--write"))
+
+    def test_write_flag_is_only_for_gh(self):
+        for args in (("--write", "--gitlab"), ("--write", "--migrate")):
             with self.subTest(args):
                 self.assertEqual(self.run_helper(*args).returncode, 2)
 

@@ -30,15 +30,18 @@ Without a `GH_ACC` row the helper adds one itself, without asking, when the acco
 unambiguous: the only github.com remote owner that is a logged-in `gh` account, or else the
 one GH_ACC on which the sibling clones of the same owner that have a table row (other Git
 repositories in the parent directory) agree. The write is atomic under a file lock. Otherwise it
-switches nothing; `gh` keeps whatever account is active, and the helper says so whenever
-the project has a github.com remote. Automatic adding never writes `GL_ACC`; only the
+switches nothing and says so whenever the project has a github.com remote: `gh` keeps whatever
+account is active, so a command that only reads may run, and one that writes stops until the row
+exists. Automatic adding never writes `GL_ACC`; only the
 confirmed `--migrate --yes` imports it.
 
-Older versions kept `GH_ACC=` and `GL_ACC=` lines in the gitignored `.env/.env`. They no
-longer pick an account. When such a line exists and the table has no row, the helper says so;
-after the user confirms, run `gh_switch.py --migrate` (lists what would be added) and then
-`gh_switch.py --migrate --yes` (adds it), both with the same `--cwd` as the failing call. A row that already holds another value is never
-overwritten (exit 2). `.env/.env` itself is not changed.
+Older versions kept `GH_ACC=` and `GL_ACC=` lines in the gitignored `.env/.env`, next to tokens. The
+login is no secret and belongs in `accounts.md`, so no `gh` check opens that file, not even to look
+for an old line. When the helper cannot tell the account, ask the user for it and add the row. Only
+when the user wants the old lines imported, run `gh_switch.py --migrate` (lists what would be added)
+and, after their yes, `gh_switch.py --migrate --yes` (adds it), both with the same `--cwd` as the
+failing call. A row that already holds another value is never overwritten (exit 2). `.env/.env` itself
+is not changed.
 
 A project on a GitLab host keeps its token in `.env/.env`:
 
@@ -102,12 +105,10 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `gh` process only; it exits with the exit code of `gh`:
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
-GH_ACC row that it cannot add by itself it runs `gh` as is, except a write command when `.env/.env` has a `GH_ACC` line (exit 2,
-nothing run); with no row and no such line a write command also runs under the active account: for
-a write in a project without an `accounts.md` row, run plain `--no-switch --write` first and use
-`--exec` only when it prints a non-empty prefix. `--exec` prints the helper's line and runs `gh`
-in the same call, so the table's "tell the user" and "ask first" steps for the no-row, no-project-config
-and legacy lines do not happen before the run. Put `--exec`
+GH_ACC row that it cannot add by itself it runs a `gh` command that reads as is, and stops one that
+writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh`
+in the same call, so the table's "tell the user" step for the no-row and no-project-config
+lines does not happen before the run. Put `--exec`
 options before `--`; everything after it is `gh`'s.
 The write list covers `pr` (`create`, `edit`, `ready`, `merge`, `close`, `reopen`, `comment`, `review`, `update-branch`, `lock`, `unlock`),
 `issue` (`create`, `edit`, `close`, `reopen`, `comment`, `delete`, `transfer`, `lock`, `unlock`, `pin`, `unpin`, `develop`) and
@@ -117,10 +118,10 @@ An empty prefix before a write command (the ones above, `api -X
 PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no
 method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under
 whatever account is active, so do not run it, and do not silence the helper's stderr (no
-`2>/dev/null`), which holds the reason. When `accounts.md` has no row for the project but its
-`.env/.env` has a `GH_ACC` line, the helper stops by itself with exit 2 and a line pointing at
-`--migrate`, before such a command: `--exec` recognizes the write command from its arguments, plain
-`--no-switch` needs `--write`.
+`2>/dev/null`), which holds the reason. When the account of the
+project is not clear, the helper stops by itself with exit 2 before such a command: `--exec`
+recognizes the write command from its arguments; without `--exec` pass `--write`, with or without
+`--no-switch`.
 
 For GitLab, call the API as "GitLab API calls" below says; it needs no check before it. Run the
 helper with `--gitlab` only to check the setup without another request. MR push options and
@@ -160,7 +161,7 @@ for `glab`, it runs with its own login.
 ## Run the helper
 
 ```bash
-python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch [--write]]
+python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch] [--write]
 python3 <skill>/scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
 python3 <skill>/scripts/gh_switch.py --gitlab [--cwd PATH]
 python3 <skill>/scripts/gitlab_api.py [--cwd PATH] [--method M] [--query KEY=VALUE]... [--input FILE|-] [--all-pages] API_PATH
@@ -177,8 +178,8 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   `gh pr view <URL>`) are not covered by `--target`, so the helper gives no target-mismatch
   error for them: stay on the project's account from the cwd, or check the exit codes table.
 - `--no-switch`: check without `gh auth switch` and print the per-command token prefix.
-- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself),
-  so a project whose `GH_ACC` is only in `.env/.env` stops with exit 2 instead of an empty prefix.
+- `--write`: says the next `gh` command writes (`--exec` works this out itself), so a project whose
+  account is not clear stops with exit 2.
 - `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the remotes and the GitLab token instead of the gh account; `--target` does not apply.
@@ -209,13 +210,12 @@ again before it ("before every later one" above).
 | 0 | `gh-switch: <from> -> <to>` | Show this line to the user unchanged, then run the `gh` command |
 | 0 | stdout `GH_TOKEN="$(...)"`, stderr `gh-switch: prefix the command with ...; account unchanged` | `--no-switch` only: run the `gh` command with exactly the stdout line as its prefix |
 | 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above |
-| 0 | `gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand` | The helper found no unambiguous account. Tell the user and run the command as is. If it fails on access, suggest adding a `<main checkout>/ \| GH_ACC=<login>` row to `accounts.md` and wait; never pick an account yourself |
-| 0 | `gh-switch: GH_ACC is in .env/.env but not in accounts.md; account unchanged. ...` | An older `.env/.env` line was found. Show it to the user and ask whether to import it; only after a yes run the command the line gives (`--migrate --yes --cwd <dir>`, same `--cwd` as your call); a `--migrate` without `--cwd` works on the session directory, which can be another project |
+| 0 | `gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand. ...` | The helper found no unambiguous account. Go on with commands that only read. Before one that writes, ask the user for the account and add the row `<main checkout>/ \| GH_ACC=<login>` to `accounts.md`; never pick an account yourself. Only that write waits, the rest of the task goes on |
 | 0 | `gh-switch: would add: <row>` (one per line) | `--migrate` without `--yes`: show the rows to the user and ask for confirmation; nothing was written |
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
 | 0 | `gh-switch: nothing to migrate for <main checkout>/` | `.env/.env` of that project has no `GH_ACC` or `GL_ACC` line; the line names the project `--migrate` worked on |
 | 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run the command as is. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
-| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, a write command with `GH_ACC` only in `.env/.env` (`--no-switch --write`, `--exec`) | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
+| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or a write command in a project whose account is not clear (`--write`, `--exec`) | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
 | 3 | The account is not logged in | Suggest `gh auth login --hostname github.com` for that account; do not log in yourself and do not run the command |
 | 4 | `GH_TOKEN` or `GITHUB_TOKEN` in the session environment overrides stored accounts | Report the conflict; do not run the command until the user removes the override or confirms the current credentials. A prefix on a single `gh` command is not in the helper's environment and never causes this |
 | 5 | `gh` missing or too old, unreadable state or Git remotes (also in the github.com check, which no longer stays silent), or invalid stored credentials | Report the message; do not run the command |
@@ -311,7 +311,7 @@ run of the helper fixes neither a rejected token nor a 403.
   `--migrate --yes` writes the rows the user confirmed. The directories are created 0700 and the files 0600, every component is opened
   without following symlinks and must belong to the current user, the write is atomic
   under an exclusive `flock`, and an unusable `HOME` stops the helper with no fallback
-  path. `.env/.env` is read for `GITLAB_TOKEN` and to recognise a pending migration, and is
+  path. `.env/.env` is read only for a GitLab call and for `--migrate`, never for a `gh` command, and is
   never written. Neither a switch nor a passed GitLab check authorizes anything else:
   merges, pull or merge requests, issues, and other writes still need the user's
   authorization.
