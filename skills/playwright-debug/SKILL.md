@@ -86,6 +86,8 @@ diagnostics give the exit status or timeout.
 The helper also omits the automation command's stdout and stderr. If evidence is needed,
 the automation process writes a separately sanitized artifact for local verification. The
 checkpointed example writes its safe labels to `OUTPUT`; inspect that file after the command.
+An early failure may create no artifact: under the helper its exit status is the failure signal;
+direct execution also prints a fixed error message without exception details.
 For manual login, the owner runs the audit directly in an interactive terminal after the
 server is running, without `with_server.py`; otherwise the confirmation prompt is unavailable.
 
@@ -100,6 +102,9 @@ from playwright.sync_api import sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 sys.excepthook = lambda *_: print('Audit failed; details omitted.', file=sys.stderr)
+evidence_dir = os.environ.get('BROWSER_EVIDENCE_DIR')
+if not evidence_dir:
+    raise SystemExit('Set BROWSER_EVIDENCE_DIR to a private scratch directory.')
 events = []
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True) # Use a headed browser only for manual sign-in
@@ -118,7 +123,7 @@ with sync_playwright() as p:
     # Capture a screenshot only after proving the page has no sensitive content.
     # ... your automation logic
     browser.close()
-with NamedTemporaryFile(mode='w', encoding='utf-8', dir=os.environ['BROWSER_EVIDENCE_DIR'],
+with NamedTemporaryFile(mode='w', encoding='utf-8', dir=evidence_dir,
                         prefix='browser-events-', suffix='.txt', delete=False) as output:
     output.write('\n'.join(events))
 ```
@@ -166,8 +171,11 @@ Write throwaway scripts to your scratchpad/temp directory, not into the user's r
   tree state is not resumed, and a checkout change during the crawl stops it before the
   next write. Its optional login uses a fresh headed browser for manual owner sign-in and never
   collects credentials. It does not enforce redirect safety for the site's login form: the
-  owner must use a trusted login flow and stop if its redirect behavior is unknown. The report
-  names omitted content.
+  owner must use a trusted login flow and stop if its redirect behavior is unknown. Origin
+  checks after navigation detect an unexpected destination only after it has been reached;
+  they do not prevent a redirect from transmitting data. The report
+  names omitted content. Observation labels deduplicate within one process only; a resumed
+  run can assign a new label to a previously seen message.
 
 ## Network mocking
 

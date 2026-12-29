@@ -36,6 +36,8 @@ MAX_LEN = 500  # Reject malformed checkpoint labels beyond this bound
 MAX_MESSAGES = 200  # Bound each route's checkpoint even when a page emits repeated noise
 
 # Only fixed observation labels can leave the process or be accepted from a checkpoint.
+# Labels deduplicate only within one process. After resume the same message gets a new
+# label; saved numbers must not be treated as cross-run message identities.
 OBSERVATION = re.compile(r'\[(?:console\.(?:warning|error|other)|pageerror|requestfailed|http [45][0-9][0-9]|navigation-error)\] observation [1-9][0-9]{0,6}')
 OBSERVATIONS = {}
 NEXT_OBSERVATION = 1

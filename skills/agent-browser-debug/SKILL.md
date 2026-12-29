@@ -46,6 +46,10 @@ otherwise omit the capture and report the gap. If refs or names cannot be obtain
 reading a raw snapshot; the interactive workflow cannot proceed without them.
 Navigation commands such as `open` and `tab new` can also expose a title or redirected URL.
 Run them only through a reliable local output sanitizer, or skip navigation and report the gap.
+For local checks, one usable setup is an isolated app with exclusively synthetic fixtures,
+no credentials, third-party requests mocked or blocked, and a local verifier that rejects any
+output outside the known synthetic data before it reaches the model. Stop if that verifier or
+its isolation cannot be established.
 
 1. **Find the app.** Use the URL the user named. If the dev server is not running, start the
    project's own dev command in the background with output redirected to a log file, and

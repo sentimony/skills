@@ -35,36 +35,34 @@ def is_port_free(host, port):
         return True
 
 
-def sanitize_log_tail(path, lines=50):
-    """Omit the log: arbitrary server output cannot be safely sanitized by truncation."""
-    return '[server log omitted: may contain secrets]'
+LOG_OMITTED = '[server log omitted: may contain secrets]'
 
 
-def raise_if_process_exited(process, host, port, log_path):
+def raise_if_process_exited(process, host, port):
     """Raise a bounded diagnostic if the server child has exited."""
     exit_code = process.poll()
     if exit_code is not None:
         raise RuntimeError(
             f'Server process exited with exit code {exit_code} before listening '
-            f'on {host}:{port}.\n{sanitize_log_tail(log_path)}'
+            f'on {host}:{port}.\n{LOG_OMITTED}'
         )
 
 
-def wait_for_server(host, port, process, log_path, timeout, poll_interval=0.1):
+def wait_for_server(host, port, process, timeout, poll_interval=0.1):
     """Wait for the automation address, failing immediately for a dead child."""
     start_time = time.time()
     while time.time() - start_time < timeout:
-        raise_if_process_exited(process, host, port, log_path)
+        raise_if_process_exited(process, host, port)
         try:
             with socket.create_connection((host, port), timeout=1):
                 return True
         except OSError:
-            raise_if_process_exited(process, host, port, log_path)
+            raise_if_process_exited(process, host, port)
             time.sleep(poll_interval)
-    raise_if_process_exited(process, host, port, log_path)
+    raise_if_process_exited(process, host, port)
     raise RuntimeError(
         f'Server failed to start on {host}:{port} within {timeout}s.\n'
-        f'{sanitize_log_tail(log_path)}'
+        f'{LOG_OMITTED}'
     )
 
 
@@ -88,12 +86,12 @@ def parse_server_command(command):
     return argv
 
 
-def start_server(argv, log_file):
+def start_server(argv):
     """Start one no-shell server command behind a stable launcher boundary."""
     try:
         return subprocess.Popen(
             argv,
-            stdout=log_file,
+            stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT,
             start_new_session=True
         )
@@ -155,13 +153,13 @@ def main():
             # explicit shell: --server "bash -c 'cd app && npm run dev'".
             # start_new_session puts the command and its children in one process
             # group so cleanup can kill them all (terminate() alone leaves orphans)
-            process = start_server(server['argv'], subprocess.DEVNULL)
+            process = start_server(server['argv'])
             server_processes.append(process)
 
             # Wait for this server to be ready
             print(f"Waiting for server on {server['host']}:{server['port']}...")
             wait_for_server(
-                server['host'], server['port'], process, None, args.timeout)
+                server['host'], server['port'], process, args.timeout)
 
             print(f"Server ready on {server['host']}:{server['port']}")
             print('Server log omitted: may contain secrets')

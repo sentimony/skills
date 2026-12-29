@@ -65,30 +65,20 @@ class WithServerTests(unittest.TestCase):
             self.assertFalse(with_server.is_port_free("::1", 4173))
         connect.assert_called_once_with(("::1", 4173), timeout=1)
 
-    def test_wait_for_server_fails_immediately_for_dead_child_with_bounded_log_tail(self):
+    def test_wait_for_server_fails_immediately_for_dead_child(self):
         """Catches a mutation that waits for a port after the child has exited."""
-        with tempfile.NamedTemporaryFile(mode="w", delete=False) as log_file:
-            for index in range(55):
-                log_file.write(f"entry-{index:02d}{chr(27)}[31m\n")
-            log_path = log_file.name
-
-        try:
-            start = time.monotonic()
-            with self.assertRaises(RuntimeError) as raised:
-                with_server.wait_for_server(
-                    "127.0.0.1", 4173, DeadProcess(), log_path, timeout=5,
-                    poll_interval=0.01,
-                )
-            elapsed = time.monotonic() - start
-        finally:
-            Path(log_path).unlink(missing_ok=True)
+        start = time.monotonic()
+        with self.assertRaises(RuntimeError) as raised:
+            with_server.wait_for_server(
+                "127.0.0.1", 4173, DeadProcess(), timeout=5,
+                poll_interval=0.01,
+            )
+        elapsed = time.monotonic() - start
 
         message = str(raised.exception)
         self.assertLess(elapsed, 0.2)
         self.assertIn("exit code 9", message)
         self.assertIn("[server log omitted: may contain secrets]", message)
-        self.assertNotIn("entry-05", message)
-        self.assertNotIn("\x1b", message)
 
     def test_wait_for_server_connects_to_the_requested_ipv6_host(self):
         """Catches a mutation that probes localhost instead of the readiness host."""
@@ -96,7 +86,7 @@ class WithServerTests(unittest.TestCase):
             with_server.socket, "create_connection", return_value=MagicMock()
         ) as connect:
             self.assertTrue(with_server.wait_for_server(
-                "::1", 4173, LiveProcess(), "/missing-log-is-fine", timeout=1,
+                "::1", 4173, LiveProcess(), timeout=1,
             ))
         connect.assert_called_once_with(("::1", 4173), timeout=1)
 
@@ -112,7 +102,7 @@ class WithServerTests(unittest.TestCase):
             self.assertRaises(RuntimeError) as raised,
         ):
             with_server.wait_for_server(
-                "127.0.0.1", 4173, process, "/missing-log-is-fine",
+                "127.0.0.1", 4173, process,
                 timeout=1, poll_interval=0.1,
             )
 
@@ -216,12 +206,15 @@ class WithServerTests(unittest.TestCase):
         from synthetic_contract import cases, leaks, self_test
         self_test()
         for case, payload, _, value in cases():
-            with tempfile.NamedTemporaryFile(mode='w') as log:
-                log.write(payload)
-                log.flush()
-                output = with_server.sanitize_log_tail(log.name)
-            self.assertFalse(leaks(output, value), case)
-            self.assertIn('omitted', output)
+            command = [sys.executable, str(SCRIPT), '--server',
+                       f'{sys.executable} -c "import os,sys; print(os.environ[\'SYNTHETIC_TEST_VALUE\']); sys.exit(9)"',
+                       '--host', '127.0.0.1', '--port', '0', '--timeout', '5', '--',
+                       sys.executable, '-c', 'pass']
+            result = subprocess.run(command, env=dict(os.environ, SYNTHETIC_TEST_VALUE=payload),
+                                    capture_output=True, text=True, timeout=2)
+            self.assertNotEqual(result.returncode, 0, case)
+            self.assertFalse(leaks(result.stdout + result.stderr, value), case)
+            self.assertIn('omitted', result.stderr, case)
 
 
 if __name__ == "__main__":
