@@ -784,7 +784,9 @@ class GhSwitchTest(unittest.TestCase):
     def test_possible_repository_never_picks_the_account_of_a_write(self):
         self.owned_by_octo_home()
         git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
-        self.assertEqual(self.run_exec("issue", "comment", "7", "-b", "-Rocto-work/app").returncode, 2)
+        for text in (("-b", "-Rocto-work/app"), ("-bRocto-work/app",), ("-bR", "octo-work/app")):
+            with self.subTest(text):
+                self.assertEqual(self.run_exec("issue", "comment", "7", *text).returncode, 2)
         self.assertEqual(self.run_exec("issue", "comment", "7", "-Rocto-work/app").returncode, 0)
 
     def test_exec_runs_gh_in_the_checked_project(self):

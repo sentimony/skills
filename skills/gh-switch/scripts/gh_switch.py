@@ -80,7 +80,8 @@ def repos_from_args(gh_args):
 
     Which flags take a value depends on the command, so nothing is skipped as the value of another flag:
     each argument that looks like -R counts, wherever it stands. gh refuses a value without a slash itself.
-    A name is sure when the argument before it is no flag and no "--" came earlier.
+    A name is sure when the flag stands on its own ("-bRx/y" can be a text), the argument before it is no
+    flag, and no "--" came earlier.
     """
     named, sure = [], []
     for index, arg in enumerate(gh_args):
@@ -98,7 +99,8 @@ def repos_from_args(gh_args):
             continue
         named.append(value)
         before = gh_args[index - 1] if index else ""
-        if (not before.startswith("-") or "=" in before) and "--" not in gh_args[:index]:
+        if arg.startswith(("-R", "--repo")) and (not before.startswith("-") or "=" in before) \
+                and "--" not in gh_args[:index]:
             sure.append(value)
     return named, sure
 
