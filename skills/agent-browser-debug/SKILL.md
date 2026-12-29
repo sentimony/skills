@@ -110,6 +110,7 @@ its isolation cannot be established.
    screenshot to an absolute path outside the repository (for example under the system temp
    directory): a relative path lands in the working tree.
 6. **Act by ref.** `click @eN`, `fill @eN "<value>"`, `select @eN "<option>"`, `press Enter`.
+   Never pass credentials to `fill`; use the credential-safe workflow below.
    Choose the ref by its accessible name in the snapshot, never by position. In localized apps
    the names follow the active locale. Re-run `snapshot -i` after anything that changes the
    page; refs from an older snapshot may point at different elements. An element with no ref

@@ -32,7 +32,7 @@ with sync_playwright() as p:
         page.wait_for_function(
             "() => document.body.innerText.trim().length > 0", timeout=5000)
     except PlaywrightTimeoutError:
-        pass  # text-free page (canvas/WebGL) - proceed to screenshot recon
+        pass  # Text-free pages can still produce console events.
 
     # Interact with the page (triggers console logs)
     page.click('text=Submit')  # Replace with a selector from your app

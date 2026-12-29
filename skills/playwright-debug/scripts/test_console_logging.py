@@ -54,9 +54,11 @@ print(saved.getvalue())
         self.assertFalse(leaks(result.stdout + result.stderr, value), 'console-example')
         self.assertIn('content omitted', result.stdout)
 
-    def test_other_examples_hide_exception_details(self):
+    def test_examples_hide_exception_details(self):
         value = gen('example-error', ALNUM, 43)
         code = '''import os, runpy, sys, types
+from pathlib import Path
+from unittest.mock import patch
 def fail(**kwargs): raise RuntimeError(os.environ['SYNTHETIC_TEST_VALUE'])
 class Context:
     def __enter__(self): return types.SimpleNamespace(chromium=types.SimpleNamespace(launch=fail))
@@ -64,13 +66,19 @@ class Context:
 sync = types.ModuleType('playwright.sync_api')
 sync.sync_playwright = lambda: Context()
 sync.TimeoutError = type('TimeoutError', (Exception,), {})
+sync.Error = type('Error', (Exception,), {})
 playwright = types.ModuleType('playwright')
 playwright.sync_api = sync
 sys.modules['playwright'] = playwright
 sys.modules['playwright.sync_api'] = sync
-runpy.run_path(sys.argv[1])
+original_exists = Path.exists
+def exists(path):
+    return False if str(path) == '/tmp/console-audit.json' else original_exists(path)
+with patch.object(Path, 'exists', exists), patch.object(Path, 'write_text'), patch.object(Path, 'replace'):
+    runpy.run_path(sys.argv[1])
 '''
-        for name in ('element_discovery.py', 'static_html_automation.py'):
+        for name in ('element_discovery.py', 'static_html_automation.py',
+                     'console_logging.py', 'console_audit.py'):
             target = EXAMPLE.parent / name
             result = subprocess.run([sys.executable, '-c', code, str(target)],
                                     env=dict(os.environ, SYNTHETIC_TEST_VALUE=value),
