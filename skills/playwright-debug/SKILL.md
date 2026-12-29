@@ -172,8 +172,10 @@ Write throwaway scripts to your scratchpad/temp directory, not into the user's r
   next write. Its optional login uses a fresh headed browser for manual owner sign-in and never
   collects credentials. It does not enforce redirect safety for the site's login form: the
   owner must use a trusted login flow and stop if its redirect behavior is unknown. Origin
-  checks after navigation detect an unexpected destination only after it has been reached;
-  they do not prevent a redirect from transmitting data. The report
+  checks and main-frame navigation observers detect unexpected destinations after navigation
+  starts, including intermediate HTTP redirects and excursions that return during collection;
+  they do not prevent a redirect from transmitting data. The login observer covers only its
+  original page, not popups or new tabs: stop if the login requires one. The report
   names omitted content. Observation labels deduplicate within one process only; a resumed
   run can assign a new label to a previously seen message.
 

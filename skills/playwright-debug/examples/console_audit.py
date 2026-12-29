@@ -70,6 +70,29 @@ def goto_approved(page, url):
     check_origin(page.url)
 
 
+def track_main_frame(page, frame, violation):
+    """Remember an off-origin main-frame navigation even if it later returns."""
+    if frame != page.main_frame:
+        return
+    try:
+        check_origin(frame.url)
+    except ValueError:
+        violation[0] = True
+
+
+def track_navigation_request(page, request, violation):
+    """Observe each navigation request, including intermediate HTTP redirects."""
+    try:
+        if not request.is_navigation_request():
+            return
+        if request.frame != page.main_frame:
+            return
+        check_origin(request.url)
+    except (PlaywrightError, ValueError):
+        # A navigation without a readable frame cannot be verified as in scope.
+        violation[0] = True
+
+
 def failed_request(messages, request):
     add_message(messages, '[requestfailed] ' + request.url + ' ' + (request.failure or 'unknown'))
 
@@ -86,14 +109,24 @@ def wait_until_hydrated(page):
 
 def login(page):
     """Let the owner sign in manually without collecting the login page or credentials."""
+    violation = [False]
+    page.on('framenavigated', lambda frame: track_main_frame(page, frame, violation))
+    page.on('request', lambda request: track_navigation_request(page, request, violation))
     goto_approved(page, BASE + LOGIN['path'])
+    if violation[0]:
+        raise ValueError('Navigation left the approved origin')
     scheme, host, port = origin(BASE)
     answer = input(f'Sign in manually in the separate browser only at {scheme}://{host}:{port}, '
-                   'only if login redirects are trusted. Type done after sign-in; otherwise '
+                   'only if login redirects are trusted and no popup or new tab is required. '
+                   'Type done after sign-in; otherwise '
                    'press Enter to stop. Never type credentials here. ')
     if answer.strip().lower() != 'done':
         raise SystemExit('Manual sign-in was not confirmed; audit stopped.')
+    # Let the synchronous driver deliver events queued while the user signed in.
+    page.wait_for_timeout(1)
     check_origin(page.url)
+    if violation[0]:
+        raise ValueError('Navigation left the approved origin')
 
 
 def usable_result(value):
@@ -208,11 +241,20 @@ def load_checkpoint():
             if route in ROUTES and usable_result(value)}
 
 
-results = load_checkpoint()
-if results:
-    NEXT_OBSERVATION = 1 + max(
+def next_observation(results):
+    """Continue after the highest validated label in a resumed checkpoint."""
+    return 1 + max(
         (int(message.rsplit(' ', 1)[1]) for result in results.values()
          for message in result['messages']), default=0)
+
+
+def restore_observation_counter(results):
+    global NEXT_OBSERVATION
+    NEXT_OBSERVATION = next_observation(results)
+
+
+results = load_checkpoint()
+restore_observation_counter(results)
 if results:
     # Resume is silent otherwise: re-running after a fix would reprint the old results
     # verbatim and look like the fix changed nothing.
@@ -271,6 +313,15 @@ def counted(messages):
     return counts
 
 
+def finalize_result(result, messages, route_finished, origin_violation):
+    if origin_violation:
+        result['status'] = 'navigation-error'
+        result['error_code'] = 'Error'
+    result['messages'] = counted(messages)
+    if route_finished and result['status'] == 'incomplete':
+        result['status'] = 'ok'
+
+
 require_interactive()
 check_origin(BASE)
 with sync_playwright() as p:
@@ -299,6 +350,7 @@ with sync_playwright() as p:
             results[route] = result
             page = None
             route_finished = False  # Reset per route: a prior route's success must not leak in
+            origin_violation = [False]
 
             try:
                 # A fresh page per route prevents logs from mixing between pages.
@@ -307,6 +359,10 @@ with sync_playwright() as p:
                 # handler still firing during the next route's teardown would file its
                 # observation under that route instead.
                 page = context.new_page()
+                page.on('framenavigated', lambda frame, p=page, v=origin_violation:
+                        track_main_frame(p, frame, v))
+                page.on('request', lambda request, p=page, v=origin_violation:
+                        track_navigation_request(p, request, v))
                 page.on('console', lambda msg, m=messages: msg.type not in NOISE_TYPES
                         and add_message(m, f'[console.{msg.type}] {msg.text}'))
                 page.on('pageerror', lambda err, m=messages: add_message(m, f'[pageerror] {err}'))
@@ -355,9 +411,7 @@ with sync_playwright() as p:
                 # with 'incomplete' still set. Ordering matters: the status can never say
                 # 'ok' without the messages that back it. 'hydration-error' and
                 # 'navigation-error' are not 'incomplete', so they are never promoted.
-                result['messages'] = counted(messages)
-                if route_finished and result['status'] == 'incomplete':
-                    result['status'] = 'ok'
+                finalize_result(result, messages, route_finished, origin_violation[0])
                 write_checkpoint()
     finally:
         # A final write preserves the last completed route even if context cleanup fails.

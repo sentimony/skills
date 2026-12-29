@@ -37,7 +37,8 @@ For the full command reference matching the installed version, read
 ## Workflow
 
 Before collecting any evidence, account for secrets returned by the app in snapshots, console,
-errors, URLs, server logs, and response bodies. Sanitize locally before CLI output reaches the model, a
+errors, URLs, server logs, response bodies, and `eval` results from the DOM or `window`.
+Sanitize locally before CLI output reaches the model, a
 delegate, or a report, including when reading saved artifacts again. If this cannot be enforced,
 skip that capture and state the gap. This skill supplies no local sanitizer: omit these captures
 by default unless a suitable local sanitizer is available. Do not record sensitive stages in
@@ -113,7 +114,7 @@ its isolation cannot be established.
    the names follow the active locale. Re-run `snapshot -i` after anything that changes the
    page; refs from an older snapshot may point at different elements. An element with no ref
    (an SVG shape, canvas, an invisible hover zone) is not reachable by selector, and Playwright
-   syntax (`>> nth=`, `:has-text`) fails with `Element not found`: read its center with `eval` and
+   syntax (`>> nth=`, `:has-text`) fails with `Element not found`: locally sanitize its center from `eval` and
    `getBoundingClientRect()`, then `mouse move <x> <y>`.
    First read `document.elementFromPoint(x, y)`: a top element that is not the expected one (a
    transparent layer, an overlay, a control) is a finding for the report, not something to bypass.
@@ -177,7 +178,7 @@ its isolation cannot be established.
   mean something only while `document.visibilityState` is `visible`.
 - **Module state under HMR.** Do not read the app's state through `import()` of a module in
   `eval`: after hot module replacement that can be a separate instance. Act through the UI and
-  read values from the DOM or `window`.
+  read values from the DOM or `window` only after local sanitization, or omit them.
 - **Late console output.** When the goal is to capture all console output rather than wait for
   an element, a short fixed `agent-browser wait 2000` after render is legitimate: hydration
   warnings and async errors arrive late.
