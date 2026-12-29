@@ -95,8 +95,8 @@ class FakeGitLab(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             self.connection.close()
             return
-        cut = payload == "short"
-        payload = b"[1" if cut else payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        cut = isinstance(payload, tuple)  # (bytes,): announce more than is sent
+        payload = payload[0] if cut else payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(code)
         for name, value in headers.items():
             self.send_header(name, value)
@@ -683,12 +683,24 @@ class ServerTest(Project):
         self.assertIn("the result of this POST is unknown", str(caught.exception))
 
     def test_reply_shorter_than_announced_is_an_error(self):
-        FakeGitLab.replies["projects/1/issues"] = (200, {}, "short")
+        FakeGitLab.replies["projects/1/issues"] = (200, {}, (b"[1",))
         code, out, err = self.run_api("projects/1/issues")
         self.assertEqual((code, out), (9, ""))
         code, _, err = self.run_api("--method", "POST", "projects/1/issues")
         self.assertEqual(code, 9)
         self.assertIn("the result of this POST is unknown", err)
+
+    def test_cut_error_body_is_dropped_because_it_may_end_inside_the_token(self):
+        FakeGitLab.replies["projects/1"] = (422, {}, (f'{{"message": "{OPAQUE[:-6]}'.encode(),))
+        code, out, err = self.run_api("projects/1")
+        self.assertEqual((code, out, err), (8, "", "gitlab-api: GitLab API returned 422\n"))
+
+    def test_error_body_of_every_status_reaches_stdout(self):
+        for status, code in ((302, 8), (401, 7), (404, 8), (500, 8)):
+            with self.subTest(status=status):
+                FakeGitLab.replies["projects/1"] = (status, {}, {"message": f"{OPAQUE} x"})
+                result = self.run_api("projects/1")
+                self.assertEqual((result[0], json.loads(result[1])), (code, {"message": "*** x"}))
 
     def test_error_body_reaches_stdout_only_for_the_requested_call(self):
         FakeGitLab.replies["projects/1/merge_requests"] = (409, {}, {"message": ["Another open merge request"]})

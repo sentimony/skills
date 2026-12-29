@@ -284,6 +284,15 @@ def short_reason(body, token):
     return f": {reason[:200]}" if reason else ""
 
 
+def read_complete(response):
+    """The whole body of a reply; a cut one raises, because it could end inside the token."""
+    body = response.read(BODY_LIMIT + 1)
+    # read() with a size does not report a body shorter than its Content-Length.
+    if len(body) > BODY_LIMIT or response.length:
+        raise http.client.IncompleteRead(b"", response.length)
+    return body
+
+
 def send(url, token, method="GET", body=None):
     """Send one request, without redirects or retries. Return (status, headers, body)."""
     headers = {"PRIVATE-TOKEN": token, "Accept": "application/json"}
@@ -296,27 +305,20 @@ def send(url, token, method="GET", body=None):
                                           "before repeating it")
     try:
         with opener.open(request, timeout=gh.TIMEOUT) as response:
-            reply = response.read(BODY_LIMIT + 1)
-            if len(reply) > BODY_LIMIT:
-                raise Stop(NETWORK, f"GitLab API returned {response.status} with a body that is too large{unknown}")
-            if response.length:
-                # read() with a size does not report a body shorter than its Content-Length.
-                raise http.client.IncompleteRead(b"", response.length)
-            return response.status, response.headers, reply
+            return response.status, response.headers, read_complete(response)
     except urllib.error.HTTPError as error:
         with error:
             try:
-                reply = error.read(BODY_LIMIT + 1)
+                reply = read_complete(error.fp)
             except (OSError, http.client.HTTPException):
                 reply = b""
-        # A cut body could end inside the token, so it is dropped whole.
-        reply = reply if len(reply) <= BODY_LIMIT else b""
         if 300 <= error.code < 400:
-            raise Stop(HTTP, f"GitLab API redirected ({error.code}); the token was not sent further")
-        if error.code == 401:
-            raise Stop(MISMATCH, "GitLab API rejected GITLAB_TOKEN (401); check or renew the token")
-        stop = Stop(HTTP, f"GitLab API returned {error.code}{short_reason(reply, token)}"
-                          f"{unknown if error.code >= 500 else ''}")
+            stop = Stop(HTTP, f"GitLab API redirected ({error.code}); the token was not sent further")
+        elif error.code == 401:
+            stop = Stop(MISMATCH, "GitLab API rejected GITLAB_TOKEN (401); check or renew the token")
+        else:
+            stop = Stop(HTTP, f"GitLab API returned {error.code}{short_reason(reply, token)}"
+                              f"{unknown if error.code >= 500 else ''}")
         stop.reply = clean_reply(reply, token)
         raise stop
     except urllib.error.URLError as error:
