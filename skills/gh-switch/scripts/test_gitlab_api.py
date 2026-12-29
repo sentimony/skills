@@ -161,6 +161,24 @@ class ContractTest(unittest.TestCase):
         code = "import gitlab_api\nfor part in ('\\\\', '%25', '%', '&#0'): gitlab_api.mask(part * 200000, 'x1y2' * 8)"
         subprocess.run([sys.executable, "-c", code], cwd=SCRIPTS, check=True, timeout=60)
 
+    def test_masked_json_stays_valid(self):
+        for value in (OPAQUE, OPAQUE + "\\", "\\" + OPAQUE, 'n' + OPAQUE, "1234567890123456"):
+            samples = [[value], {"a": f"x\\{value}\\"}, {value: 1}, ["\\" * 9 + value], [f"\n{value}\n"],
+                       {"a": [{"b": f'"{value}"'}]}]
+            if value.isdigit():
+                samples.append({"id": int(value)})
+            for number, sample in enumerate(samples):
+                for text in (json.dumps(sample), json.dumps(sample).replace("/", "\\/")):
+                    cleaned = json.loads(gitlab_api.clean_reply(text.encode(), value))
+                    self.assertFalse(leaks(json.dumps(cleaned), value), number)
+                    self.assertIn("***", json.dumps(cleaned), number)
+
+    def test_reply_without_the_token_is_unchanged(self):
+        for reply in (b'{"a": 1.10, "a": 1e3, "b": "\\ud800"}', b"plain", b"", '["\u0456"]'.encode(), b"[NaN]"):
+            self.assertEqual(gitlab_api.clean_reply(reply, OPAQUE), reply)
+        repeated = json.dumps({"a": OPAQUE})[:-1].encode() + b', "a": 1}'
+        self.assertFalse(leaks(gitlab_api.clean_reply(repeated, OPAQUE).decode(), OPAQUE))
+
     def test_mask_covers_the_shortest_accepted_token(self):
         value = OPAQUE[:16]
         for prefix in ("", "a", "me:"):
@@ -676,6 +694,11 @@ class ServerTest(Project):
         self.assertEqual(self.paths()[1:], [
             ("GET", f"/api/v4/projects/1/issues?state=opened&per_page=100&page={number}") for number in (1, 2, 3)])
         self.assertIn("more pages exist", self.run_api("projects/1/issues", "--query", "page=1")[2])
+
+    def test_list_with_a_lone_surrogate_is_printed(self):
+        FakeGitLab.replies["projects/1/issues"] = (200, {}, b'[{"title": "\\ud800"}]')
+        code, out, _ = self.run_api("--all-pages", "projects/1/issues")
+        self.assertEqual((code, out), (0, '[{"title": "\\ud800"}]\n'))
 
     def test_incomplete_lists_are_marked(self):
         def failing(request):

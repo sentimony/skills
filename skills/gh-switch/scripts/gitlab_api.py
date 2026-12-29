@@ -260,17 +260,39 @@ def checked_path(path):
     return path
 
 
-def clean_reply(reply, token):
-    """The only way a reply leaves this module: masked as sent and as a JSON reader decodes it."""
-    # The token is ASCII, so masking a Latin-1 view keeps every other byte as it is.
-    masked = mask(reply.decode("latin-1"), token).encode("latin-1")
+def dump_json(data):
     try:
-        text = json.dumps(json.loads(masked), ensure_ascii=False)
+        return json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(data).encode("ascii")  # a lone surrogate exists only as an escape
+
+
+def masked_json(data, token):
+    """The decoded JSON with the token masked in every key, string and number."""
+    if isinstance(data, dict):
+        return {mask(key, token): masked_json(value, token) for key, value in data.items()}
+    if isinstance(data, list):
+        return [masked_json(value, token) for value in data]
+    if isinstance(data, (str, int, float)) and not isinstance(data, bool):
+        text = data if isinstance(data, str) else json.dumps(data)
+        masked = mask(text, token)
+        return data if masked == text else masked
+    return data
+
+
+def clean_reply(reply, token):
+    """The only way a reply leaves this module: with the token masked as sent and as decoded."""
+    try:
+        data = json.loads(reply)
+        masked = masked_json(data, token)
+        if json.dumps(masked) != json.dumps(data):
+            # Masking the values and not the text keeps the JSON valid.
+            reply = dump_json(masked)
     except (ValueError, RecursionError):
-        return masked
-    decoded = mask(text, token)
-    # Rewritten only when decoding would restore the token from its escaped form.
-    return masked if decoded == text else decoded.encode("utf-8", "surrogatepass")
+        pass
+    # What is left is no JSON value, for example plain text or a repeated key. The token is ASCII,
+    # so masking a Latin-1 view keeps every other byte as it is.
+    return mask(reply.decode("latin-1"), token).encode("latin-1")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -483,7 +505,7 @@ def main(argv=None):
         problem = None
         if args.all_pages:
             status, items, problem = session.all_pages(args.path, args.query)
-            reply = (json.dumps(items, ensure_ascii=False) + "\n").encode("utf-8")
+            reply = dump_json(items) + b"\n"
             note = f"GET {status}, {len(items)} items"
         else:
             status, following, reply = session.request(args.method, args.path, args.query, body)
