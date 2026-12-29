@@ -243,7 +243,7 @@ def confirmed_api(root, environ):
 def read_token(root):
     text = gh.read_env(root)
     token = None if text is None else gh.read_key(text, "GITLAB_TOKEN", "<token>")
-    if not token or not TOKEN_VALUE.fullmatch(token) or re.search(r"\$[({]|`", token):
+    if not token or not TOKEN_VALUE.fullmatch(token) or re.search(r"\\|\$[({]|`", token):
         raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, malformed, or shorter than 16 characters")
     return token
 
@@ -274,7 +274,9 @@ def clean_reply(reply, token):
         literal = match.group(0)
         value = json.loads(literal) if literal.startswith('"') else literal
         masked = mask(value, token)
-        return literal if masked == value else json.dumps(masked)
+        cleaned = literal if masked == value else json.dumps(masked)
+        # An escape next to other text can spell the token only in the undecoded form.
+        return cleaned if mask(cleaned, token) == cleaned else '"***"'
 
     try:
         json.loads(reply)

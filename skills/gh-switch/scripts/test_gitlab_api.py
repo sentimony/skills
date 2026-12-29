@@ -177,6 +177,12 @@ class ContractTest(unittest.TestCase):
         for reply in (b'{"a": 1.10, "a": 1e3, "b": "\\ud800"}', b"plain", b"", '["\u0456"]'.encode(), b"[NaN]"):
             self.assertEqual(gitlab_api.clean_reply(reply, OPAQUE), reply)
 
+    def test_token_spelled_only_by_the_undecoded_literal_is_masked(self):
+        for value, reply in ((OPAQUE + "\\n", f'["{OPAQUE}\\n", 1]'), ("n" + OPAQUE, f'["\\n{OPAQUE}", 1]'),
+                             ("u0041" + OPAQUE, f'["\\u0041{OPAQUE}", 1]')):
+            cleaned = gitlab_api.clean_reply(reply.encode(), value).decode()
+            self.assertEqual(cleaned, '["***", 1]')
+
     def test_only_the_literal_with_the_token_changes(self):
         reply = f'{{ "a": "{OPAQUE}",\t"a": 1.10, "b": [1e3, "\u0456"] }}'
         self.assertEqual(gitlab_api.clean_reply(reply.encode(), OPAQUE).decode(), reply.replace(OPAQUE, "***"))
@@ -467,7 +473,8 @@ class TrustTest(Project):
     def test_token_line_is_data(self):
         marker = self.tmp / "ran"
         cases = {
-            "missing": "OTHER=1\n", "short": f"GITLAB_TOKEN={OPAQUE[:15]}\n", "empty": "GITLAB_TOKEN=\n",
+            "missing": "OTHER=1\n", "short": f"GITLAB_TOKEN={OPAQUE[:15]}\n",
+            "backslash": f"GITLAB_TOKEN={OPAQUE}\\n\n", "empty": "GITLAB_TOKEN=\n",
             "duplicate": f"GITLAB_TOKEN={OPAQUE}\nGITLAB_TOKEN={OPAQUE}\n",
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",
