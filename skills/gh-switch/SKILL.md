@@ -122,10 +122,12 @@ else counts as a write: new subcommands, extensions, and aliases (`co` included)
 With `--exec` a write runs only when the helper can tell which repository it changes, that repository
 is a remote of the project, and the account of the project is clear. It can tell for the usual writes
 of `pr`, `issue`, `release`, `label`, `workflow`, `run`, `cache`, `secret` and `variable`, and for
-`gh api repos/<owner>/<repo>/...`: from `-R`, `GH_REPO`, addresses in the arguments, and the path.
+the `gh api repos/<owner>/<repo>/...` paths of the repository's own content: from `-R`, `GH_REPO`, the
+saved default of `gh repo set-default`, addresses in the arguments, and the path.
 Every argument that looks like `-R <owner/repo>` or an address counts, also when it is the text of
 another flag; pass such a text in a file (`--body-file`). All other writes stop with exit 2, among
-them another repository, `gh repo`, `project` and `gist` commands, `issue transfer`, `label clone`,
+them another repository, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
+can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API,
 secrets of an organization, GraphQL, aliases, and extensions.
 
 For such a write name the account: `--no-switch --exec --account <login> -- gh ...`. The helper checks

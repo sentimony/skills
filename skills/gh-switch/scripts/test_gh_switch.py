@@ -81,7 +81,7 @@ if args[:2] == ["auth", "token"]:
 if os.environ.get("FAKE_GH_PROBE"):
     with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
         json.dump({"args": args[1:] if args[:1] == ["probe"] else args, "token": os.environ.get("GH_TOKEN"),
-                   "cwd": os.getcwd()}, probe)
+                   "host": os.environ.get("GH_HOST"), "cwd": os.getcwd()}, probe)
     print("probe-out")
     sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
@@ -751,7 +751,8 @@ class GhSwitchTest(unittest.TestCase):
         ("issue", "comment", "https://github.com/{}/issues/7", "-b", "x"), ("pr", "merge", "https://github.com/{}/pull/7"),
         ("pr", "close", "HTTPS://WWW.GitHub.com/{}/pull/7/files?a=b#c"), ("issue", "close", "{}#7"),
         ("issue", "edit", "1", "https://github.com/{}/issues/2", "--title", "x"),
-        ("issue", "edit", "1", "--parent=https://github.com/{}/issues/2"), ("pr", "merge", "7", "-R", "git@github.com:{}.git"),
+        ("issue", "edit", "1", "--parent=https://github.com/{}/issues/2"), ("issue", "edit", "1", "--add-sub-issue", "2,{}#3"),
+        ("issue", "edit", "1", "--add-sub-issue=2,https://github.com/{}/issues/3"), ("pr", "merge", "7", "-R", "git@github.com:{}.git"),
         ("api", "-X", "PATCH", "repos/{}"), ("api", "/repos/{}/issues/7/comments", "-f", "body=x"),
         ("api", "-XDELETE", "https://api.github.com/repos/{}/git/refs/heads%2Fx"), ("api", "repos/{}/labels?a=b", "--input", "f"),
         ("label", "create", "x", "-R", "{}"), ("workflow", "run", "ci.yml", "-R", "{}"), ("run", "rerun", "1", "-R", "{}"),
@@ -768,7 +769,9 @@ class GhSwitchTest(unittest.TestCase):
         ("api", "graphql", "-f", "query=x"), ("api", "orgs/acme/repos", "-f", "name=x"), ("api", "user/repos", "-f", "name=x"),
         ("api", "-X", "PATCH", "repos/{}/../../other/x"), ("api", "-X", "PATCH", "repos/{}/%2e%2e/x"),
         ("api", "-X", "PATCH", "repos/{}", "repos/other/x"),
-        ("api", "-X", "DELETE", "repositories/1"), ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"),
+        ("api", "repos/{}/forks", "-f", "organization=acme"), ("api", "repos/{}/transfer", "-f", "new_owner=acme"),
+        ("api", "repos/{}/generate", "-f", "owner=acme"), ("api", "-X", "PUT", "repos/{}/pulls/7/update-branch"),
+        ("pr", "update-branch", "7"), ("api", "-X", "DELETE", "repositories/1"), ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"),
         ("pr", "future-verb", "7"), ("pr", "--unknown", "view", "merge", "7"), ("auth", "logout"),
     )
 
@@ -807,6 +810,15 @@ class GhSwitchTest(unittest.TestCase):
                 code, seen, err = self.exec_probe(gh_args, "--account", "octo-work")
                 self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-work"), err)
 
+    def test_saved_default_repository_counts_for_a_write(self):
+        self.set_acc("octo-home")
+        for value, expected in (("base", 0), ("sentimony/demo-app", 0), ("upstream/demo-app", 2)):
+            with self.subTest(value):
+                git(self.project, "config", "remote.origin.gh-resolved", value)
+                self.assertEqual(self.exec_probe(("pr", "create", "--title", "x"))[0], expected)
+                self.assertEqual(self.exec_probe(("pr", "create", "-R", "sentimony/demo-app"))[0], 0)
+                self.assertEqual(self.exec_probe(("pr", "list"))[0], 0)
+
     def test_reads_go_on_whatever_they_name(self):
         for gh_args in (("pr", "view", "https://github.com/other/repo/pull/7"), ("repo", "view", "other/repo"),
                         ("issue", "list", "-R", "other/repo"), ("api", "repos/other/repo"), ("api", "orgs/acme"),
@@ -832,8 +844,14 @@ class GhSwitchTest(unittest.TestCase):
         for other_host in (("pr", "merge", "7", "-R", "ghe.test/o/r"), ("pr", "merge", "https://ghe.test/o/r/pull/7"),
                            ("api", "-X", "DELETE", "https://ghe.test/repos/sentimony/demo-app"),
                            ("pr", "merge", "https://github.com@ghe.test/sentimony/demo-app/pull/7"),
+                           ("repo", "edit", "ghe.example.test/acme/app", "--description", "x"),
+                           ("repo", "delete", "ghe.example.test:8443/acme/app"),
                            ("api", "-X", "PATCH", "x", "--hostname", "ghe.test")):
             self.assertEqual(self.exec_probe(other_host, "--account", "octo-home")[:2], (2, None), other_host)
+        for fine in (("api", "-X", "PATCH", "https://api.github.com/repos/other/app"), ("repo", "edit", "github.com/other/app"),
+                     ("api", "graphql", "-f", "query=https://ghe.test/a/b"), ("repo", "delete", "other/app.js")):
+            code, seen, err = self.exec_probe(fine, "--account", "octo-home")
+            self.assertEqual((code, seen and seen["host"]), (0, "github.com"), err)
         result = self.run_helper("--no-switch", "--account", "octo-home")
         self.assertEqual(result.stdout, 'GH_TOKEN="$(gh auth token --hostname github.com --user octo-home)"\n')
         self.assertFalse(self.table().exists())

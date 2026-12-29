@@ -70,9 +70,10 @@ READS = {
     **dict.fromkeys(("search", "status", "browse", "help", "version", "completion"), "*"),
 }
 # The writes whose repository can be told from the arguments: -R, GH_REPO, an address of a pull request
-# or an issue, or else a remote of the project. Every other write needs --account.
+# or an issue, or else a remote of the project. Every other write needs --account, "pr update-branch"
+# too: it changes the head branch, which can be in a fork.
 WRITES = {
-    "pr": "create new close comment edit lock merge ready reopen revert review unlock update-branch",
+    "pr": "create new close comment edit lock merge ready reopen revert review unlock",
     "issue": "create new close comment delete edit lock pin reopen unlock unpin",
     "release": "create new delete delete-asset edit upload",
     "label": "create delete edit",
@@ -82,6 +83,10 @@ WRITES = {
     "secret": "set delete remove",
     "variable": "set delete remove",
 }
+# The same for "gh api repos/OWNER/REPO/<name>": these change that repository only, unlike forks,
+# transfer or generate. The empty name is the repository itself.
+API_WRITES = ("", "actions", "branches", "check-runs", "check-suites", "comments", "contents", "git", "issues",
+              "labels", "milestones", "pulls", "releases", "rulesets", "statuses", "topics")
 # Flags of gh api that take a value; the letter is the short form.
 API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--field", "-q": "--jq",
               "-t": "--template", "-p": "--preview"}
@@ -189,7 +194,9 @@ def addressed_repos(gh_args):
     """
     found = []
     for arg in gh_args:
-        for text in (arg, arg.partition("=")[2] if arg.startswith("--") else ""):
+        # A flag can list several, such as "--add-sub-issue=7,other/app#8".
+        value = arg.partition("=")[2] if arg.startswith("--") else ""
+        for text in {arg, value, *arg.split(","), *value.split(",")}:
             if re.search(r"\s", text):
                 continue
             numbered = NUMBERED.fullmatch(text)
@@ -207,8 +214,10 @@ def write_targets(gh_args):
     if gh_args[:1] == ["api"]:
         paths = api_options(gh_args[1:])[1]
         path = re.sub(r"^(?:https://api\.github\.com)?/?", "", paths[0]).partition("?")[0] if len(paths) == 1 else ""
-        match = re.fullmatch(r"repos/(\{owner\}/\{repo\}|:owner/:repo|[\w.-]+/[\w.-]+)(?:/[^#\\]*)?", path)
+        match = re.fullmatch(r"repos/(\{owner\}/\{repo\}|:owner/:repo|[\w.-]+/[\w.-]+)(?:/([^/#\\]*)([^#\\]*))?", path)
         if not match or ".." in path or re.search("%(?:2e|25|5c)", path, re.IGNORECASE):
+            return None
+        if (match.group(2) or "") not in API_WRITES or path.rstrip("/").endswith("/update-branch"):
             return None
         return ([], []) if match.group(1)[0] in "{:" else ([match.group(1)], [match.group(1)])
     words = command_words(gh_args)
@@ -724,7 +733,8 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=()):
         return unchecked(write, None, f"GH_HOST names another host than {HOST}, which this helper does not check")
     repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
-    others = (*possible, environ.get("GH_REPO", "")) if write else ()
+    # Without a named repository gh writes to its saved default, which need not be a remote.
+    others = (*possible, environ.get("GH_REPO", ""), *(() if target else default_repos(root))) if write else ()
     targets = {normalize_target(name) for name in (target, *others) if name}
     if not targets <= repos:
         message = "gh-switch: no project config for this target; account unchanged"
@@ -758,13 +768,25 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=()):
     return f"gh-switch: added to accounts.md: {format_row(main, 'GH_ACC', login)}; {tail}"
 
 
+def default_repos(root):
+    """The repositories that "gh repo set-default" or an earlier question of gh saved for this clone."""
+    done = run(["git", "-C", str(root), "config", "--get-regexp", r"^remote\..*\.gh-resolved$"])
+    values = [line.partition(" ")[2] for line in done.stdout.splitlines()]
+    return [value for value in values if value and value != "base"]
+
+
 def ensure_named(account, gh_args, environ):
     """Check the account the user named for one command; the repository is then the user's decision."""
     if not LOGIN.fullmatch(account):
         raise Stop(CONFIG, "--account is not a GitHub login")
-    named = [environ.get("GH_REPO", ""), *repos_from_args(gh_args)[0], *addressed_repos(gh_args)]
-    if environ.get("GH_HOST", HOST).lower() not in ("", HOST) or any(
-            not re.fullmatch(r"[^/:]+/[^/:]+", normalize_target(name)) for name in named if name):
+    if gh_args[:1] == ["api"]:
+        foreign = [path for path in api_options(gh_args[1:])[1]
+                   if "://" in path.partition("?")[0] and not path.startswith("https://api.github.com/")]
+    else:
+        named = [environ.get("GH_REPO", ""), *repos_from_args(gh_args)[0], *addressed_repos(gh_args),
+                 *(arg for arg in gh_args if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg))]
+        foreign = [name for name in named if name and not re.fullmatch(r"[^/:]+/[^/:]+", normalize_target(name))]
+    if environ.get("GH_HOST", HOST).lower() not in ("", HOST) or foreign:
         raise Stop(CONFIG, f"the command names another host than {HOST}, which this helper does not check; gh not run")
     return select(account, environ, switch=False)
 
@@ -854,6 +876,8 @@ def exec_gh(message, gh_args, environ, cwd):
         if not token:
             raise Stop(STATE, f"could not read the stored credentials for {login}; gh not run")
         env["GH_TOKEN"] = token
+        # The token is of this host; gh must not turn to another one that a remote or its settings name.
+        env["GH_HOST"] = HOST
     if message and message.startswith("gh-switch: added to accounts.md:"):
         # The caller must still see the row the helper added, as with the other modes.
         print(message.split("; ", 1)[0], file=sys.stderr)
