@@ -71,6 +71,8 @@ the narrow format to both sides, because the opposite side can contain a continu
 whose marker was removed. Independent files without a recognized hint are not restricted
 to that format. If any channel isolates a path as ambiguous, all emitted records and fingerprints
 for that path are withheld across every channel and selected file read in that scan.
+An affected channel with no emitted records has no separate isolation range; the
+original ambiguity or output-limit gap still marks coverage incomplete.
 One-line files are filtered independently.
 
 When Git ignores worktree executable bits (`core.filemode=false`), tracked worktree
