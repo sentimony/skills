@@ -240,7 +240,8 @@ class TrustTest(Project):
                     "https://gitlab.example.test@evil.example/a/b.git", "git@evil.example:a/b.git",
                     "https://gitlab.example.test./a/b.git", "http://gitlab.example.test/a/b.git",
                     "git://gitlab.example.test/a/b.git", "https://gitlab.example.test\\@evil.example/a/b.git",
-                    "ext::sh -c x", "https://[::1]/a/b.git", "https:///a/b.git"):
+                    "ext::sh -c x", "gitlab.example.test::https://evil.example/a/b.git",
+                    "gitlab.example.test::x", "https://[::1]/a/b.git", "https:///a/b.git"):
             with self.subTest(url=url):
                 self.set_remote(url)
                 self.assert_refused()
@@ -420,7 +421,8 @@ class TrustTest(Project):
             "duplicate": f"GITLAB_TOKEN={OPAQUE}\nGITLAB_TOKEN={OPAQUE}\n",
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",
-            "escape": f"GITLAB_TOKEN={OPAQUE}\x1b[0m\n", "command": f"GITLAB_TOKEN=$(touch${{IFS}}{marker})\n",
+            "escape": f"GITLAB_TOKEN={OPAQUE}\x1b[0m\n",
+            "return": f"GITLAB_TOKEN={OPAQUE}\rX\n", "command": f"GITLAB_TOKEN=$(touch${{IFS}}{marker})\n",
             "backtick": f"GITLAB_TOKEN=`touch{marker}`\n", "non-ascii": f"GITLAB_TOKEN={OPAQUE}\u0456\n",
         }
         for name, raw in cases.items():
@@ -431,6 +433,8 @@ class TrustTest(Project):
         for value in (PREFIXED, "corp-" + OPAQUE):
             self.write_token(value)
             self.assert_passes()
+        self.write_token(None, raw=f"OTHER=1\r\nGITLAB_TOKEN={OPAQUE}\r\n")
+        self.assert_passes()
 
     def test_migration_reads_nothing_until_the_address_is_confirmed(self):
         self.write_token(None, raw=f"GH_ACC=octo-home\nGL_ACC={USER}\nGITLAB_TOKEN={OPAQUE}\n")

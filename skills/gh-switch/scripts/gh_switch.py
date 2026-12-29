@@ -235,7 +235,9 @@ def normalize_target(value):
 def read_env(root):
     path = root / ".env" / ".env"
     try:
-        return path.read_text(encoding="utf-8")
+        # Without newline translation, so a lone CR stays inside its value and fails the value check.
+        with path.open(encoding="utf-8", newline="") as source:
+            return source.read()
     except (FileNotFoundError, NotADirectoryError):
         return None
     except (OSError, UnicodeDecodeError):

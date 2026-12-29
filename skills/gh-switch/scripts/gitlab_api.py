@@ -108,6 +108,8 @@ def remote_address(url):
     unreadable = Stop(CONFIG, "a Git remote has an address that cannot be read; GITLAB_TOKEN was not read")
     if not url.isascii() or re.search(r"[\s\\\x00-\x1f\x7f]", url):
         raise unreadable
+    if re.match("[^/:]*::", url):
+        raise unreadable  # "<helper>::<address>" runs a remote helper of Git, whatever its name looks like
     scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", url)
     if scheme:
         kind = scheme.group(1).lower()
