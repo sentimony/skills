@@ -2745,8 +2745,13 @@ class VoiceTests(RunnerTestCase):
             self.assertEqual(self.texts()[-1], "Автор, cross-review, раунд 1. Зауваження: "
                              "прийнято два, відхилено одне, виправлено два.")
             self.assertIn("прийнято два", err.getvalue())
-        with redirect_stderr(io.StringIO()):
-            self.assertEqual(cr.main(argv[:3] + ["--fixed", "-1"]), 2)
+
+    def test_the_voice_command_refuses_a_bad_number_or_run(self):
+        run_dir, _ = self.run_voiced(self.source)
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(self.home), "HOME": str(self.home)}), \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(cr.main(["voice", "--run-dir", str(run_dir)]), 0)
+            self.assertEqual(cr.main(["voice", "--run-dir", str(run_dir), "--fixed", "-1"]), 2)
             self.assertEqual(cr.main(["voice", "--run-dir", str(self.home / "none")]), 2)
 
     def test_a_session_that_holds_a_spoken_summary_is_not_resumed(self):
