@@ -45,23 +45,23 @@ MAX_PAGES = 1000
 HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 API_URL = re.compile(r"https://([^/:@?#\s]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*/api/v4)/?")
 REMOTE_LINE = re.compile(r"[^\t]+\t(.*) \((?:fetch|push)\)(?: \[[^\]]*\])?")
-# The characters of a bearer token (RFC 6750) with any prefix: none of them is JSON or shell syntax. A
-# shorter value (GitLab makes at least 20 characters) could not be masked without hiding other text.
-TOKEN_VALUE = re.compile(r"[A-Za-z0-9._~+/=-]{16,}")
+# The characters of a bearer token (RFC 6750) with any prefix: none of them is JSON or shell syntax,
+# and with one letter besides "e" the token is no number. A shorter value (GitLab makes at least 20
+# characters) could not be masked without hiding other text.
+TOKEN_VALUE = re.compile(r"(?=.*[A-DF-Za-df-z])[A-Za-z0-9._~+/=-]{16,}")
 API_PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})+")
-JSON_LITERAL = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|-?[0-9][0-9.eE+-]*')
+JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
 TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
 
 def any_spelling(value):
     """A pattern for value with each character raw, percent-encoded, or escaped, in any mix."""
-    # The zero bytes are those of UTF-16 and UTF-32. Every repeat is bounded, so a long run in a reply costs linear time. Deeper nesting than eight
+    # Every repeat is bounded, so a long run in a reply costs linear time. Deeper nesting than eight
     # levels stays unmasked; no GitLab reply nests that deep.
-    named = {"&": "|&amp;", "<": "|&lt;", ">": "|&gt;"}
     return "".join(
         rf"(?:{re.escape(char)}|\\{{1,8}}(?:{re.escape(char)}|u00(?i:{ord(char):02x}))"
         rf"|%(?:25){{0,8}}(?i:{ord(char):02x})"
-        rf"|&#(?:0{{0,8}}{ord(char)}|[xX]0{{0,8}}(?i:{ord(char):02x}));{named.get(char, '')})\x00{{0,3}}" for char in value)
+        rf"|&#(?:0{{0,8}}{ord(char)}|[xX]0{{0,8}}(?i:{ord(char):02x}));)" for char in value)
 
 
 @functools.lru_cache(maxsize=4)
@@ -245,7 +245,7 @@ def read_token(root):
     token = None if text is None else gh.read_key(text, "GITLAB_TOKEN", "<token>")
     if not token or not TOKEN_VALUE.fullmatch(token):
         raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, shorter than 16 characters, or has "
-                           "characters other than letters, digits and ._~+/=-")
+                           "characters other than letters, digits and ._~+/=-, or is a number")
     return token
 
 
@@ -262,32 +262,29 @@ def checked_path(path):
     return path
 
 
-def dump_json(data):
-    try:
-        return json.dumps(data, ensure_ascii=False).encode("utf-8")
-    except UnicodeEncodeError:
-        return json.dumps(data).encode("ascii")  # a lone surrogate exists only as an escape
-
-
 def clean_reply(reply, token):
     """The only way a reply leaves this module: with the token masked as sent and as decoded."""
-    def clean_literal(match):
+    def clean_string(match):
         literal = match.group(0)
-        value = json.loads(literal) if literal.startswith('"') else literal
+        value = json.loads(literal)
         masked = mask(value, token)
         cleaned = literal if masked == value else json.dumps(masked)
         # An escape next to other text can spell the token only in the undecoded form.
         return cleaned if mask(cleaned, token) == cleaned else '"***"'
 
     try:
-        text = reply.decode("utf-8")
+        # The same decoding as json.loads(reply) does, UTF-16 and UTF-32 included.
+        text = reply.decode(json.detect_encoding(reply), "surrogatepass")
         json.loads(text)
-        # In valid JSON only strings and numbers can hold the token. Each one is replaced as a whole,
-        # so the reply stays valid and every other byte stays as it is.
-        return JSON_LITERAL.sub(clean_literal, text).encode("utf-8")
+        # In valid JSON only a string can hold the token (see TOKEN_VALUE). Each one is replaced on its
+        # own, so the reply stays valid and every other character stays as it is.
+        cleaned = JSON_STRING.sub(clean_string, text)
+        return reply if cleaned == text else cleaned.encode("utf-8", "surrogatepass")
     except (ValueError, RecursionError):
         # Not JSON. The token is ASCII, so masking a Latin-1 view keeps every other byte.
-        return mask(reply.decode("latin-1"), token).encode("latin-1")
+        view, narrow = reply.decode("latin-1"), reply.replace(b"\0", b"").decode("latin-1")
+        # Zero bytes between the characters (UTF-16 text) are dropped only when they hide the token.
+        return mask(view if mask(narrow, token) == narrow else narrow, token).encode("latin-1")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -412,8 +409,13 @@ class Session:
         return status, next_page(headers), clean_reply(reply, token)
 
     def all_pages(self, path, query=()):
-        """Return (status, items, problem): problem is None, or the Stop that cut the list short."""
-        items, page, status = [], 1, None
+        """Return (status, count, body, problem): one JSON array of the items as bytes, and None or the
+        Stop that cut the list short. The items are joined as text, so nothing in them is rewritten."""
+        parts, count, page, status = [], 0, 1, None
+
+        def result(problem):
+            return status, count, ("[" + ",".join(parts) + "]").encode("utf-8", "surrogatepass"), problem
+
         query = [pair for pair in query if pair[0] != "page"]
         if not any(key == "per_page" for key, _ in query):
             query.append(("per_page", "100"))
@@ -421,7 +423,8 @@ class Session:
             try:
                 latest, following, body = self.request("GET", path, [*query, ("page", str(page))])
                 try:
-                    part = json.loads(body.decode("utf-8"))  # another encoding is no list
+                    text = body.decode(json.detect_encoding(body), "surrogatepass").strip(" \t\r\n")
+                    part = json.loads(text)
                 except (ValueError, RecursionError):
                     part = None
                 if not isinstance(part, list):
@@ -429,16 +432,18 @@ class Session:
             except Stop as stop:
                 if page == 1:
                     raise
-                return status, items, stop
+                return result(stop)
             status = latest
-            items += part
+            count += len(part)
+            if part:
+                parts.append(text[1:-1])
             if following is None:
-                return status, items, None
+                return result(None)
             if following <= page:
-                return status, items, Stop(HTTP, "GitLab API gave no usable number of the next page; a link to it "
-                                                 "is not followed")
+                return result(Stop(HTTP, "GitLab API gave no usable number of the next page; a link to it is not "
+                                         "followed"))
             page = following
-        return status, items, Stop(HTTP, f"the list has more than {MAX_PAGES} pages")
+        return result(Stop(HTTP, f"the list has more than {MAX_PAGES} pages"))
 
 
 def next_page(headers):
@@ -499,9 +504,9 @@ def main(argv=None):
             body = read_body(args.input)
         problem = None
         if args.all_pages:
-            status, items, problem = session.all_pages(args.path, args.query)
-            reply = dump_json(items) + b"\n"
-            note = f"GET {status}, {len(items)} items"
+            status, count, reply, problem = session.all_pages(args.path, args.query)
+            reply += b"\n"
+            note = f"GET {status}, {count} items"
         else:
             status, following, reply = session.request(args.method, args.path, args.query, body)
             note = f"{args.method} {status}"

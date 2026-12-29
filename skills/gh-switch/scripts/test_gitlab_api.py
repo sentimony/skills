@@ -8,7 +8,6 @@ and must not be written to files that outlive a test; a failure names a case, ne
 import base64
 import contextlib
 import hashlib
-import html
 import http.server
 import io
 import json
@@ -152,21 +151,10 @@ class ContractTest(unittest.TestCase):
                 self.assertTrue(masked.startswith("see ") and masked.endswith(" end"), (name, number))
                 self.assertTrue("***" in masked and len(masked) < 40, (name, number))
 
-    def test_mask_covers_html_entities_and_stays_linear(self):
-        value = "a&b<c>d" + OPAQUE[:12]
-        self.assertEqual(gitlab_api.mask(html.escape(value), value), "***")
-        zeros = "".join(f"&#00{ord(char)};" for char in OPAQUE)
-        self.assertEqual(gitlab_api.mask(zeros, OPAQUE), "***")
-        # Quadratic time would need hours here; the timeout ends it.
-        code = "import gitlab_api\nfor part in ('\\\\', '%25', '%', '&#0'): gitlab_api.mask(part * 200000, 'x1y2' * 8)"
-        subprocess.run([sys.executable, "-c", code], cwd=SCRIPTS, check=True, timeout=60)
-
     def test_masked_json_stays_valid(self):
-        for value in (OPAQUE, OPAQUE + "\\", "\\" + OPAQUE, 'n' + OPAQUE, "1234567890123456"):
+        for value in (OPAQUE, OPAQUE + "\\", "\\" + OPAQUE, "n" + OPAQUE):
             samples = [[value], {"a": f"x\\{value}\\"}, {value: 1}, ["\\" * 9 + value], [f"\n{value}\n"],
                        {"a": [{"b": f'"{value}"'}]}]
-            if value.isdigit():
-                samples.append({"id": int(value)})
             for number, sample in enumerate(samples):
                 for text in (json.dumps(sample), json.dumps(sample).replace("/", "\\/")):
                     cleaned = json.loads(gitlab_api.clean_reply(text.encode(), value))
@@ -183,20 +171,28 @@ class ContractTest(unittest.TestCase):
             cleaned = gitlab_api.clean_reply(reply.encode(), value).decode()
             self.assertEqual(cleaned, '["***", 1]')
 
-    def test_other_encodings_are_masked(self):
-        for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-8-sig"):
-            for reply in (f'[{{"a": "{OPAQUE}"}}]', f"see {OPAQUE} end"):
-                cleaned = gitlab_api.clean_reply(reply.encode(encoding), OPAQUE).replace(b"\0", b"")
-                self.assertFalse(leaks(cleaned.decode("latin-1"), OPAQUE), encoding)
-
-    def test_only_the_literal_with_the_token_changes(self):
+    def test_only_the_string_with_the_token_changes(self):
         reply = f'{{ "a": "{OPAQUE}",\t"a": 1.10, "b": [1e3, "\u0456"] }}'
         self.assertEqual(gitlab_api.clean_reply(reply.encode(), OPAQUE).decode(), reply.replace(OPAQUE, "***"))
-        digits = "1234567890123456"
-        for number in (f"1000000.{digits}", f"-{digits}", f"{digits}e5", f"0.{digits}"):
-            cleaned = gitlab_api.clean_reply(f'[{number}, 2]'.encode(), digits).decode()
-            self.assertEqual(json.loads(cleaned)[1], 2)
-            self.assertNotIn(digits, cleaned)
+
+    def test_masking_covers_leading_zeros_and_stays_linear(self):
+        zeros = "".join(f"&#00{ord(char)};" for char in OPAQUE)
+        self.assertEqual(gitlab_api.mask(zeros, OPAQUE), "***")
+        # Quadratic time would need hours here; the timeout ends it.
+        code = ("import gitlab_api\nfor part in ('\\\\', '%25', '%', '&#0', '\\\\\"'):\n"
+                "  gitlab_api.clean_reply((part * 200000).encode(), 'x1y2' * 8)\n"
+                "  gitlab_api.clean_reply(('[\"' + '\\\\\\\\' * 200000 + '\"]').encode(), 'x1y2' * 8)")
+        subprocess.run([sys.executable, "-c", code], cwd=SCRIPTS, check=True, timeout=60)
+
+    def test_other_encodings_are_masked(self):
+        for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-8-sig"):
+            escaped = "".join(f"\\u{ord(char):04x}" for char in OPAQUE)
+            for reply in (f'[{{"a": "{OPAQUE}"}}]', f'["{escaped}"]', f"see {OPAQUE} end", f"see {escaped} end"):
+                cleaned = gitlab_api.clean_reply(reply.encode(encoding), OPAQUE).replace(b"\0", b"").decode("latin-1")
+                self.assertIn("***", cleaned, encoding)
+                self.assertFalse(leaks(cleaned, OPAQUE), encoding)
+        archive = bytes(range(256)) * 4 + b"\0" * 9
+        self.assertEqual(gitlab_api.clean_reply(archive, OPAQUE), archive)
 
     def test_mask_covers_the_shortest_accepted_token(self):
         value = OPAQUE[:16]
@@ -481,7 +477,8 @@ class TrustTest(Project):
         cases = {
             "missing": "OTHER=1\n", "short": f"GITLAB_TOKEN={OPAQUE[:15]}\n",
             "backslash": f"GITLAB_TOKEN={OPAQUE}\\n\n",
-            "json syntax": "GITLAB_TOKEN=[12345678,12345678]\n", "empty": "GITLAB_TOKEN=\n",
+            "json syntax": "GITLAB_TOKEN=[12345678,12345678]\n",
+            "digits": "GITLAB_TOKEN=1234567890123456\n", "number": "GITLAB_TOKEN=1234567890.123456e+15\n", "empty": "GITLAB_TOKEN=\n",
             "duplicate": f"GITLAB_TOKEN={OPAQUE}\nGITLAB_TOKEN={OPAQUE}\n",
             "exported": f"export GITLAB_TOKEN={OPAQUE}\n", "spaced": f"GITLAB_TOKEN={OPAQUE} tail\n",
             "quoted": f"GITLAB_TOKEN='{OPAQUE}'\n", "control": f"GITLAB_TOKEN={OPAQUE}\x07\n",
@@ -721,9 +718,14 @@ class ServerTest(Project):
         code, out, _ = self.run_api("--all-pages", "projects/1/issues")
         self.assertEqual((code, out), (0, '[{"title": "\\ud800"}]\n'))
 
-    def test_list_in_another_encoding_is_refused(self):
-        FakeGitLab.replies["projects/1/issues"] = (200, {}, json.dumps([OPAQUE]).encode("utf-16"))
-        self.assertEqual(self.run_api("--all-pages", "projects/1/issues")[:2], (8, ""))
+    def test_pages_are_joined_without_rewriting_the_items(self):
+        def page(request):
+            number = int(urllib.parse.parse_qs(request.path.partition("?")[2])["page"][0])
+            bodies = {1: b'[1.234567890123456e15, {"a": 1, "a": 2}]', 2: b" [ ] ", 3: '["\u0456"]'.encode("utf-16")}
+            return 200, {"X-Next-Page": str(number + 1) if number < 3 else ""}, bodies[number]
+        FakeGitLab.replies["projects/1/issues"] = page
+        self.assertEqual(self.run_api("--all-pages", "projects/1/issues"),
+                         (0, '[1.234567890123456e15, {"a": 1, "a": 2},"\u0456"]\n', "gitlab-api: GET 200, 3 items\n"))
 
     def test_incomplete_lists_are_marked(self):
         def failing(request):
