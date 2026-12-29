@@ -565,24 +565,46 @@ class ServerTest(Project):
         glab.chmod(0o755)
         self.addCleanup(lambda: self.assertFalse(self.glab_log.exists(), "glab was started"))
 
-    def run_api(self, *args, stdin=b"", cert=True, script="gitlab_api.py", cwd=None):
+    def run_api(self, *args, stdin=b"", cert=True, script="gitlab_api.py", cwd=None, scripts=SCRIPTS):
         env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
         env.update(HOME=str(self.home), PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
-        env["PYTHONPATH"] = str(SCRIPTS)
+        env["PYTHONPATH"] = str(scripts)
         # Apple's Python ignores SSL_CERT_FILE, so the script runs under a default context that
         # also trusts the throwaway certificate; every check of that context stays on.
         done = subprocess.run([sys.executable, "-c", LAUNCHER, str(self.cert) if cert else "",
-                               str(SCRIPTS / script), "--cwd", str(cwd or self.project), *args],
+                               str(scripts / script), "--cwd", str(cwd or self.project), *args],
                               input=stdin, capture_output=True, env=env, timeout=60)
         out, err = done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
         for stream, text in (("stdout", out), ("stderr", err)):
             for name, value in (("opaque", OPAQUE), ("glpat", PREFIXED)):
                 self.assertFalse(leaks(text, value), f"{name} leaked to {stream}")
-        self.assertNotIn("Traceback", err)
+        if scripts == SCRIPTS:
+            self.assertNotIn("Traceback", err)
         return done.returncode, out, err
 
     def paths(self):
         return [(method, path) for method, path, *_ in FakeGitLab.seen]
+
+    def test_consumer_in_a_separate_install(self):
+        """A skill installed apart from this one calls the entry point, or gets no request without it."""
+        FakeGitLab.replies["projects/1"] = (200, {}, {"id": 1})
+        installs = self.tmp / "installs"
+        for name in ("complete", "partial", "absent"):
+            (installs / name / "gh-switch" / "scripts").mkdir(parents=True)
+        for name, files in (("complete", ("gitlab_api.py", "gh_switch.py")), ("partial", ("gitlab_api.py",))):
+            for file in files:
+                shutil.copy(SCRIPTS / file, installs / name / "gh-switch" / "scripts" / file)
+        (installs / "linked").symlink_to(installs / "complete")
+        for name in ("complete", "linked"):
+            with self.subTest(install=name):
+                code, out, _ = self.run_api("projects/1", scripts=installs / name / "gh-switch" / "scripts")
+                self.assertEqual((code, json.loads(out)), (0, {"id": 1}))
+        FakeGitLab.seen.clear()
+        for name in ("partial", "absent"):
+            with self.subTest(install=name):
+                code, out, _ = self.run_api("projects/1", scripts=installs / name / "gh-switch" / "scripts")
+                self.assertNotEqual(code, 0)
+                self.assertEqual((out, FakeGitLab.seen), ("", []))
 
     def test_owner_check_only(self):
         self.assertEqual(self.run_api("--gitlab", script="gh_switch.py"), (0, "", ""))
