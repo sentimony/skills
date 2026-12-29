@@ -246,7 +246,7 @@ def rewound(records: List[dict]) -> Dict[int, int]:
         parents[n] = parent
         index[record["uuid"]] = last = n
     # The conversation ends at its last message; a trailing service record may link further back.
-    tail = max((n for n in parents if _typed(records[n - 1]) or records[n - 1].get("type") == "assistant"),
+    tail = max((n for n in parents if _opens(records[n - 1]) or records[n - 1].get("type") == "assistant"),
                default=None)
     # Each record of the active chain with the one after it; None stands before the first.
     following: Dict[Optional[int], Optional[int]] = {}

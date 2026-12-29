@@ -166,14 +166,17 @@ class SessionEventsTest(unittest.TestCase):
                 self.assertNotIn("rewound", out)
 
     def test_message_replaced_by_a_notification_is_rewound(self):
-        path = self.linked(
+        rows = [
             ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
             ("c", "b", user("withdrawn", "t3")),
             ("d", "b", user("<task-notification>done</task-notification>", "t4")),
-            ("e", "d", call("c2", "pwd", "t5")))
-        _, out, _ = run(["--all", "--transcript", path], self.dir)
-        self.assertIn("#3 t3 (rewound) withdrawn", out)
-        self.assertIn("#1 t1 one", out)
+            ("e", "d", call("c2", "pwd", "t5"))]
+        # The last row is the agent's answer: the mark must not wait for it.
+        for kept in (rows, rows[:-1]):
+            with self.subTest(records=len(kept)):
+                _, out, _ = run(["--all", "--transcript", self.linked(*kept)], self.dir)
+                self.assertIn("#3 t3 (rewound) withdrawn", out)
+                self.assertIn("#1 t1 one", out)
 
     def test_service_records_before_the_next_message_do_not_hide_a_rewind(self):
         for kind in ({"type": "system", "subtype": "away_summary"}, {"type": "system", "subtype": "local_command"},

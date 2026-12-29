@@ -225,11 +225,32 @@ class WriteTests(unittest.TestCase):
             self.assertEqual(words[:4], ['cd', str(self.repo.resolve()), '&&', name])
             self.assertEqual(len(words), 5)
             self.assertIn(path + ' as data', words[4])
-            for check in ('git branch --show-current', 'git rev-parse HEAD', 'git status --porcelain'):
+            for check in ('git branch --show-current', 'git rev-parse HEAD',
+                          'git status --porcelain --untracked-files=all'):
                 self.assertIn(check, words[4])
             self.assertNotIn('transfer-context resume', words[4])
             self.assertIn('not installed for ' + name, warnings)
         self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])
+
+    def test_subdirectory_outside_git_needs_the_repo_option(self):
+        plain = Path(self.tmp.name) / 'plain'
+        (plain / 'sub').mkdir(parents=True)
+        home = Path(self.tmp.name) / 'home'
+        self.install(home / '.claude')
+        self.repo = plain
+        self.draft = make_draft(plain)
+        self.assertNotIn('--repo', self.write_from(plain, home)[0]['resume_command'])
+        data, _ = self.write_from(plain / 'sub', home)
+        self.assertIn('--repo', data['resume_command'])
+        env = dict(os.environ, HOME=str(home))
+        env.pop('CONTEXT_TRANSFER_DIR', None)
+
+        def cli(cwd, *args):
+            return json.loads(subprocess.run([sys.executable, ct.__file__, *args, '--json'], cwd=str(cwd),
+                                             env=env, capture_output=True, text=True).stdout)
+        transfer_id = Path(cli(plain, 'write', str(self.draft))['path']).stem
+        self.assertEqual(cli(plain / 'sub', 'resume-check', transfer_id)['verdict'], 'not-found')
+        self.assertEqual(cli(plain / 'sub', 'resume-check', transfer_id, '--repo', str(plain))['verdict'], 'fresh')
 
     def test_warning_names_only_the_host_that_saves(self):
         home = Path(self.tmp.name) / 'home'

@@ -53,9 +53,9 @@ day (several are listed, exit 3; none, exit 4);
    the conversation went on without it (Claude Code only, by `parentUuid`), and with
    `(rewound, 5 tool calls after it)` when the agent had already acted on it: those calls may
    have left changes on disk or outside that the current context does not know about. The mark
-   relies on two properties of the transcript, checked on 2687 local ones on 2026-12-29: a
-   record's `uuid` is unique, and a later message without `parentUuid` is a return to the very
-   start. It is a lead like every row here, so confirm it with `--around` before relying on it.
+   relies on three properties of the transcript, checked on 2687 local ones on 2026-12-29: a
+   record's `uuid` is unique, a later message without `parentUuid` is a return to the very
+   start, and a notification is linked to the message the conversation had reached. It is a lead like every row here, so confirm it with `--around` before relying on it.
 3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
    (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
    collapsed, so check line breaks against the record before quoting.
