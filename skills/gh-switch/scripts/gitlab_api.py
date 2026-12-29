@@ -54,12 +54,13 @@ TOKEN_PARAMS = ("private_token", "access_token", "job_token")
 
 def any_spelling(value):
     """A pattern for value with each character raw, percent-encoded, or escaped, in any mix."""
-    # The run of backslashes is bounded, so a long one in a reply costs linear time.
+    # Every repeat is bounded, so a long run in a reply costs linear time. Deeper nesting than eight
+    # levels stays unmasked; no GitLab reply nests that deep.
     named = {"&": "|&amp;", "<": "|&lt;", ">": "|&gt;"}
     return "".join(
         rf"(?:{re.escape(char)}|\\{{1,8}}(?:{re.escape(char)}|u00(?i:{ord(char):02x}))"
         rf"|%(?:25){{0,8}}(?i:{ord(char):02x})"
-        rf"|&#(?:{ord(char)}|[xX](?i:{ord(char):02x}));{named.get(char, '')})" for char in value)
+        rf"|&#(?:0{{0,8}}{ord(char)}|[xX]0{{0,8}}(?i:{ord(char):02x}));{named.get(char, '')})" for char in value)
 
 
 @functools.lru_cache(maxsize=4)

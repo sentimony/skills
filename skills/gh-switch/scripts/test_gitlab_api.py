@@ -21,7 +21,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -156,10 +155,11 @@ class ContractTest(unittest.TestCase):
     def test_mask_covers_html_entities_and_stays_linear(self):
         value = "a&b<c>d" + OPAQUE[:12]
         self.assertEqual(gitlab_api.mask(html.escape(value), value), "***")
-        started = time.monotonic()
-        for filler in ("\\", "%25", "%"):
-            gitlab_api.mask(filler * 1_000_000, OPAQUE)
-        self.assertLess(time.monotonic() - started, 30)
+        zeros = "".join(f"&#00{ord(char)};" for char in OPAQUE)
+        self.assertEqual(gitlab_api.mask(zeros, OPAQUE), "***")
+        # Quadratic time would need hours here; the timeout ends it.
+        code = "import gitlab_api\nfor part in ('\\\\', '%25', '%', '&#0'): gitlab_api.mask(part * 200000, 'x1y2' * 8)"
+        subprocess.run([sys.executable, "-c", code], cwd=SCRIPTS, check=True, timeout=60)
 
     def test_mask_covers_the_shortest_accepted_token(self):
         value = OPAQUE[:16]

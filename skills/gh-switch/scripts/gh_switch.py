@@ -745,7 +745,8 @@ def main(argv=None):
     parser.add_argument("--no-switch", action="store_true",
                         help="check GH_ACC without gh auth switch and print the per-command token prefix")
     parser.add_argument("--gitlab", action="store_true",
-                        help="check that GITLAB_TOKEN belongs to GL_ACC instead of selecting the gh account")
+                        help="check that every remote matches the confirmed GitLab address and that GITLAB_TOKEN "
+                             "belongs to GL_ACC, instead of selecting the gh account")
     parser.add_argument("--migrate", action="store_true",
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")

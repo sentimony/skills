@@ -291,7 +291,9 @@ For GitLab this means a 401 or 403 from the API.
   link from a reply, and masks the token in every output, raw, URL-encoded, and Base64.
   This protects the module's own requests against a foreign remote or project data. It does not
   stop an agent or program with the user's rights that reads `.env/.env` itself, rewrites
-  `gitlab-hosts.md`, or passes the token to `glab`: mode 0600 is no barrier for the same user.
+  `gitlab-hosts.md`, sets another `HOME` for the module, or passes the token to `glab`: mode 0600 is
+  no barrier for the same user, and `HOME` is trusted. Masking covers the spellings of GitLab replies
+  up to eight levels of nested escaping. Never set `HOME` for these scripts.
   The token stays inside the helper process: not in its argv,
   not in the environment of the commands it starts, with one exception: `--no-switch --exec`
   runs `gh auth token --hostname github.com --user <login>` (argument list, no shell), keeps
