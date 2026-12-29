@@ -45,7 +45,7 @@ class FakeGitLab(http.server.BaseHTTPRequestHandler):
             self.send_response(code)
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            self.wfile.write(b'40\r\n{"username": "io-')
+            self.wfile.write(b'40\r\n{"username": "octo-')
             return
         payload = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
         self.send_response(code)
