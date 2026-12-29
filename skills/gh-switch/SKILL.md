@@ -121,8 +121,8 @@ with exit 2 when the account is unclear, when `-R`, `--target` or `GH_REPO` name
 not a remote of the project, outside a Git project, without a github.com remote and a row, and for
 another host. For another repository use `--cwd` of its clone, or ask the user for the account and
 prefix that one command with `GH_TOKEN="$(gh auth token --hostname github.com --user <login>)"`.
-Put `-R` before the other flags: right after a flag it can also be that flag's value, and a write runs
-only when both readings name a repository of the project.
+Every argument that looks like `-R <owner/repo>` has to name a repository of the project before a write
+runs, also when it is the text of another flag; pass such a text in a file (`--body-file`).
 An empty prefix before a write command (`api` with `-f`, `-F`, `--field`, `--raw-field` or `--input`
 and no method included, which gh sends as POST) is a stop: the command would run under
 whatever account is active, so do not run it, and do not silence the helper's stderr (no

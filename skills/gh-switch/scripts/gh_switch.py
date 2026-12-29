@@ -73,49 +73,34 @@ API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--
 API_LONG = (*API_VALUES.values(), "--input", "--cache", "--hostname")
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
-# Flags whose separate value may look like anything, including "-R x/y": it is no repository.
-VALUE_FLAGS = ("-b", "--body", "-t", "--title", "-f", "-F", "--field", "--raw-field", "--input", "-q", "--jq",
-               "--template", "-m", "--message", "-a", "--assignee", "-l", "--label", "-B", "--base", "-H",
-               "--head", "--milestone", "-p", "--project", "-r", "--reviewer", "--body-file")
-
-
-REPO_VALUE = re.compile(r"(?:https?://)?(?:[\w.-]+/){1,2}[\w.-]+/?")
 
 
 def repos_from_args(gh_args):
-    """Return (certain, possible) repositories of -R and --repo, each in order.
+    """Return (named, sure): every repository an argument could name with -R or --repo, and the sure ones.
 
-    Which flags take a value depends on the command, so a -R right after another flag can be that flag's
-    value ("-b -Rx/y") or a flag of its own ("-m -R x/y"): it is only possible, and a write has to be
-    safe in both readings. After a long flag known to take a value it is that value.
+    Which flags take a value depends on the command, so nothing is skipped as the value of another flag:
+    each argument that looks like -R counts, wherever it stands. gh refuses a value without a slash itself.
+    A name is sure when the argument before it is no flag and no "--" came earlier.
     """
-    certain, possible = [], []
-    index, previous = 0, ""
-    while index < len(gh_args):
-        arg, following = gh_args[index], gh_args[index + 1] if index + 1 < len(gh_args) else ""
-        index += 1
-        if arg == "--":
-            break
-        if previous.startswith("--") and previous in VALUE_FLAGS:
-            previous = ""
-            continue
-        sure = not previous.startswith("-") or "=" in previous
-        previous = arg
-        if arg in ("-R", "--repo"):
-            (certain if sure else possible).append(following)
-            if sure:
-                index, previous = index + 1, ""
+    named, sure = [], []
+    for index, arg in enumerate(gh_args):
+        following = gh_args[index + 1] if index + 1 < len(gh_args) else ""
+        joined = re.match("-[A-Za-z]*?R=?", arg)
+        if arg == "--repo":
+            value = following
         elif arg.startswith("--repo="):
-            (certain if sure else possible).append(arg[len("--repo="):])
-        elif arg.startswith("-R"):
-            (certain if sure else possible).append(arg[2:].lstrip("="))
-        elif not arg.startswith("--"):
-            # "-sRx/y" and "-sR x/y": joined short flags, when the letters before R take no value.
-            joined = re.match("-[A-Za-z]*?R=?", arg)
-            value = (arg[joined.end():] or following) if joined else ""
-            if REPO_VALUE.fullmatch(value):
-                possible.append(value)
-    return certain, possible
+            value = arg[len("--repo="):]
+        elif joined:
+            value = arg[joined.end():] or following
+        else:
+            continue
+        if "/" not in value or re.search(r"\s", value):
+            continue
+        named.append(value)
+        before = gh_args[index - 1] if index else ""
+        if (not before.startswith("-") or "=" in before) and "--" not in gh_args[:index]:
+            sure.append(value)
+    return named, sure
 
 
 def api_options(args):
@@ -669,14 +654,15 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=()):
         return unchecked(write, None, f"GH_HOST names another host than {HOST}, which this helper does not check")
     repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
-    named_repos = {normalize_target(name) for name in (target, *(possible if write else ())) if name}
-    if not named_repos <= repos:
+    targets = {normalize_target(name) for name in (target, *(possible if write else ())) if name}
+    if not targets <= repos:
         message = "gh-switch: no project config for this target; account unchanged"
         aliases = unresolved_aliases(root)
         if aliases:
             message += (f" (SSH alias {', '.join(aliases)} did not resolve to a host: run `ssh -G <alias>` "
                         "and check the Include and Match entries of the SSH config)")
-        return unchecked(write, message, f"the named repository is not a remote of this project; {named}")
+        return unchecked(write, message, "the arguments name a repository that is not a remote of this project; "
+                                         f"{named}. When it is only text, pass the text in a file")
     login = read_login(root, environ)
     if login is not None:
         return select(login, environ, switch)
@@ -689,7 +675,7 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=()):
                          f"this project has no github.com remote and no GH_ACC row; {row}")
     # .env/.env may hold secrets, so an old GH_ACC line in it is never looked up here: only the
     # user's --migrate reads it.
-    login, recorded = adopt_login(root, main, repos, target if len(named_repos) == 1 else "", environ)
+    login, recorded = adopt_login(root, main, repos, target if len(targets) == 1 else "", environ)
     if login is None:
         # Silence here used to read as "account matches", and agents then switched by hand.
         return unchecked(write, NO_ACC, f"the account of this project is not clear; {row}")
@@ -848,21 +834,19 @@ def main(argv=None):
             import gitlab_api
             gitlab_api.check(args.cwd, os.environ)
         elif args.exec_gh:
-            certain, possible = repos_from_args(gh_args)
-            for named in certain:
-                if args.target and normalize_target(args.target) != normalize_target(named):
-                    raise Stop(CONFIG, f"--target {args.target} differs from the repository {named} named in the gh "
+            named, sure = repos_from_args(gh_args)
+            for repo in sure:
+                if args.target and normalize_target(args.target) != normalize_target(repo):
+                    raise Stop(CONFIG, f"--target {args.target} differs from the repository {repo} named in the gh "
                                        "arguments; gh not run")
             write = args.write or is_write_command(gh_args)
             hosts = [value for name, value in api_options(gh_args) if name == "--hostname"]
             if write and any(host.lower() != HOST for host in hosts):
                 raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
                                    "gh not run")
-            # A repository named only possibly is no proof, so it never picks the account of a write.
-            target = args.target or (certain[-1] if certain else "")
-            if not write and not target and possible:
-                target = possible[-1]
-            message = ensure(args.cwd, target, os.environ, switch=False, write=write, possible=(*certain, *possible))
+            # A name that is not sure is no proof, so it never picks the account of a write.
+            target = args.target or (sure or ([] if write else named) or [""])[-1]
+            message = ensure(args.cwd, target, os.environ, switch=False, write=write, possible=named)
             return exec_gh(message, gh_args, os.environ, args.cwd)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)

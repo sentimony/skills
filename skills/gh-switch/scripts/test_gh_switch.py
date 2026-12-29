@@ -605,9 +605,10 @@ class GhSwitchTest(unittest.TestCase):
         result = self.run_exec("probe", "pr", "edit", "7", "--body", "-R see docs/x")
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
         self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
-        result = self.run_exec("probe", "pr", "edit", "7", "--title", "-Rx/y")
-        seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
+        # Text that is spelled like the flag itself cannot be told from it, so the write stops.
+        result = self.run_exec("pr", "edit", "7", "--title", "-Rx/y")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("pass the text in a file", result.stderr)
 
     def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
         self.set_acc("octo-home")
@@ -715,6 +716,12 @@ class GhSwitchTest(unittest.TestCase):
                   ("issue", "comment", "7", "-R", "other/repo", "-b", "-Rsentimony/demo-app"), {}),
                  ("value of an unknown flag", self.project,
                   ("release", "create", "v1", "-R", "other/repo", "-n", "-Rsentimony/demo-app"), {}),
+                 ("terminator as a value", self.project,
+                  ("issue", "comment", "7", "-b", "--", "-R", "other/repo"), {}),
+                 ("long flag as a value", self.project,
+                  ("issue", "comment", "7", "-b", "--body", "-R", "other/repo"), {}),
+                 ("flag as a value of -R", self.project, ("issue", "comment", "7", "-b", "-R", "-Rother/repo"), {}),
+                 ("ssh address", self.project, ("pr", "merge", "7", "-R", "git@github.com:other/repo.git"), {}),
                  ("capital R in the owner", self.project, ("pr", "merge", "7", "-RfooRsentimony/demo-app"), {}),
                  ("first target", self.project, ("pr", "merge", "7", "-R", "other/repo", "-R", "sentimony/demo-app"), {}),
                  ("last target", self.project, ("pr", "merge", "7", "-R", "sentimony/demo-app", "-R", "other/repo"), {}),
@@ -742,7 +749,8 @@ class GhSwitchTest(unittest.TestCase):
         for gh_args in (("pr", "merge", "7", "--squash", "-R", "sentimony/demo-app"),
                         ("pr", "merge", "7", "-sR", "sentimony/demo-app"), ("pr", "merge", "7", "-Rsentimony/demo-app"),
                         ("pr", "merge", "7", "--repo=https://github.com/sentimony/demo-app"),
-                        ("issue", "comment", "7", "-b", "Really bad"), ("issue", "comment", "7", "--body", "-Rx/y")):
+                        ("issue", "comment", "7", "-b", "Really bad"), ("issue", "comment", "7", "--body", "-Rough draft"),
+                        ("issue", "comment", "7", "--body", "-Rsentimony/demo-app"), ("pr", "merge", "7", "-R")):
             with self.subTest(gh_args):
                 result = self.run_exec(*gh_args)
                 self.assertEqual(result.returncode, 0, result.stderr)
