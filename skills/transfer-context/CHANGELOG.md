@@ -5,6 +5,13 @@ All notable changes to this skill will be documented in this file.
 Entries before 0.0.12 were written in the `sentimony/cross-agent` repository; later entries end
 with the `sentimony/skills` release that shipped the version.
 
+## [0.0.19] - 2026-12-29 - [0.0.127]
+
+1. `write` checks whether a new session in the checkout would find this skill (the checkout, the user's Claude Code and Codex folders, or a plugin copy). When it would not, the terminal command passes the full checkpoint path instead of `/transfer-context resume <id>`, `skill_missing_for` lists the host and a warning goes to stderr (ihororlovskyi/skills-aiassist#449).
+2. When `--repo` names another repository than the working directory, `resume_command` and `resume_command_codex` carry `--repo <root>`, so they work from the current project.
+3. `resume-check` fills `reason` for `blocked` with both repositories and the `--repo` to use.
+4. `SKILL.md` describes `--repo <checkout>` for save and resume, what a project named in the request means, one checkpoint per checkout, and asks about another repository first on `not-found`; `argument-hint` lists the option.
+
 ## [0.0.18] - 2026-12-27 - [0.0.126]
 
 1. The short forms are plain letters, `s`, `r [<path|id>]` and `c`, instead of `-s`, `-r` and `-c`: they stand for commands, not options. `argument-hint` is `[s|save | r|resume [<path|id>] | c|check]`. The script and its subcommands are unchanged.

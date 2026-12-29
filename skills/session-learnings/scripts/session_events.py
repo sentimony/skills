@@ -215,8 +215,55 @@ def boundary_of(records: List[dict]) -> int:
     return last
 
 
+def rewound(records: List[dict]) -> Dict[int, int]:
+    """Map each record of an abandoned branch to the typed message that opened it (1-based).
+
+    After a rewind the next message gets the parent of an earlier one, so the withdrawn turns
+    stay in the file outside the chain that leads to the last record. Parallel tool results fork
+    the chain too, but hold no typed message. Records without a uuid (Codex) are never marked."""
+    index: Dict[str, int] = {}
+    parents: Dict[int, Optional[int]] = {}
+    last = None
+    for n, record in enumerate(records, 1):
+        if not isinstance(record.get("uuid"), str):
+            continue
+        linked = record.get("parentUuid")
+        parent = index.get(linked) if isinstance(linked, str) else None
+        if parent is None and (linked or record.get("subtype") == "compact_boundary"):
+            # A compact boundary has no parentUuid, and its logicalParentUuid may skip the typed
+            # /compact; a named record may also be missing from the file. Either way the chain
+            # goes on from the record before.
+            parent = last
+        parents[n] = parent
+        index[record["uuid"]] = last = n
+    active = set()
+    while last is not None:
+        active.add(last)
+        last = parents[last]
+    owners: Dict[int, int] = {}
+    for n, parent in parents.items():
+        if n in active:
+            continue
+        if _typed(records[n - 1]):
+            owners[n] = n
+        elif parent in owners:
+            owners[n] = owners[parent]
+    return owners
+
+
+def _tool_calls(record: dict) -> int:
+    content = _content(record)
+    if record.get("type") != "assistant" or not isinstance(content, list):
+        return 0
+    return sum(isinstance(b, dict) and b.get("type") == "tool_use" for b in content)
+
+
 def collect(records: List[dict], start: int) -> Dict[str, list]:
     typed, failures, compactions = [], [], []
+    owners = rewound(records)
+    acted: Dict[int, int] = {}
+    for n, owner in owners.items():
+        acted[owner] = acted.get(owner, 0) + _tool_calls(records[n - 1])
     calls: Dict[str, dict] = {}
     order: List[dict] = []
     for n, record in enumerate(records, 1):
@@ -233,7 +280,11 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
                 text = _visible_text(content)
                 if "<command-name>" in text:
                     text = re.sub(r"</?command-[a-z]+>", " ", text)
-                typed.append((n, ts, _excerpt(HARNESS_BLOCK_RE.sub("", text), USER_WIDTH)))
+                mark = ""
+                if n in owners:
+                    mark = "(rewound, %d tool call%s after it) " % (
+                        acted[n], "" if acted[n] == 1 else "s") if acted[n] else "(rewound) "
+                typed.append((n, ts, mark + _excerpt(HARNESS_BLOCK_RE.sub("", text), USER_WIDTH)))
         elif record.get("type") == "assistant" and isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
@@ -295,6 +346,7 @@ def print_around(records: List[dict], target: int, context: int) -> None:
     if not 1 <= target <= len(records):
         print("record %d is outside 1..%d" % (target, len(records)), file=sys.stderr)
         raise SystemExit(2)
+    owners = rewound(records)
     for n in range(max(1, target - context), min(len(records), target + context) + 1):
         record = records[n - 1]
         content = _content(record)
@@ -318,8 +370,9 @@ def print_around(records: List[dict], target: int, context: int) -> None:
         if record.get("type") == "system":
             parts.append("system: %s" % (record.get("subtype") or ""))
         mark = ">>" if n == target else "  "
-        print("%s #%d %s %s" % (mark, n, record.get("timestamp") or "",
-                                _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width)))
+        print("%s #%d %s %s%s" % (mark, n, record.get("timestamp") or "",
+                                  "(rewound) " if n in owners else "",
+                                  _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width)))
 
 
 def print_events(events: Dict[str, list], limit: int) -> None:

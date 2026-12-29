@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.0.27] - 2026-12-29 - [0.0.127]
+
+### Added
+
+1. `session_events.py` marks a typed message the user withdrew by going back to an earlier point: `(rewound)`, or `(rewound, 5 tool calls after it)` when the agent had already acted on it; `--around` marks every record of such a turn. A compaction does not mark the messages before it. Codex transcripts carry no such links and are never marked (ihororlovskyi/skills-aiassist#442).
+
+### Changed
+
+1. `SKILL.md` and `candidates.md`: a rewound message is on its own no decision, correction or permission (ihororlovskyi/skills-aiassist#442).
+
 ## [0.0.26] - 2026-12-19 - [0.0.125]
 
 ### Changed
