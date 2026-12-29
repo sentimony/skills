@@ -69,10 +69,8 @@ def _userinfo(match):
     return MASK
 
 
-def _field_end(text, match, start):
+def _field_end(text, start, indent):
     """A sibling at the same indentation starts a separate field."""
-    prefix = text[text.rfind("\n", 0, match.start()) + 1:match.start()]
-    indent = len(prefix) - len(prefix.lstrip())
     line = re.compile(r"[^\r\n]*")
     end = line.match(text, start).end()
     while end < len(text):
@@ -90,12 +88,13 @@ def _field_end(text, match, start):
 # Only resume after a complete value. A continuation operator, adjacent
 # literal or escaped line makes the rest of this fragment ambiguous.
 CONTINUATION = re.compile(
-    r"""[ \t]*(?:\|\||&&|\?|(?:or|and|if|else)\b|[+\\]|["'])"""
+    r"""[ \t]*(?:\|\||&&|\?|(?:or|and|if|else)\b|[+%\\]|["'])"""
     r"""|[ \t]*(?:\r?\n[ \t]*)+(?:\|\||&&|\?|(?:or|and)\b|[+%*\\]|\.(?!\.?/)|/(?![\w.-])|["'])""")
 NEXT_ASSIGNMENT = re.compile(r"(?:[A-Za-z_]\w*=[ \t]*[^=\s]|(?:Error|Warning|Traceback):[ \t])")
 SHELL_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 SHELL_COMMAND = re.compile(r"[ \t]+(?:&&|\|\|)[ \t]+[A-Za-z_./][\w./-]*(?:\s|$)")
-TRACE = re.compile(r"(?m)^\+[ \t]+$")
+TRACE = re.compile(r"(?m)^\+[ \t]+")
+HEADER_OPTION = re.compile(r"(?:-H|--header)[ \t]+")
 LINE = re.compile(r"[^\r\n]*")
 TRAILING_OPERATOR = re.compile(r"(?:\|\||&&|\?|\b(?:or|and|if|else)|[+.])\s*$")
 
@@ -112,6 +111,11 @@ def _closed(line):
 
 def _values(text, pattern, named=False):
     parts, cursor = [], 0
+    curl = None if named else re.search(r"\bcurl\b", text)
+    traces = {m.end() for m in TRACE.finditer(text)} if named else set()
+    headers = {m.end() for m in HEADER_OPTION.finditer(text)} if named else set()
+    line_end = -1
+    field_line_end = -1
     for match in pattern.finditer(text):
         if match.start() < cursor:
             continue
@@ -126,7 +130,7 @@ def _values(text, pattern, named=False):
             if re.compile(r"[A-Za-z_]\w*(?:[):]|[ \t]*(?:\r?\n|$))").match(text, start):
                 continue
         if not named and match["quote"] is not None:
-            if not re.compile(r"\bcurl\b").search(text, 0, match.start()):
+            if curl is None or curl.end() > match.start():
                 continue
         if not named and text.startswith(MASK, start) and match[0].lower().startswith("bearer"):
             continue
@@ -153,12 +157,17 @@ def _values(text, pattern, named=False):
             if start == len(text):
                 continue
             if named and match[0].rstrip().endswith(":"):
-                end = _field_end(text, match, start)
-                block = text[start:end].strip()
-                if block and "\n" in text[start:end] and not QUOTED.fullmatch(block):
-                    parts.extend((text[cursor:start], MASK))
-                    cursor = end
-                    continue
+                if start > field_line_end:
+                    field_line_end = LINE.match(text, start).end()
+                    line_start = text.rfind("\n", 0, start) + 1
+                    indent = re.compile(r"[ \t]*").match(text, line_start).end() - line_start
+                    block_end = _field_end(text, start, indent)
+                if block_end > field_line_end:
+                    block = text[start:block_end].strip()
+                    if block and not QUOTED.fullmatch(block):
+                        parts.extend((text[cursor:start], MASK))
+                        cursor = block_end
+                        continue
             if text[start] in "\r\n":
                 following = re.compile(r"\s*").match(text, start).end()
                 if match[0].rstrip().endswith("=") and NEXT_ASSIGNMENT.match(text, following):
@@ -170,7 +179,7 @@ def _values(text, pattern, named=False):
                 tail = text.find(delimiter, start)
                 if (tail > start and not text[tail + 1:tail + 2].strip()
                         and not re.search(r"""[\\'"\r\n]""", text[start:tail])
-                        and re.search(r"(?:-H|--header)[ \t]+$", text[:match.start() - 1])):
+                        and match.start() - 1 in headers):
                     parts.extend((text[cursor:start], MASK))
                     cursor = tail
                     continue
@@ -180,17 +189,19 @@ def _values(text, pattern, named=False):
             if value:
                 assignment = named and SHELL_ASSIGNMENT.fullmatch(match[0])
                 command = (assignment or match[0].startswith("--")) and SHELL_COMMAND.match(text, value.end())
-                trace = assignment and TRACE.search(text, 0, match.start())
+                trace = assignment and match.start() in traces
                 if match[0].startswith("--") and re.compile(r"[ \t]+\\\r?\n").match(text, value.end()):
                     command = True
                 if not command and not trace and CONTINUATION.match(text, value.end()):
                     return "".join(parts) + text[cursor:start] + MASK
                 # Do not interpret arbitrary expression syntax after a first operand.
                 if named and "=" in match[0] and not command:
-                    tail = LINE.match(text, value.end())[0]
-                    if tail.strip() and not tail.startswith((",", ";", ")", "]", "}")):
-                        if not assignment or re.search(r"""['"(\x60]""", tail):
-                            plain = quoted = None
+                    if value.end() > line_end:
+                        line_end = LINE.match(text, value.end()).end()
+                        last_special = max(text.rfind(c, value.end(), line_end) for c in "'\"(\x60")
+                    if (re.compile(r"[ \t]+[^ \t\r\n]").match(text, value.end())
+                            and (not assignment or last_special >= value.end())):
+                        plain = quoted = None
             if value and command:
                 start, end = quoted.span(2) if quoted else plain.span()
             elif quoted and named and match[0].rstrip().endswith("=="):
@@ -201,7 +212,7 @@ def _values(text, pattern, named=False):
                 start, end = quoted.span(2)
             elif plain and not re.compile(r"[ \t]+[:=+\\]").match(text, plain.end()):
                 if named and match[0].rstrip().endswith(":"):
-                    end = _field_end(text, match, start)
+                    end = _field_end(text, start, indent) if start > field_line_end else block_end
                     if text[start:end].strip() == "null":
                         continue
                 elif plain[0] == "null":

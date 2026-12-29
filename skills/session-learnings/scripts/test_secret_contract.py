@@ -179,6 +179,30 @@ class ContractTests(unittest.TestCase):
                      '"Bearer prefix"\n  + "{V}"', '"Bearer {}".format("{V}")'):
             self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value)), value))
 
+    def test_excerpt_masks_before_each_cut(self):
+        for width in (events.USER_WIDTH, events.FAIL_WIDTH, events.COMMAND_WIDTH,
+                      events.AROUND_WIDTH, events.NEIGHBOR_WIDTH):
+            with self.subTest(width=width):
+                _, text, value = contract.cut_case(width)
+                self.assertTrue(text.index(value) < width < len(text))
+                excerpt = events._excerpt(text, width)
+                self.assertNotIn(value[:8], excerpt)
+                self.assertIn("<redacted", excerpt)
+
+    def test_many_assignments(self):
+        text = "API_KEY=x\n" * 10000
+        self.assertTrue(events._redact(text) == "API_KEY=<redacted>\n" * 10000)
+
+    def test_dense_fields(self):
+        for item in ('"key":"a",', 'TOKEN=abc ', 'TOKEN=abc, '):
+            out = events._redact(item * 10000)
+            self.assertEqual(out.count("<redacted>"), 10000)
+
+    def test_formatting_after_colon(self):
+        value = contract.gen("formatted", contract.ALNUM, 32)
+        for text in ('{"password": "%s" % "{V}"}', '{"Authorization": "Basic %s" % "{V}"}'):
+            self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value)), value))
+
     def test_output(self):
         contract.self_test()
         self.assertEqual(contract.run(events._redact, events.USER_WIDTH), [])
