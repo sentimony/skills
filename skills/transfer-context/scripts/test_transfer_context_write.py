@@ -202,7 +202,7 @@ class WriteTests(unittest.TestCase):
     def write_from(self, cwd, home, **env):
         # A home of its own: the real one may hold an installed copy of the skill.
         environ = dict(os.environ, HOME=str(home), **env)
-        for name in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME'):
+        for name in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID'):
             if name not in env:
                 environ.pop(name, None)
         write = subprocess.run([sys.executable, ct.__file__, *self.base('write'), str(self.draft)],
@@ -230,6 +230,17 @@ class WriteTests(unittest.TestCase):
             self.assertNotIn('transfer-context resume', words[4])
             self.assertIn('not installed for ' + name, warnings)
         self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])
+
+    def test_warning_names_only_the_host_that_saves(self):
+        home = Path(self.tmp.name) / 'home'
+        for name, own, other in (('CLAUDE_CODE_SESSION_ID', 'claude', 'codex'),
+                                 ('CODEX_THREAD_ID', 'codex', 'claude')):
+            with self.subTest(host=own):
+                self.draft.write_text(self.draft.read_text().replace('next step', 'next step ' + own))
+                data, warnings = self.write_from(self.repo, home, **{name: 'session'})
+                self.assertIn('not installed for ' + own, warnings)
+                self.assertNotIn('not installed for ' + other, warnings)
+                self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])
 
     def test_each_installed_location_keeps_the_resume_command(self):
         home = Path(self.tmp.name) / 'home'

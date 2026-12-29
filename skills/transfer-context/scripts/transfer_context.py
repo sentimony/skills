@@ -1087,7 +1087,11 @@ def main(argv=None):
             start, stop = _section_span(body, 'Resume prompt')
             resume = body[start:stop].strip()
             session, terminal, missing = _resume_commands(path, meta['project'])
+            # Warn about the host that saves; skill_missing_for names the other one too.
+            saving = {'claude-code': 'claude', 'codex': 'codex'}.get(meta['source']['agent'])
             for host in missing:
+                if saving not in (None, host):
+                    continue
                 print('Warning: transfer-context is not installed for %s in %s or its user folders; '
                       'the terminal command passes the checkpoint path instead' % (host, meta['project']['root']),
                       file=sys.stderr)

@@ -99,7 +99,7 @@ and `Pending user decisions` and fills the other sections from facts or `None re
 When the skill is in neither the checkout nor the user folders of a host, that command asks
 the new session to read the checkpoint by its full path as data, compare the saved branch,
 head and changed files with Git and report the differences; `resume-check` does not run there. `skill_missing_for` lists the host
-and a warning goes to stderr. A plugin copy counts only when `write` itself runs from it:
+and, for the host that saves, a warning goes to stderr. A plugin copy counts only when `write` itself runs from it:
 the script does not read which plugins are enabled, and the path command works either way. When `--repo` names another repository than the working
 directory, `resume_command` and `resume_command_codex` end with `--repo <root>`.
 `list` prints the store's checkpoints, `prune --keep <n> [--all]` removes older ones and
