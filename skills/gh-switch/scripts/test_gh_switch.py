@@ -78,9 +78,10 @@ if args[:2] == ["auth", "switch"]:
 if args[:2] == ["auth", "token"]:
     print("FAKE-GH-TOKEN-" + args[args.index("--user") + 1])
     sys.exit(0)
-if args[:1] == ["probe"]:
+if os.environ.get("FAKE_GH_PROBE"):
     with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
-        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN")}, probe)
+        json.dump({"args": args[1:] if args[:1] == ["probe"] else args, "token": os.environ.get("GH_TOKEN"),
+                   "cwd": os.getcwd()}, probe)
     print("probe-out")
     sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
@@ -379,16 +380,17 @@ class GhSwitchTest(unittest.TestCase):
         self.lock_env()
         self.assert_no_acc(self.run_helper())
         self.assert_no_acc(self.run_helper("--no-switch"), "stderr")
-        self.assertEqual(self.run_exec("probe", "pr", "view", "7").returncode, 0)
+        self.assertEqual(self.run_exec("pr", "view", "7").returncode, 0)
         git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:acme/notes.git")
         self.assert_no_acc(self.run_helper())
         self.set_acc("octo-home")
-        self.assert_switched(self.run_helper("--write"))
+        self.assert_switched(self.run_helper())
 
     def test_clear_account_is_added_without_the_env_file_and_the_write_runs(self):
         self.lock_env()
         git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/demo-app.git")
-        result = self.run_exec("probe", "pr", "edit", "7")
+        self.sibling("site", "git@github.com:octo-home/site.git", acc="octo-home")
+        result = self.run_exec("pr", "edit", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(self.row("octo-home"), result.stderr)
         self.assertEqual(json.loads(self.probe.read_text(encoding="utf-8"))["token"], "FAKE-GH-TOKEN-octo-home")
@@ -582,7 +584,8 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_exec_takes_the_repository_from_the_gh_arguments(self):
         self.set_acc("octo-home")
-        for gh_args in (("probe", "-R", "other/repo"), ("probe", "--repo=other/repo"), ("probe", "-Rother/repo")):
+        for gh_args in (("pr", "view", "-R", "other/repo"), ("pr", "view", "--repo=other/repo"),
+                        ("pr", "-Rother/repo", "view", "7")):
             with self.subTest(gh_args):
                 result = self.run_exec(*gh_args)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -620,10 +623,10 @@ class GhSwitchTest(unittest.TestCase):
         self.assertNotIn("prefix the command", result.stderr)
 
     def test_exec_without_a_row_runs_gh_as_is_without_a_token(self):
-        result = self.run_exec("probe", "x")
+        result = self.run_exec("pr", "view", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen, {"args": ["x"], "token": None})
+        self.assertEqual((seen["args"], seen["token"]), (["pr", "view", "7"], None))
         self.assertIn("no GH_ACC", result.stderr)
 
     def test_exec_stops_before_gh_when_the_check_fails(self):
@@ -665,19 +668,27 @@ class GhSwitchTest(unittest.TestCase):
                      ["pr", "create", "--title", "t"], ["pr", "close", "7"], ["pr", "comment", "7", "-b", "x"],
                      ["pr", "review", "7", "--approve"], ["issue", "create", "-R", "o/r"], ["issue", "edit", "1"],
                      ["issue", "comment", "1"], ["pr", "update-branch", "7"], ["pr", "lock", "7"], ["issue", "pin", "1"],
-                     ["issue", "develop", "1"], ["issue", "unpin", "1"], ["pr", "unlock", "7"], ["release", "create", "v1"], ["release", "upload", "v1", "f"]):
+                     ["issue", "develop", "1"], ["issue", "unpin", "1"], ["pr", "unlock", "7"], ["release", "create", "v1"],
+                     ["release", "upload", "v1", "f"], ["release", "delete-asset", "v1", "f"], ["pr", "new"],
+                     ["pr", "revert", "7"], ["repo", "delete", "o/r"], ["label", "create", "x"], ["secret", "set", "X"],
+                     ["workflow", "run", "x"], ["run", "rerun", "1"], ["auth", "token"], ["some-extension", "view"],
+                     ["pr", "--body", "view", "merge", "7"], ["api", "x", "--input", "--method=GET"],
+                     ["api", "x", "-iXPATCH"], ["api", "x", "-H", "-XGET", "-f", "a=b"], ["api", "-X", "x"]):
             with self.subTest(args):
                 self.assertTrue(gh_switch.is_write_command(args))
         for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "view", "1"], ["release", "list"], ["pr", "list"],
                      ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
                      ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"],
+                     ["api", "x", "-q", "-XPOST"], ["api", "-X", "HEAD", "x"], ["search", "issues", "x"], ["status"],
+                     ["run", "view", "1"], ["repo", "view", "o/r"], ["--version"], ["pr", "-R", "o/r", "view", "7"],
                      ["pr"], []):
             with self.subTest(args):
                 self.assertFalse(gh_switch.is_write_command(args))
 
     def test_unclear_account_stops_only_a_write_command(self):
         self.lock_env()
-        for extra in (("--write",), ("--no-switch", "--write"), ("--no-switch", "--exec", "--", "gh", "pr", "edit", "7"),
+        for extra in (("--no-switch", "--write"), ("--no-switch", "--exec", "--", "gh", "pr", "edit", "7"),
+                      ("--no-switch", "--exec", "--", "gh", "label", "create", "x"),
                       ("--no-switch", "--exec", "--", "gh", "pr", "merge", "7"),
                       ("--no-switch", "--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
             with self.subTest(extra):
@@ -687,25 +698,64 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertIn(self.row("<login>"), result.stderr)
         self.assertEqual([call for call in self.calls() if call[0] in ("pr", "api") or call[:2] == ["auth", "switch"]], [])
         self.assertFalse(self.table().exists())
-        result = self.run_exec("probe", "pr", "view", "7")
+        result = self.run_exec("pr", "view", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.probe.exists())
+
+    def test_write_that_no_account_was_checked_for_never_runs(self):
+        self.set_acc("octo-home")
+        plain = self.tmp / "plain"
+        plain.mkdir()
+        bare = self.sibling("lab", "git@gitlab.example.test:acme/lab.git")
+        cases = (("target", self.project, ("pr", "merge", "7", "-R", "other/repo"), {}),
+                 ("target after a short flag", self.project, ("pr", "merge", "7", "-m", "-R", "other/repo"), {}),
+                 ("joined target", self.project, ("pr", "merge", "7", "-sR", "other/repo"), {}),
+                 ("last target", self.project, ("pr", "merge", "7", "-R", "sentimony/demo-app", "-R", "other/repo"), {}),
+                 ("other host in the target", self.project, ("pr", "merge", "7", "-R", "ghe.test/sentimony/demo-app"), {}),
+                 ("GH_REPO", self.project, ("pr", "merge", "7"), {"GH_REPO": "other/repo"}),
+                 ("GH_HOST", self.project, ("pr", "merge", "7"), {"GH_HOST": "ghe.example.test"}),
+                 ("--hostname", self.project, ("api", "-X", "PATCH", "x", "--hostname", "ghe.example.test"), {}),
+                 ("no github remote", bare, ("pr", "merge", "7"), {}),
+                 ("no project", plain, ("pr", "merge", "7"), {}))
+        for name, cwd, gh_args, extra in cases:
+            for token in ({}, {"GH_TOKEN": SYNTH}):
+                with self.subTest(case=name, override=bool(token)):
+                    probe = self.tmp / "never.json"
+                    result = self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args, cwd=cwd,
+                                             env={"FAKE_GH_PROBE": str(probe), **extra, **token})
+                    self.assertIn(result.returncode, (2, 4) if token else (2,), result.stderr)
+                    self.assertFalse(probe.exists())
+                    self.assertNotIn(SYNTH, result.stderr)
+        for cwd, args in ((self.project, ("--target", "other/repo")), (bare, ()), (plain, ())):
+            self.assertEqual(self.run_helper("--no-switch", "--write", *args, cwd=cwd).returncode, 2)
+            self.assertEqual(self.run_helper("--no-switch", *args, cwd=cwd).returncode, 0)
+
+    def test_exec_runs_gh_in_the_checked_project(self):
+        self.set_acc("octo-home")
+        self.allow_token = True
+        probe = self.tmp / "where.json"
+        other = self.sibling("elsewhere", "git@github.com:someone/else.git")
+        done = self.run_helper("--no-switch", "--exec", "--cwd", str(self.project), "--", "gh", "pr", "edit", "7",
+                               cwd=other, env={"FAKE_GH_PROBE": str(probe)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(os.path.realpath(json.loads(probe.read_text(encoding="utf-8"))["cwd"]),
+                         os.path.realpath(self.project))
 
     def test_two_possible_accounts_stop_a_write_command(self):
         git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/demo-app.git")
         git(self.project, "remote", "add", "fork", "git@github.com:octo-work/demo-app.git")
-        self.assertEqual(self.run_helper("--write").returncode, 2)
+        self.assertEqual(self.run_helper("--no-switch", "--write").returncode, 2)
         self.assertFalse(self.table().exists())
 
     def test_old_env_line_is_imported_only_by_migrate(self):
         self.write_env("GH_ACC=octo-home\n")
         self.assert_no_acc(self.run_helper())
-        self.assertEqual(self.run_helper("--write").returncode, 2)
+        self.assertEqual(self.run_helper("--no-switch", "--write").returncode, 2)
         self.assertEqual(self.run_helper("--migrate", "--yes").returncode, 0)
-        self.assert_switched(self.run_helper("--write"))
+        self.assert_switched(self.run_helper())
 
-    def test_write_flag_is_only_for_gh(self):
-        for args in (("--write", "--gitlab"), ("--write", "--migrate")):
+    def test_write_flag_needs_no_switch(self):
+        for args in (("--write",), ("--no-switch", "--write", "--gitlab"), ("--write", "--migrate")):
             with self.subTest(args):
                 self.assertEqual(self.run_helper(*args).returncode, 2)
 
@@ -920,8 +970,37 @@ class GhSwitchTest(unittest.TestCase):
         self.assert_no_acc(self.run_helper())
         self.assertFalse(self.table().exists())
         result = self.run_helper("--target", "octo-work/app")
-        self.assertEqual(result.stdout,
-                         f"gh-switch: added to accounts.md: {self.row('octo-work')}; account already active\n")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        result = self.run_helper("--no-switch", "--write", "--target", "octo-home/app")
+        self.assertIn("--user octo-home", result.stdout)
+        # The account of one named remote is not the account of the whole checkout.
+        self.assertFalse(self.table().exists())
+
+    def test_sibling_row_that_contradicts_the_owner_login_is_unclear(self):
+        self.owned_by_octo_home()
+        self.sibling("site", "git@github.com:octo-home/site.git", acc="octo-work")
+        self.assert_no_acc(self.run_helper())
+        self.assertEqual(self.run_helper("--no-switch", "--write").returncode, 2)
+        self.assertNotIn(self.row("octo-home"), self.table().read_text(encoding="utf-8"))
+
+    def test_unusable_login_of_an_owner_still_makes_the_account_unclear(self):
+        self.owned_by_octo_home()
+        git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
+        self.set_state(active="octo-home", accounts={"octo-home": "success", "octo-work": "error"})
+        self.assert_no_acc(self.run_helper())
+        self.assertFalse(self.table().exists())
+
+    def test_env_file_beside_the_checkout_asks_for_a_confirming_row(self):
+        self.owned_by_octo_home()
+        self.write_env("GH_ACC=octo-work\n")
+        self.assert_no_acc(self.run_helper())
+        self.assertEqual(self.run_exec("pr", "view", "7").returncode, 0)
+        self.assertEqual(self.run_exec("pr", "merge", "7").returncode, 2)
+        self.assertFalse(self.table().exists())
+        self.sibling("site", "git@github.com:octo-home/site.git", acc="octo-home")
+        result = self.run_exec("pr", "merge", "7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(self.row("octo-home"), result.stderr)
 
     def test_token_override_blocks_adding(self):
         self.owned_by_octo_home()

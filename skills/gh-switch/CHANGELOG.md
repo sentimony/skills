@@ -15,13 +15,16 @@ Each heading ends with the repository release that shipped the version.
 
 ### Added
 
-- `--write` also works without `--no-switch`.
 - `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a strict UTF-8 JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
 
 ### Changed
 
 - **Breaking:** `--gitlab` and GitLab API calls stop until the user adds the `API` row for the project. Add `SSH_HOST` for an SSH alias, and change an `http://` remote to SSH or HTTPS.
-- **Breaking:** no `gh` check opens `.env/.env` any more, not even to look for an old `GH_ACC` line. A missing row is still added from the remote owner, the logged-in accounts, and the rows of sibling clones when they name one account. Otherwise commands that read go on, and one that writes (`--exec`, `--write`) stops with exit 2 until the row exists; before, it ran under the active account when `.env/.env` had no old line.
+- **Breaking:** no `gh` check opens `.env/.env` any more, not even to look for an old `GH_ACC` line. A missing row is added when the remote owners, the logged-in accounts and the rows of sibling clones name one account; a contradiction between them, an owner's login with invalid credentials, or a `.env/.env` without a confirming sibling row leaves the account unclear.
+- **Breaking:** a write command runs only after its account was checked. `--exec` and `--no-switch --write` stop with exit 2 for an unclear account, a repository that is not a remote of the project, a directory outside Git, a project without a github.com remote and row, and another host; before, such a command ran under the active account. Commands that read go on.
+- **Breaking:** every `gh` command that is not a known read counts as a write (before, only a list of `pr`, `issue` and `release` subcommands did, without `pr new`, `pr revert`, `release delete-asset` and all other groups). The flags of `gh api` are read the way `gh` reads them, and `-R` counts after a short flag, joined, and repeated.
+- `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
+- With remotes of several owners, `--target` picks the account for one command and no longer adds it as the row of the checkout.
 - **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
 - `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.
 - `--migrate` in a project with any remote other than github.com or a local path stops until that remote matches the confirmed address.

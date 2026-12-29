@@ -4,7 +4,7 @@ Switch the GitHub CLI to the account a project names in accounts.md before a gh 
 and check that the project's GitLab token belongs to the account it names.
 
 Usage:
-    python3 scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch] [--write]
+    python3 scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch [--write]]
     python3 scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
     python3 scripts/gh_switch.py --gitlab [--cwd PATH]
     python3 scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
@@ -48,80 +48,114 @@ PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
 NO_ACC = ("gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand. "
           "A command that only reads may run; run none that writes before the row exists")
 NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: use gitlab_api.py)"
-WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review",
-            "update-branch", "lock", "unlock")
-WRITE_ISSUE = ("create", "edit", "close", "reopen", "comment", "delete", "transfer", "lock", "unlock",
-               "pin", "unpin", "develop")
-WRITE_RELEASE = ("create", "edit", "delete", "upload")
+# Only these gh commands count as reads; "*" stands for every subcommand. Anything else, a new or an
+# extension command included, is treated as a write, so a gap here stops a read and never lets a write pass.
+READS = {
+    "pr": "list status checkout checks diff view",
+    "issue": "list status view",
+    "release": "list download verify verify-asset view",
+    "repo": "list view clone read-dir read-file gitignore license",
+    "run": "list view watch download",
+    "workflow": "list view",
+    "project": "list view field-list item-list",
+    "discussion": "list view",
+    "gist": "list view clone",
+    "ruleset": "list view check",
+    "attestation": "verify download trusted-root",
+    "variable": "list get",
+    **dict.fromkeys(("cache", "label", "secret", "org", "ssh-key", "gpg-key"), "list"),
+    "auth": "status",
+    **dict.fromkeys(("search", "status", "browse", "co", "event", "help", "version", "completion", "licenses"), "*"),
+}
+# Flags of gh api that take a value; the letter is the short form.
+API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--field", "-q": "--jq",
+              "-t": "--template", "-p": "--preview"}
+API_LONG = (*API_VALUES.values(), "--input", "--cache", "--hostname")
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
 # Flags whose separate value may look like anything, including "-R x/y": it is no repository.
 VALUE_FLAGS = ("-b", "--body", "-t", "--title", "-f", "-F", "--field", "--raw-field", "--input", "-q", "--jq",
                "--template", "-m", "--message", "-a", "--assignee", "-l", "--label", "-B", "--base", "-H",
                "--head", "--milestone", "-p", "--project", "-r", "--reviewer", "--body-file")
-BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
-BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
+
+
+REPO_VALUE = re.compile(r"(?:https?://)?(?:[\w.-]+/){1,2}[\w.-]+/?")
+JOINED_REPO = re.compile(r"-[A-Za-z]*R=?(.*)", re.DOTALL)
 
 
 def repo_from_args(gh_args):
-    """The OWNER/REPO named by -R, --repo or --repo=... in the gh arguments, else an empty string."""
-    skip = False
-    for index, arg in enumerate(gh_args):
-        if skip:
-            skip = False
-            continue
-        if arg in VALUE_FLAGS:
-            skip = True
-            continue
+    """The repository named by -R or --repo in the gh arguments, the last one as gh takes it, else "".
+
+    A short flag such as -m takes a value in one command and none in another, so after it a repository
+    flag still counts: a wrong guess stops a command and never hides another repository.
+    """
+    found, before = "", None
+    rest = iter(gh_args)
+    for arg in rest:
+        previous, before = before, arg if arg in VALUE_FLAGS else None
         if arg in ("-R", "--repo"):
-            return gh_args[index + 1] if index + 1 < len(gh_args) else ""
+            found = next(rest, "")
+            continue
+        if previous and previous.startswith("--"):
+            before = None  # the value of a long flag, whatever it looks like
+            continue
+        joined = JOINED_REPO.fullmatch(arg)
         if arg.startswith("--repo="):
-            return arg[len("--repo="):]
-        # The attached form -ROWNER/REPO needs a slash, so a value such as "-Rough draft" is no repo.
-        if arg.startswith("-R") and len(arg) > 2 and not arg.startswith("--") and "/" in arg[2:]:
-            return arg[2:]
-    return ""
+            found = arg[len("--repo="):]
+        elif joined and not joined.group(1):
+            found = next(rest, "")
+        elif joined and REPO_VALUE.fullmatch(joined.group(1)):
+            found = joined.group(1)
+    return found
+
+
+def api_options(args):
+    """The value flags of gh api as (long name, value) pairs, read the way gh reads them."""
+    found, rest = [], iter(args)
+    for arg in rest:
+        if arg == "--":
+            break
+        if arg.startswith("--"):
+            name, separator, value = arg.partition("=")
+            if name in API_LONG:
+                found.append((name, value if separator else next(rest, "")))
+        elif arg.startswith("-"):
+            # Short flags can be joined ("-iXPATCH"): the first one that takes a value ends the group.
+            for index, letter in enumerate(arg[1:], 2):
+                if "-" + letter in API_VALUES:
+                    value = arg[index:] or next(rest, "")
+                    found.append((API_VALUES["-" + letter], value[1:] if value.startswith("=") else value))
+                    break
+    return found
 
 
 def is_write_command(gh_args):
-    """True for the gh calls that change state: the `pr`, `issue` and `release` writes above and api -X PATCH|POST|PUT|DELETE.
+    """True unless the arguments are a gh command known to read only.
 
-    `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
-    defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
+    `gh api` reads with GET or HEAD; without a method it reads unless a body flag makes gh send POST.
     """
-    words = []
-    skip = False
-    for arg in gh_args:
-        if skip:
-            skip = False
-        elif arg in REPO_FLAGS:
-            skip = True
+    if not gh_args or gh_args[0] in ("--help", "-h", "--version"):
+        return False
+    if gh_args[0] == "api":
+        options = api_options(gh_args[1:])
+        methods = [value for name, value in options if name == "--method"]
+        if methods:
+            return methods[-1].upper() not in ("GET", "HEAD")
+        return any(name in ("--field", "--raw-field", "--input") for name, _ in options)
+    words, rest = [], iter(gh_args)
+    for arg in rest:
+        if arg in REPO_FLAGS:
+            next(rest, None)
         elif not arg.startswith("-"):
             words.append(arg)
-    for group, writes in (("pr", WRITE_PR), ("issue", WRITE_ISSUE), ("release", WRITE_RELEASE)):
-        if words[:1] == [group] and words[1:2] and words[1] in writes:
-            return True
-    if words[:1] != ["api"]:
-        return False
-    explicit = False
-    has_body = False
-    for index, arg in enumerate(gh_args):
-        if arg in ("-X", "--method"):
-            method = gh_args[index + 1] if index + 1 < len(gh_args) else ""
-        elif arg.startswith("--method="):
-            method = arg[len("--method="):]
-        elif arg.startswith("-X") and len(arg) > 2:
-            method = arg[2:]
-        else:
-            if arg in BODY_FLAGS or arg.startswith(BODY_PREFIXES) or (
-                    arg[:2] in ("-f", "-F") and len(arg) > 2 and not arg.startswith("--")):
-                has_body = True
-            continue
-        explicit = True
-        if method.upper() in WRITE_METHODS:
-            return True
-    return has_body and not explicit
+            if len(words) == 2:
+                break
+        elif not arg.startswith(("-R", "--repo=", "--hostname=")):
+            return True  # an unknown flag before the subcommand may take the next word as its value
+    reads = READS.get(words[0]) if words else None
+    if reads is None:
+        return True
+    return len(words) == 2 and reads != "*" and words[1] not in reads.split()
 
 
 class Stop(Exception):
@@ -418,16 +452,20 @@ def sibling_logins(root, owners, environ):
     return logins
 
 
-def infer_login(root, owners, entries, environ):
-    usable = {str(entry.get("login", "")).lower(): entry["login"] for entry in entries
-              if entry.get("state") == "success" and entry.get("login")}
-    found = owners & usable.keys()
-    if not found:
-        # Organization repositories: only an account every sibling clone of the owner agrees on.
-        found = sibling_logins(root, owners, environ)
-        if not found <= usable.keys():
-            return None
-    return usable[found.pop()] if len(found) == 1 else None
+def infer_login(root, owners, entries, environ, need_row=False):
+    """The one login that the remote owners and the rows of sibling clones point to, or None.
+
+    A login that is stored but not usable still counts as a candidate, so it makes the answer unclear
+    and never leaves the field to another account. With need_row a sibling row has to confirm it.
+    """
+    known = {str(entry["login"]).lower(): entry for entry in entries if entry.get("login")}
+    # Organization repositories have no login of their own: there only the sibling rows tell.
+    confirmed = sibling_logins(root, owners, environ)
+    found = (owners & known.keys()) | confirmed
+    if len(found) != 1 or (need_row and not confirmed):
+        return None
+    entry = known.get(found.pop())
+    return entry["login"] if entry and entry.get("state") == "success" else None
 
 
 def format_row(main, var, value):
@@ -583,26 +621,42 @@ def append_row(environ, main, var, value):
     return append_rows(environ, main, [(var, value)])[0]
 
 
-def adopt_login(root, main, owners, environ):
+def adopt_login(root, main, repos, target, environ):
+    """Return (login, recorded) for a project without a GH_ACC row; login is None when it is not clear."""
     if any(environ.get(name) for name in OVERRIDES):
-        return None
+        return None, False
+    # An old .env/.env can name another account. It is not opened, so its mere presence asks for more proof.
+    need_row = os.path.lexists(main / ".env" / ".env")
     try:
         check_gh_version()
-        login = infer_login(root, owners, accounts(), environ)
+        entries = accounts()
+        login = infer_login(root, owners_of(repos), entries, environ, need_row)
+        if login is None and target:
+            # Remotes of several owners: the account of the named one serves this command only.
+            return infer_login(root, owners_of({normalize_target(target)}), entries, environ, need_row), False
     except Stop:
-        return None
+        return None, False
     if login:
         append_row(environ, main, "GH_ACC", login)
-    return login or None
+    return login, bool(login)
+
+
+def unchecked(write, message, why):
+    """Return the message for a command that reads; stop one that writes, since no account was checked."""
+    if write:
+        raise Stop(CONFIG, f"a write command was not run: {why}. Commands that only read are not affected")
+    return message
 
 
 def ensure(cwd, target, environ, switch=True, write=False):
+    named = ("run it with --cwd of a clone of that repository, or ask the user for the account and prefix gh with "
+             f'GH_TOKEN="$(gh auth token --hostname {HOST} --user <login>)"')
     root = project_root(cwd)
     if root is None:
-        return None
+        return unchecked(write, None, f"{cwd} is not in a Git project; {named}")
     host = environ.get("GH_HOST", "")
     if host and host.lower() != HOST:
-        return None
+        return unchecked(write, None, f"GH_HOST names another host than {HOST}, which this helper does not check")
     repos = project_repos(root, strict=True)
     target = target or environ.get("GH_REPO", "")
     if target and normalize_target(target) not in repos:
@@ -611,26 +665,26 @@ def ensure(cwd, target, environ, switch=True, write=False):
         if aliases:
             message += (f" (SSH alias {', '.join(aliases)} did not resolve to a host: run `ssh -G <alias>` "
                         "and check the Include and Match entries of the SSH config)")
-        return message
+        return unchecked(write, message, f"the named repository is not a remote of this project; {named}")
     login = read_login(root, environ)
     if login is not None:
         return select(login, environ, switch)
+    main = main_checkout(root)
+    row = (f"ask the user for the account and add the row '{format_row(main, 'GH_ACC', '<login>')}' to "
+           f"~/{'/'.join(TABLE_DIR)}/accounts.md")
     if not repos:
         # With --no-switch an empty stdout would look like a failed read, so say it once on stderr.
-        return None if switch else NO_REMOTE.format(cwd=shlex.quote(str(cwd)))
+        return unchecked(write, None if switch else NO_REMOTE.format(cwd=shlex.quote(str(cwd))),
+                         f"this project has no github.com remote and no GH_ACC row; {row}")
     # .env/.env may hold secrets, so an old GH_ACC line in it is never looked up here: only the
     # user's --migrate reads it.
-    main = main_checkout(root)
-    login = adopt_login(root, main, owners_of({normalize_target(target)} if target else repos), environ)
+    login, recorded = adopt_login(root, main, repos, target, environ)
     if login is None:
-        if write:
-            raise Stop(CONFIG, "the account of this project is not clear, and a write command would run under whatever "
-                               "account is active; it was not run. Ask the user for the account and add the row "
-                               f"'{format_row(main, 'GH_ACC', '<login>')}' to ~/{'/'.join(TABLE_DIR)}/accounts.md. "
-                               "Commands that only read are not affected")
         # Silence here used to read as "account matches", and agents then switched by hand.
-        return NO_ACC
+        return unchecked(write, NO_ACC, f"the account of this project is not clear; {row}")
     message = select(login, environ, switch)
+    if not recorded:
+        return message
     tail = message[len("gh-switch: "):] if message else "account already active"
     return f"gh-switch: added to accounts.md: {format_row(main, 'GH_ACC', login)}; {tail}"
 
@@ -706,8 +760,8 @@ def migrate(cwd, environ, confirmed):
             for (var, value), new in zip(found, written)]
 
 
-def exec_gh(message, gh_args, environ):
-    """Run gh with the arguments untouched and GH_TOKEN set for that one process only."""
+def exec_gh(message, gh_args, environ, cwd):
+    """Run gh in cwd, the checked project, with the arguments untouched and GH_TOKEN for that process only."""
     prefix = PREFIX.search(message) if message else None
     env = dict(environ)
     if prefix:
@@ -733,7 +787,7 @@ def exec_gh(message, gh_args, environ):
     sys.stdout.flush()
     sys.stderr.flush()
     try:
-        return subprocess.run(["gh", *gh_args], env=env).returncode
+        return subprocess.run(["gh", *gh_args], env=env, cwd=cwd).returncode
     except OSError:
         raise Stop(STATE, "gh could not be started")
 
@@ -752,8 +806,8 @@ def main(argv=None):
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
     parser.add_argument("--write", action="store_true",
-                        help="the next gh command writes (pr/issue/release writes, api -X PATCH|POST|PUT|DELETE): "
-                             "stop when the account is not clear; --exec detects this itself")
+                        help="with --no-switch: the next gh command writes, so stop when no account was checked "
+                             "for it; --exec detects this itself")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -769,8 +823,8 @@ def main(argv=None):
     if gh_args and not args.exec_gh:
         parser.error("arguments after -- need --exec")
     gh_args = gh_args[1:]
-    if args.write and (args.gitlab or args.migrate):
-        parser.error("--write cannot be combined with --gitlab or --migrate")
+    if args.write and (not args.no_switch or args.gitlab or args.migrate):
+        parser.error("--write needs --no-switch and cannot be combined with --gitlab or --migrate")
     if args.yes and not args.migrate:
         parser.error("--yes needs --migrate")
     if args.migrate and (args.gitlab or args.target or args.no_switch):
@@ -787,9 +841,13 @@ def main(argv=None):
             if args.target and named and normalize_target(args.target) != normalize_target(named):
                 raise Stop(CONFIG, "--target %s differs from the repository %s named in the gh arguments; gh not run"
                            % (args.target, named))
-            message = ensure(args.cwd, args.target or named, os.environ, switch=False,
-                             write=args.write or is_write_command(gh_args))
-            return exec_gh(message, gh_args, os.environ)
+            write = args.write or is_write_command(gh_args)
+            hosts = [value for name, value in api_options(gh_args) if name == "--hostname"]
+            if write and any(host.lower() != HOST for host in hosts):
+                raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
+                                   "gh not run")
+            message = ensure(args.cwd, args.target or named, os.environ, switch=False, write=write)
+            return exec_gh(message, gh_args, os.environ, args.cwd)
         else:
             message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
             prefix = PREFIX.search(message) if message and args.no_switch else None

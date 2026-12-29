@@ -26,14 +26,17 @@ A project with both accounts has two rows. Lines starting with `#` are comments;
 malformed row, an unknown variable, or a duplicate row stops the helper (exit 2) with the
 line number. You may edit the file by hand.
 
-Without a `GH_ACC` row the helper adds one itself, without asking, when the account is
-unambiguous: the only github.com remote owner that is a logged-in `gh` account, or else the
-one GH_ACC on which the sibling clones of the same owner that have a table row (other Git
-repositories in the parent directory) agree. The write is atomic under a file lock. Otherwise it
-switches nothing and says so whenever the project has a github.com remote: `gh` keeps whatever
-account is active, so a command that only reads may run, and one that writes stops until the row
-exists. Automatic adding never writes `GL_ACC`; only the
-confirmed `--migrate --yes` imports it.
+Without a `GH_ACC` row the helper tells the account from sources that hold no secret and adds the
+row itself, without asking, when they name one login: an owner of the github.com remotes that is a
+`gh` account, and the GH_ACC rows of the sibling clones of the same owners (other Git repositories in
+the parent directory). Two logins, a sibling row that contradicts the owner, or a login whose
+credentials are not valid make the account unclear. When the main checkout has a `.env/.env`, which
+can hold an old line for another account, a sibling row has to confirm the login; the file itself is
+not opened. The write is atomic under a file lock. With remotes of several owners, `--target` picks
+the account for that command only and adds no row. When the account is unclear, the helper switches
+nothing and says so whenever the project has a github.com remote: `gh` keeps whatever account is
+active, so a command that only reads may run, and one that writes stops until the row exists.
+Automatic adding never writes `GL_ACC`; only the confirmed `--migrate --yes` imports it.
 
 Older versions kept `GH_ACC=` and `GL_ACC=` lines in the gitignored `.env/.env`, next to tokens. The
 login is no secret and belongs in `accounts.md`, so no `gh` check opens that file, not even to look
@@ -69,7 +72,7 @@ checks that it belongs to the GL_ACC row. Without a confirmed address or a GL_AC
 (exit 2). A remote over plain `http://` stops it too: suggest SSH or HTTPS.
 
 Tokens stay out of this workflow. Do not run `gh auth token` except as the command
-substitution that `--no-switch` prints, inside the same `gh` command (or through `--exec`, which
+substitution that `--no-switch` prints, or with the login the user named, inside the same `gh` command (or through `--exec`, which
 keeps the token inside the helper), and never assign its
 output to a shell variable, a list, or a loop item; do not pass
 `--show-token`, and do not print the environment or the contents of `.env/.env`. The helper reads
@@ -110,18 +113,20 @@ writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh`
 in the same call, so the table's "tell the user" step for the no-row and no-project-config
 lines does not happen before the run. Put `--exec`
 options before `--`; everything after it is `gh`'s.
-The write list covers `pr` (`create`, `edit`, `ready`, `merge`, `close`, `reopen`, `comment`, `review`, `update-branch`, `lock`, `unlock`),
-`issue` (`create`, `edit`, `close`, `reopen`, `comment`, `delete`, `transfer`, `lock`, `unlock`, `pin`, `unpin`, `develop`) and
-`release` (`create`, `edit`, `delete`, `upload`); it is still partial (`repo`, `label`, `workflow`,
-`secret` and other groups are not detected), so check the account by hand before those.
-An empty prefix before a write command (the ones above, `api -X
-PATCH|POST|PUT|DELETE`, and `api` with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no
-method, which gh sends as POST unless `-X GET` is given) is a stop: the command would run under
+`--exec` runs `gh` in the `--cwd` directory, so relative file arguments are read from there.
+A command counts as a read only when the helper knows it as one (`list`, `view`, `status`, `diff`,
+`checks`, `download`, `search`, `gh api` with GET, and the like). Everything else counts as a write: new
+subcommands, extensions, and aliases too. A write runs only after its account was checked. It stops
+with exit 2 when the account is unclear, when `-R`, `--target` or `GH_REPO` names a repository that is
+not a remote of the project, outside a Git project, without a github.com remote and a row, and for
+another host. For another repository use `--cwd` of its clone, or ask the user for the account and
+prefix that one command with `GH_TOKEN="$(gh auth token --hostname github.com --user <login>)"`.
+An empty prefix before a write command (`api` with `-f`, `-F`, `--field`, `--raw-field` or `--input`
+and no method included, which gh sends as POST) is a stop: the command would run under
 whatever account is active, so do not run it, and do not silence the helper's stderr (no
-`2>/dev/null`), which holds the reason. When the account of the
-project is not clear, the helper stops by itself with exit 2 before such a command: `--exec`
-recognizes the write command from its arguments; without `--exec` pass `--write`, with or without
-`--no-switch`.
+`2>/dev/null`), which holds the reason. `--exec` recognizes the write command from its arguments,
+plain `--no-switch` needs `--write`. Run writes with `--no-switch`, best with `--exec`: after a plain
+switch another session can change the active account before your command starts.
 
 For GitLab, call the API as "GitLab API calls" below says; it needs no check before it. Run the
 helper with `--gitlab` only to check the setup without another request. MR push options and
@@ -161,7 +166,7 @@ for `glab`, it runs with its own login.
 ## Run the helper
 
 ```bash
-python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch] [--write]
+python3 <skill>/scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch [--write]]
 python3 <skill>/scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
 python3 <skill>/scripts/gh_switch.py --gitlab [--cwd PATH]
 python3 <skill>/scripts/gitlab_api.py [--cwd PATH] [--method M] [--query KEY=VALUE]... [--input FILE|-] [--all-pages] API_PATH
@@ -178,8 +183,8 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   `gh pr view <URL>`) are not covered by `--target`, so the helper gives no target-mismatch
   error for them: stay on the project's account from the cwd, or check the exit codes table.
 - `--no-switch`: check without `gh auth switch` and print the per-command token prefix.
-- `--write`: says the next `gh` command writes (`--exec` works this out itself), so a project whose
-  account is not clear stops with exit 2.
+- `--write`: with `--no-switch`, says the next `gh` command writes (`--exec` works this out itself), so
+  it stops with exit 2 when no account was checked for it.
 - `--exec`: with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the remotes and the GitLab token instead of the gh account; `--target` does not apply.
@@ -214,8 +219,8 @@ again before it ("before every later one" above).
 | 0 | `gh-switch: would add: <row>` (one per line) | `--migrate` without `--yes`: show the rows to the user and ask for confirmation; nothing was written |
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
 | 0 | `gh-switch: nothing to migrate for <main checkout>/` | `.env/.env` of that project has no `GH_ACC` or `GL_ACC` line; the line names the project `--migrate` worked on |
-| 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run the command as is. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
-| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or a write command in a project whose account is not clear (`--write`, `--exec`) | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
+| 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run a command that reads as is; do not run one that writes. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
+| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or a write command whose account was not checked (`--write`, `--exec`): an unclear account, a repository outside the project, no Git project, another host | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
 | 3 | The account is not logged in | Suggest `gh auth login --hostname github.com` for that account; do not log in yourself and do not run the command |
 | 4 | `GH_TOKEN` or `GITHUB_TOKEN` in the session environment overrides stored accounts | Report the conflict; do not run the command until the user removes the override or confirms the current credentials. A prefix on a single `gh` command is not in the helper's environment and never causes this |
 | 5 | `gh` missing or too old, unreadable state or Git remotes (also in the github.com check, which no longer stays silent), or invalid stored credentials | Report the message; do not run the command |
