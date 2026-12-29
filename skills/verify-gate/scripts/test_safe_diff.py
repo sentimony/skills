@@ -377,6 +377,34 @@ class SafeDiffTests(unittest.TestCase):
         result = json.loads(out.getvalue())
         self.assertTrue(any(row["channel"] == "staged" and row["type"] == "withheld" for row in result["diff"]))
         self.assertTrue(all(all(value is None for value in item[2:]) for item in result["fingerprints"]))
+        self.assertTrue(any(g["channel"] == "staged" and g["reason"] == "cross-channel isolation" for g in result["gaps"]))
+        self.assertTrue(any(row["channel"] == "staged" and row["type"] == "withheld" and "text" not in row for row in result["findings"]))
+        self.assertIsNone(result["index_sha256"])
+
+    def test_real_git_isolation_applies_to_selected_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+            def run(*args):
+                return subprocess.run(args, cwd=directory, check=True, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, env=env).stdout
+            run("git", "init", "--template=", "-q")
+            run("git", "config", "user.name", "Test")
+            run("git", "config", "user.email", "test@example.test")
+            path = Path(directory, "code.txt")
+            path.write_text("API_TOKEN=\n")
+            run("git", "add", "code.txt")
+            run("git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base")
+            path.write_text("ordinary ambiguous content\n")
+            script = os.path.join(os.path.dirname(__file__), "safe_diff.py")
+            process = subprocess.run([sys.executable, script, "--base", "HEAD", "--file", "code.txt"], cwd=directory,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+            self.assertEqual(process.returncode, 1)
+            result = json.loads(process.stdout)
+            self.assertNotIn("ordinary ambiguous content", process.stdout.decode())
+            self.assertTrue(any(row["channel"] == "file" and row["type"] == "withheld" for row in result["findings"]))
+            self.assertTrue(any(g["channel"] == "file" and g["reason"] == "cross-channel isolation" for g in result["gaps"]))
+            self.assertIsNone(result["index_sha256"])
+            self.assertTrue(all(all(item is None for item in row[2:]) for row in result["fingerprints"]))
 
     def test_single_line_padding_keeps_following_code(self):
         value = contract.gen("padding", contract.ALNUM, 43) + "=="

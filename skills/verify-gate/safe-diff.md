@@ -69,7 +69,7 @@ of that file, with their line ranges: an apparently independent opposite side ca
 the continuation of the sensitive value. In a diff, a recognized hint on either side also applies
 the narrow format to both sides, because the opposite side can contain a continuation
 whose marker was removed. Independent files without a recognized hint are not restricted
-to that format. If any channel isolates a path as ambiguous, all records and fingerprints
+to that format. If any channel isolates a path as ambiguous, all emitted records and fingerprints
 for that path are withheld across every channel and selected file read in that scan.
 One-line files are filtered independently.
 
