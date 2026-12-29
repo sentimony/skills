@@ -18,7 +18,7 @@ For every backtick span (and every command line in a fenced block) it checks:
   when not found there, against the clones named in the same item or sitting next to the
   file as a symlink to a git checkout (`ok ... - found in <clone>`);
 * a path that is missing at the first look is also tried under a directory named earlier
-  in the same item (`repositories/` then `io-upstars/`);
+  in the same item (`repositories/` then `acme/`);
 * a missing path in a sentence that denies it (`without`, `no`, `absent`, `missing`, `без`,
   `немає`, `нема`, `відсутн...` before or right after the span; `never` is a prohibition and does
   not count) is `skipped (negated)`;

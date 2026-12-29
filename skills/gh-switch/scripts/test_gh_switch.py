@@ -35,7 +35,7 @@ def secret_forms(token):
 
 
 class FakeGitLab(http.server.BaseHTTPRequestHandler):
-    reply = (200, {"username": "io-upstars"})
+    reply = (200, {"username": "octo-lab"})
     seen = []
 
     def do_GET(self):
@@ -73,7 +73,7 @@ assert args[0] == "-G" and len(args) == 2, args
 host = args[1]
 if host == "broken-alias":
     sys.exit(255)
-names = {"github-work": "github.com", "gitlab-alias": "gitlab.example.com"}
+names = {"github-alias": "github.com", "gitlab-alias": "gitlab.example.com"}
 print("user git")
 print("hostname " + names.get(host, host))
 '''
@@ -245,7 +245,7 @@ class GhSwitchTest(unittest.TestCase):
     def test_gl_acc_does_not_change_github_switch(self):
         git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:io/okr.git")
         self.set_acc("octo-home")
-        self.set_acc("io-upstars", "GL_ACC")
+        self.set_acc("octo-lab", "GL_ACC")
         self.write_env(f"GITLAB_TOKEN='{SYNTH}'\n")
         self.assert_switched(self.run_helper())
 
@@ -479,7 +479,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assert_switched(self.run_helper("--target", "sentimony/demo-app"))
 
     def test_ssh_alias_resolving_to_github_matches(self):
-        git(self.project, "remote", "set-url", "origin", "git@github-work:sentimony/demo-app.git")
+        git(self.project, "remote", "set-url", "origin", "git@github-alias:sentimony/demo-app.git")
         self.set_acc("octo-home")
         self.assert_switched(self.run_helper("--target", "sentimony/demo-app"))
 
@@ -518,7 +518,7 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertEqual(result.stdout, "gh-switch: no project config for this target; account unchanged\n")
 
     def test_alias_no_switch_prints_prefix_and_never_switches(self):
-        git(self.project, "remote", "set-url", "origin", "git@github-work:sentimony/demo-app.git")
+        git(self.project, "remote", "set-url", "origin", "git@github-alias:sentimony/demo-app.git")
         self.set_acc("octo-work")
         result = self.run_helper("--target", "sentimony/demo-app", "--no-switch")
         self.assertEqual(result.returncode, 0)
@@ -526,7 +526,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(self.switch_calls(), [])
 
     def test_alias_in_a_worktree_matches_the_target(self):
-        git(self.project, "remote", "set-url", "origin", "git@github-work:sentimony/demo-app.git")
+        git(self.project, "remote", "set-url", "origin", "git@github-alias:sentimony/demo-app.git")
         git(self.project, "commit", "-q", "--allow-empty", "-m", "init")
         worktree = self.tmp / "alias-wt"
         git(self.project, "worktree", "add", "-q", str(worktree))
@@ -540,7 +540,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertIsNone(gh_switch.resolve_ssh_host("-oProxyCommand=x"))
 
     def test_https_alias_form_is_never_resolved(self):
-        git(self.project, "remote", "set-url", "origin", "https://github-work/sentimony/demo-app.git")
+        git(self.project, "remote", "set-url", "origin", "https://github-alias/sentimony/demo-app.git")
         self.set_acc("octo-home")
         result = self.run_helper("--target", "sentimony/demo-app")
         self.assertEqual(result.stdout, "gh-switch: no project config for this target; account unchanged\n")
@@ -1357,7 +1357,7 @@ class FetchUserTest(unittest.TestCase):
         return str(caught.exception)
 
     def test_returns_username_and_sends_token_header(self):
-        self.assertEqual(self.fetch(200, {"username": "io-upstars", "id": 7}), "io-upstars")
+        self.assertEqual(self.fetch(200, {"username": "octo-lab", "id": 7}), "octo-lab")
         self.assertEqual(FakeGitLab.seen, [("/api/v4/user", SYNTH)])
 
     def test_rejected_token(self):
@@ -1367,7 +1367,7 @@ class FetchUserTest(unittest.TestCase):
         self.assertIn("403", self.assert_stop(403, {"message": SYNTH}))
 
     def test_success_class_status_other_than_200_stops(self):
-        self.assertIn("202", self.assert_stop(202, {"username": "io-upstars"}))
+        self.assertIn("202", self.assert_stop(202, {"username": "octo-lab"}))
 
     def test_redirect_is_not_followed(self):
         self.assertIn("302", self.assert_stop(302, b""))
@@ -1401,7 +1401,7 @@ class EnsureGitLabTest(unittest.TestCase):
         (self.home / ".sentimony" / "skills" / "gh-switch").mkdir(parents=True)
         self.environ = {"HOME": str(self.home)}
         self.requests = []
-        self.reply = "io-upstars"
+        self.reply = "octo-lab"
         fake = mock.patch.object(gh_switch, "fetch_user", self.fake_fetch)
         fake.start()
         self.addCleanup(fake.stop)
@@ -1435,22 +1435,22 @@ class EnsureGitLabTest(unittest.TestCase):
         return caught.exception.code, message
 
     def test_silent_when_token_belongs_to_gl_acc(self):
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         self.assertIsNone(self.ensure())
         self.assertEqual(self.requests, [("https://gitlab.example.test/api/v4/user", GL_SYNTH)])
 
     def test_username_case_is_ignored(self):
-        self.write_env(f"GL_ACC=IO-Upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=Octo-Lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         self.assertIsNone(self.ensure())
 
     def test_token_of_another_account_stops(self):
         self.reply = "someone-else"
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         self.assertEqual(self.stop(), (gh_switch.MISMATCH,
-                                       "GITLAB_TOKEN belongs to someone-else, expected io-upstars"))
+                                       "GITLAB_TOKEN belongs to someone-else, expected octo-lab"))
 
     def test_host_comes_from_https_and_ssh_remotes(self):
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         for url in ("https://gitlab.example.test/io/okr.git", "ssh://git@gitlab.example.test:2222/io/okr.git"):
             with self.subTest(url=url):
                 self.requests.clear()
@@ -1459,7 +1459,7 @@ class EnsureGitLabTest(unittest.TestCase):
                 self.assertEqual(self.requests[0][0], "https://gitlab.example.test/api/v4/user")
 
     def test_unreadable_remotes_stop_instead_of_skipping(self):
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         real_run = gh_switch.run
         failures = (
             subprocess.TimeoutExpired(["git"], 1),
@@ -1488,7 +1488,7 @@ class EnsureGitLabTest(unittest.TestCase):
     def test_gitlab_remote_without_row_hints_at_migration_when_env_has_the_line(self):
         directory = self.project / ".env"
         directory.mkdir()
-        (directory / ".env").write_text(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n", encoding="utf-8")
+        (directory / ".env").write_text(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n", encoding="utf-8")
         code, message = self.stop()
         self.assertEqual(code, gh_switch.CONFIG)
         self.assertIn(f"--migrate --yes --cwd {self.project}", message)
@@ -1496,14 +1496,14 @@ class EnsureGitLabTest(unittest.TestCase):
     def test_duplicate_legacy_line_still_gets_the_migration_hint(self):
         directory = self.project / ".env"
         directory.mkdir()
-        (directory / ".env").write_text("GL_ACC=io-upstars\nGL_ACC=io-other\n", encoding="utf-8")
+        (directory / ".env").write_text("GL_ACC=octo-lab\nGL_ACC=octo-other\n", encoding="utf-8")
         code, message = self.stop()
         self.assertEqual(code, gh_switch.CONFIG)
         self.assertIn("no GL_ACC row", message)
         self.assertIn("--migrate --yes", message)
 
     def test_github_only_project_is_silent_with_gitlab_flag(self):
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         git(self.project, "remote", "set-url", "origin", "git@github.com:sentimony/demo-app.git")
         for name, url in (("local", "../other"), ("dotted", "backup.example/repo.git"),
                           ("file", "file:///tmp/repo.git"), ("alias", "gitlab-work:io/okr.git")):
@@ -1512,40 +1512,40 @@ class EnsureGitLabTest(unittest.TestCase):
         self.assertEqual(self.requests, [])
 
     def test_gl_acc_row_replaces_env_value(self):
-        self.reply = "io-other"
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.reply = "octo-other"
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         self.assertEqual(self.stop()[0], gh_switch.MISMATCH)
 
     def test_configuration_errors_do_not_echo_values(self):
         cases = {
-            "missing token": "GL_ACC=io-upstars\n",
-            "empty token": "GL_ACC=io-upstars\nGITLAB_TOKEN=\n",
-            "duplicate token": f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\nGITLAB_TOKEN={GL_SYNTH}\n",
-            "exported token": f"GL_ACC=io-upstars\nexport GITLAB_TOKEN={GL_SYNTH}\n",
-            "spaced token": f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH} trailing\n",
-            "single-quoted token": f"GL_ACC=io-upstars\nGITLAB_TOKEN='{GL_SYNTH}'\n",
-            "double-quoted token": f'GL_ACC=io-upstars\nGITLAB_TOKEN="{GL_SYNTH}"\n',
+            "missing token": "GL_ACC=octo-lab\n",
+            "empty token": "GL_ACC=octo-lab\nGITLAB_TOKEN=\n",
+            "duplicate token": f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\nGITLAB_TOKEN={GL_SYNTH}\n",
+            "exported token": f"GL_ACC=octo-lab\nexport GITLAB_TOKEN={GL_SYNTH}\n",
+            "spaced token": f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH} trailing\n",
+            "single-quoted token": f"GL_ACC=octo-lab\nGITLAB_TOKEN='{GL_SYNTH}'\n",
+            "double-quoted token": f'GL_ACC=octo-lab\nGITLAB_TOKEN="{GL_SYNTH}"\n',
             "invalid username": f"GL_ACC=bad name!\nGITLAB_TOKEN={GL_SYNTH}\n",
-            "quoted username": f'GL_ACC="io-upstars"\nGITLAB_TOKEN={GL_SYNTH}\n',
-            "duplicate username": f"GL_ACC=io-upstars\nGL_ACC=io-other\nGITLAB_TOKEN={GL_SYNTH}\n",
+            "quoted username": f'GL_ACC="octo-lab"\nGITLAB_TOKEN={GL_SYNTH}\n',
+            "duplicate username": f"GL_ACC=octo-lab\nGL_ACC=octo-other\nGITLAB_TOKEN={GL_SYNTH}\n",
         }
         for name, text in cases.items():
             with self.subTest(name):
                 self.write_env(text)
                 code, message = self.stop()
                 self.assertEqual(code, gh_switch.CONFIG)
-                for fragment in ("bad name!", '"io-upstars"', "trailing"):
+                for fragment in ("bad name!", '"octo-lab"', "trailing"):
                     self.assertNotIn(fragment, message)
         self.assertEqual(self.requests, [])
 
     def test_github_remote_next_to_gitlab_is_not_a_second_host(self):
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         git(self.project, "remote", "add", "mirror", "git@github.com:sentimony/demo-app.git")
         self.assertIsNone(self.ensure())
         self.assertEqual([url for url, _ in self.requests], ["https://gitlab.example.test/api/v4/user"])
 
     def test_more_than_one_gitlab_host_stops(self):
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         git(self.project, "remote", "add", "upstream", "git@gitlab.other.test:io/okr.git")
         self.assertEqual(self.stop()[0], gh_switch.CONFIG)
         self.assertEqual(self.requests, [])
@@ -1553,22 +1553,22 @@ class EnsureGitLabTest(unittest.TestCase):
     def test_api_failure_is_masked(self):
         self.assertEqual(len(secret_forms(GL_SYNTH)), 6)
         self.reply = gh_switch.Stop(gh_switch.STATE, "echo " + " ".join(sorted(secret_forms(GL_SYNTH))))
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         self.assertEqual(self.stop()[0], gh_switch.STATE)
 
     def test_main_reports_mismatch_line(self):
         self.reply = "someone-else"
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.dict(os.environ, {"GH_HOST": "", "GH_REPO": "", "HOME": str(self.home)}):
             code = gh_switch.main(["--cwd", str(self.project), "--gitlab"])
         self.assertEqual(code, 7)
         self.assertEqual(out.getvalue(), "")
-        self.assertEqual(err.getvalue(), "gh-switch: GITLAB_TOKEN belongs to someone-else, expected io-upstars\n")
+        self.assertEqual(err.getvalue(), "gh-switch: GITLAB_TOKEN belongs to someone-else, expected octo-lab\n")
 
     def test_gitlab_mode_ignores_github_state(self):
-        self.write_env(f"GH_ACC=octo-home\nGL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GH_ACC=octo-home\nGL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         out, err = io.StringIO(), io.StringIO()
         # GH_TOKEN would stop the GitHub branch with exit 4; GitLab mode must not look at it.
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
@@ -1579,7 +1579,7 @@ class EnsureGitLabTest(unittest.TestCase):
 
     def test_default_mode_does_not_read_the_gitlab_token(self):
         self.reply = "someone-else"
-        self.write_env(f"GL_ACC=io-upstars\nGITLAB_TOKEN={GL_SYNTH}\n")
+        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.dict(os.environ, {"GH_HOST": "", "GH_REPO": "", "HOME": str(self.home)}):
