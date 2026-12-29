@@ -1,5 +1,7 @@
 """Checkpoint writing and validation tests."""
 import json
+import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -10,7 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import transfer_context as ct
-from ct_fixtures import make_repo, make_draft
+from ct_fixtures import git, make_repo, make_draft
 
 
 class WriteTests(unittest.TestCase):
@@ -197,12 +199,124 @@ class WriteTests(unittest.TestCase):
         errors, _ = ct.validate_checkpoint(meta, body, self.repo, 'draft')
         self.assertIn('artifacts[1]: expected a relative path string, got dict', errors)
 
-    def test_write_reports_resume_commands_and_argument_hint(self):
-        command = [sys.executable, ct.__file__]
-        args = ['--repo', str(self.repo), '--store', str(self.store)]
-        write = subprocess.run(command + ['write', *args, '--json', str(self.draft)], capture_output=True, text=True)
+    def write_from(self, cwd, home, **env):
+        # A home of its own: the real one may hold an installed copy of the skill.
+        environ = dict(os.environ, HOME=str(home), **env)
+        for name in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID'):
+            if name not in env:
+                environ.pop(name, None)
+        write = subprocess.run([sys.executable, ct.__file__, *self.base('write'), str(self.draft)],
+                               capture_output=True, text=True, cwd=str(cwd), env=environ)
         self.assertEqual(write.returncode, 0, write.stderr)
-        data = json.loads(write.stdout)
+        return json.loads(write.stdout), write.stderr
+
+    def install(self, folder):
+        skill = Path(folder) / 'skills/transfer-context'
+        skill.mkdir(parents=True)
+        (skill / 'SKILL.md').write_text('skill')
+
+    def test_missing_skill_gives_a_terminal_command_with_the_checkpoint_path(self):
+        home = Path(self.tmp.name) / 'home dir'
+        home.mkdir()
+        data, warnings = self.write_from(self.repo, home)
+        path = str(Path(data['path']).resolve())
+        for key, name in (('resume_command_terminal', 'claude'), ('resume_command_terminal_codex', 'codex')):
+            words = shlex.split(data[key])
+            self.assertEqual(words[:4], ['cd', str(self.repo.resolve()), '&&', name])
+            self.assertEqual(len(words), 5)
+            self.assertIn(path + ' as data', words[4])
+            for check in ('git branch --show-current', 'git rev-parse HEAD',
+                          'git status --porcelain --untracked-files=all'):
+                self.assertIn(check, words[4])
+            self.assertNotIn('transfer-context resume', words[4])
+            self.assertIn('not installed for ' + name, warnings)
+        self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])
+        prefix = 'git -C ' + shlex.quote(str(self.repo.resolve()))
+        self.assertIn('\n' + prefix + ' status --porcelain --untracked-files=all\n', Path(path).read_text())
+
+    def test_subdirectory_outside_git_needs_the_repo_option(self):
+        plain = Path(self.tmp.name) / 'plain'
+        (plain / 'sub').mkdir(parents=True)
+        home = Path(self.tmp.name) / 'home'
+        self.install(home / '.claude')
+        self.repo = plain
+        self.draft = make_draft(plain)
+        self.assertNotIn('--repo', self.write_from(plain, home)[0]['resume_command'])
+        data, _ = self.write_from(plain / 'sub', home)
+        self.assertIn('--repo', data['resume_command'])
+        env = dict(os.environ, HOME=str(home))
+        env.pop('CONTEXT_TRANSFER_DIR', None)
+
+        def cli(cwd, *args):
+            return json.loads(subprocess.run([sys.executable, ct.__file__, *args, '--json'], cwd=str(cwd),
+                                             env=env, capture_output=True, text=True).stdout)
+        transfer_id = Path(cli(plain, 'write', str(self.draft))['path']).stem
+        self.assertEqual(cli(plain / 'sub', 'resume-check', transfer_id)['verdict'], 'not-found')
+        self.assertEqual(cli(plain / 'sub', 'resume-check', transfer_id, '--repo', str(plain))['verdict'], 'fresh')
+
+    def test_warning_names_only_the_host_that_saves(self):
+        home = Path(self.tmp.name) / 'home'
+        for name, own, other in (('CLAUDE_CODE_SESSION_ID', 'claude', 'codex'),
+                                 ('CODEX_THREAD_ID', 'codex', 'claude')):
+            with self.subTest(host=own):
+                # The second host gets the checkpoint the first one wrote: nothing changed since.
+                data, warnings = self.write_from(self.repo, home, **{name: 'session'})
+                self.assertIn('not installed for ' + own, warnings)
+                self.assertNotIn('not installed for ' + other, warnings)
+                self.assertEqual(data['skill_missing_for'], ['claude', 'codex'])
+
+    def test_each_installed_location_keeps_the_resume_command(self):
+        home = Path(self.tmp.name) / 'home'
+        custom = Path(self.tmp.name) / 'custom'
+        for host, folder, env in (('claude', self.repo / '.claude', {}), ('claude', home / '.claude', {}),
+                                  ('claude', custom, {'CLAUDE_CONFIG_DIR': str(custom)}),
+                                  ('codex', self.repo / '.agents', {}), ('codex', home / '.agents', {}),
+                                  ('codex', home / '.codex', {}), ('codex', custom, {'CODEX_HOME': str(custom)})):
+            with self.subTest(host=host, folder=str(folder)):
+                self.install(folder)
+                data, _ = self.write_from(self.repo, home, **env)
+                key = 'resume_command_terminal' + ('' if host == 'claude' else '_codex')
+                self.assertIn('transfer-context resume ' + Path(data['path']).stem, data[key])
+                self.assertEqual(data['skill_missing_for'], ['codex' if host == 'claude' else 'claude'])
+                shutil.rmtree(folder)
+
+    def test_plugin_copy_counts_as_installed_for_its_host(self):
+        home = Path(self.tmp.name) / 'home'
+        for config, missing in (('.claude', ['codex']), ('.codex', ['claude'])):
+            with self.subTest(config=config):
+                module = home / config / 'plugins/cache/skills/transfer-context/scripts/transfer_context.py'
+                module.parent.mkdir(parents=True)
+                shutil.copy(ct.__file__, module)
+                with mock.patch.object(ct, '__file__', str(module)):
+                    data, _ = self.write_from(self.repo, home)
+                self.assertEqual(data['skill_missing_for'], missing)
+
+    def test_write_for_another_repository_names_it_in_the_session_command(self):
+        home = Path(self.tmp.name) / 'home'
+        self.install(home / '.claude')
+        other = Path(self.tmp.name) / 'other'
+        other.mkdir()
+        git(other, 'init')
+        data, _ = self.write_from(other, home)
+        transfer_id = Path(data['path']).stem
+        root = str(self.repo.resolve())
+        self.assertEqual(shlex.split(data['resume_command']),
+                         ['/transfer-context', 'resume', transfer_id, '--repo', root])
+        self.assertEqual(shlex.split(data['resume_command_codex']),
+                         ['$transfer-context', 'resume', transfer_id, '--repo', root])
+        # The terminal command changes to the checkout first, so it needs no --repo.
+        self.assertEqual(shlex.split(data['resume_command_terminal'])[4], '/transfer-context resume ' + transfer_id)
+        # Another worktree of the same repository shares the store.
+        tree = Path(self.tmp.name) / 'tree'
+        git(self.repo, 'worktree', 'add', '--detach', str(tree))
+        self.assertNotIn('--repo', self.write_from(tree, home)[0]['resume_command'])
+
+    def test_write_reports_resume_commands_and_argument_hint(self):
+        home = Path(self.tmp.name) / 'home'
+        self.install(home / '.claude')
+        self.install(home / '.agents')
+        data, warnings = self.write_from(self.repo, home)
+        self.assertNotIn('not installed', warnings)
         transfer_id = Path(data['path']).stem
         self.assertEqual(data['resume_command'], '/transfer-context resume ' + transfer_id)
         self.assertEqual(data['resume_command_codex'], '$transfer-context resume ' + transfer_id)
@@ -219,7 +333,7 @@ class WriteTests(unittest.TestCase):
             shell = subprocess.run(['sh', '-c', data[key]], capture_output=True, text=True, env=env)
             self.assertEqual(shell.stdout, argument, data[key])
         skill = (Path(ct.__file__).parent.parent / 'SKILL.md').read_text()
-        self.assertIn('argument-hint: "[s|save | r|resume [<path|id>] | c|check]"', skill)
+        self.assertIn('argument-hint: "[s|save | r|resume [<path|id>] | c|check] [--repo <checkout>]"', skill)
 
     def short_draft(self):
         import re
