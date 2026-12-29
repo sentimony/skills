@@ -1,5 +1,6 @@
 """Resume selection, identity and drift tests."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -178,7 +179,18 @@ class ResumeTests(unittest.TestCase):
         other.mkdir()
         git(other, 'init')
         self.args.repo = str(other)
-        self.assertEqual(self.check(str(path))['verdict'], 'blocked')
+        result = self.check(str(path))
+        self.assertEqual(result['verdict'], 'blocked')
+        self.assertIn(str(other.resolve()), result['reason'])
+        self.assertIn('--repo ' + str(self.repo.resolve()), result['reason'])
+        text = path.read_text()
+        gone = str(Path(self.tmp.name) / 'another machine')
+        path.write_text(text.replace(json.dumps(str(self.repo.resolve())), json.dumps(gone)))
+        result = self.check(str(path))
+        self.assertEqual(result['verdict'], 'blocked', result['reason'])
+        self.assertIn('not found here', result['reason'])
+        self.assertNotIn('--repo', result['reason'])
+        path.write_text(text)
         git(other, 'remote', 'add', 'origin', 'https://github.com/O/R')
         self.assertNotEqual(self.check(str(path))['verdict'], 'blocked')
 
@@ -239,6 +251,23 @@ class ResumeTests(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn(json.loads(result.stdout)['verdict'], ('choose', 'invalid'))
+
+    def test_id_of_another_repository_needs_the_repo_option(self):
+        home = Path(self.tmp.name) / 'home'
+        home.mkdir()
+        other = Path(self.tmp.name) / 'elsewhere'
+        other.mkdir()
+        git(other, 'init')
+        env = {key: value for key, value in os.environ.items() if key != 'CONTEXT_TRANSFER_DIR'}
+        env['HOME'] = str(home)
+
+        def cli(*args):
+            run = subprocess.run([sys.executable, ct.__file__, *args], capture_output=True, text=True,
+                                 cwd=str(other), env=env)
+            return json.loads(run.stdout)
+        transfer_id = Path(cli('write', '--json', '--repo', str(self.repo), str(self.draft))['path']).stem
+        self.assertEqual(cli('resume-check', transfer_id, '--json')['verdict'], 'not-found')
+        self.assertEqual(cli('resume-check', transfer_id, '--repo', str(self.repo), '--json')['verdict'], 'fresh')
 
     def test_missing_file_is_not_found_and_invalid_has_a_reason(self):
         path = ct.write_checkpoint(self.draft, self.args)

@@ -215,8 +215,78 @@ def boundary_of(records: List[dict]) -> int:
     return last
 
 
+def _opens(record: dict) -> bool:
+    # Any message can open a turn: an image alone, a notification or the caveat before a slash
+    # command too.
+    content = _content(record)
+    return record.get("type") == "user" and not (isinstance(content, list) and any(
+        isinstance(b, dict) and b.get("type") == "tool_result" for b in content))
+
+
+def rewound(records: List[dict]) -> Dict[int, int]:
+    """Map each record of an abandoned branch to the typed message that opened it (1-based).
+
+    After a rewind the next message gets the parent of an earlier one, so the withdrawn turns
+    stay in the file outside the chain that leads to the last message. A turn counts as withdrawn
+    only when another message took its place at the fork, service records before it aside, so
+    parallel tool results and a late record with an old parent mark nothing. Only a message can
+    start a new root (a rewind to the very beginning); any other record without a known parent
+    continues the one before. A rewind with no message after it leaves no trace. Records without
+    a uuid (Codex) are never marked."""
+    index: Dict[str, int] = {}
+    parents: Dict[int, Optional[int]] = {}
+    last = None
+    for n, record in enumerate(records, 1):
+        if not isinstance(record.get("uuid"), str):
+            continue
+        linked = record.get("parentUuid")
+        parent = index.get(linked) if isinstance(linked, str) else None
+        if parent is None and (linked or not _opens(record)):
+            # The logicalParentUuid of a compact boundary may skip the typed /compact, so it is
+            # not used.
+            parent = last
+        parents[n] = parent
+        index[record["uuid"]] = last = n
+    # The last message tells where the conversation goes on. A late answer or service record may
+    # still belong to a withdrawn turn.
+    tail = max((n for n in parents if _opens(records[n - 1])), default=None)
+    # Each record of the active chain with the one after it; None stands before the first.
+    following: Dict[Optional[int], Optional[int]] = {}
+    after = None
+    while tail is not None:
+        following[tail] = after
+        tail, after = parents[tail], tail
+    following[None] = after
+    forks: Dict[int, Optional[int]] = {}
+    owners: Dict[int, int] = {}
+    for n, parent in parents.items():
+        if n in following:
+            continue
+        forks[n] = parent if parent in following else forks[parent]
+        instead = following[forks[n]]
+        # A summary written while the user was away, say, may stand before the next message.
+        while instead and records[instead - 1].get("type") not in ("user", "assistant"):
+            instead = following[instead]
+        if _typed(records[n - 1]) and instead and _opens(records[instead - 1]):
+            owners[n] = n
+        elif parent in owners:
+            owners[n] = owners[parent]
+    return owners
+
+
+def _tool_calls(record: dict) -> int:
+    content = _content(record)
+    if record.get("type") != "assistant" or not isinstance(content, list):
+        return 0
+    return sum(isinstance(b, dict) and b.get("type") == "tool_use" for b in content)
+
+
 def collect(records: List[dict], start: int) -> Dict[str, list]:
     typed, failures, compactions = [], [], []
+    owners = rewound(records)
+    acted: Dict[int, int] = {}
+    for n, owner in owners.items():
+        acted[owner] = acted.get(owner, 0) + _tool_calls(records[n - 1])
     calls: Dict[str, dict] = {}
     order: List[dict] = []
     for n, record in enumerate(records, 1):
@@ -233,7 +303,11 @@ def collect(records: List[dict], start: int) -> Dict[str, list]:
                 text = _visible_text(content)
                 if "<command-name>" in text:
                     text = re.sub(r"</?command-[a-z]+>", " ", text)
-                typed.append((n, ts, _excerpt(HARNESS_BLOCK_RE.sub("", text), USER_WIDTH)))
+                mark = ""
+                if n in owners:
+                    mark = "(rewound, %d tool call%s after it) " % (
+                        acted[n], "" if acted[n] == 1 else "s") if acted[n] else "(rewound) "
+                typed.append((n, ts, mark + _excerpt(HARNESS_BLOCK_RE.sub("", text), USER_WIDTH)))
         elif record.get("type") == "assistant" and isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
@@ -295,6 +369,7 @@ def print_around(records: List[dict], target: int, context: int) -> None:
     if not 1 <= target <= len(records):
         print("record %d is outside 1..%d" % (target, len(records)), file=sys.stderr)
         raise SystemExit(2)
+    owners = rewound(records)
     for n in range(max(1, target - context), min(len(records), target + context) + 1):
         record = records[n - 1]
         content = _content(record)
@@ -318,8 +393,9 @@ def print_around(records: List[dict], target: int, context: int) -> None:
         if record.get("type") == "system":
             parts.append("system: %s" % (record.get("subtype") or ""))
         mark = ">>" if n == target else "  "
-        print("%s #%d %s %s" % (mark, n, record.get("timestamp") or "",
-                                _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width)))
+        print("%s #%d %s %s%s" % (mark, n, record.get("timestamp") or "",
+                                  "(rewound) " if n in owners else "",
+                                  _excerpt(HARNESS_BLOCK_RE.sub("", " | ".join(parts)), width)))
 
 
 def print_events(events: Dict[str, list], limit: int) -> None:

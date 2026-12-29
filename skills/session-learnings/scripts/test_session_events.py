@@ -93,6 +93,144 @@ class SessionEventsTest(unittest.TestCase):
         self.assertIn("compaction summary", out)
         self.assertIn("typed by the user: 1", out)
 
+    def linked(self, *rows):
+        # (uuid, parentUuid, record): Claude Code links each record to the one it follows.
+        return self.transcript([{**record, "uuid": uuid, "parentUuid": parent}
+                                for uuid, parent, record in rows])
+
+    def test_rewound_message_is_marked_with_the_calls_made_after_it(self):
+        path = self.linked(
+            ("a", None, user("first", "t1")),
+            ("b", "a", user("withdrawn unanswered", "t2")),
+            ("c", "a", user("withdrawn after work", "t3")),
+            ("d", "c", call("c1", "make", "t4")),
+            ("e", "d", result("c1", "ok", "t5")),
+            ("f", "e", call("c2", "make test", "t6")),
+            ("g", "f", user("withdrawn follow-up", "t7")),
+            ("h", "g", call("c3", "ls", "t8")),
+            ("i", "a", user("final", "t9")),
+            ("j", "i", call("c4", "pwd", "t10")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("typed by the user: 5", out)
+        self.assertIn("#1 t1 first", out)
+        self.assertIn("#2 t2 (rewound) withdrawn unanswered", out)
+        self.assertIn("#3 t3 (rewound, 2 tool calls after it) withdrawn after work", out)
+        self.assertIn("#7 t7 (rewound, 1 tool call after it) withdrawn follow-up", out)
+        self.assertIn("#9 t9 final", out)
+        _, out, _ = run(["--around", "4", "--context", "6", "--transcript", path], self.dir)
+        self.assertIn(">> #4 t4 (rewound) tool_use Bash: make", out)
+        self.assertIn("   #1 t1 user: first", out)
+        self.assertIn("   #10 t10 tool_use Bash: pwd", out)
+
+    def test_rewind_to_the_start_marks_the_first_message(self):
+        path = self.linked(("a", None, user("old start", "t1")), ("b", None, user("new start", "t2")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("#1 t1 (rewound) old start", out)
+        self.assertIn("#2 t2 new start", out)
+
+    def test_compaction_does_not_rewind_the_messages_before_it(self):
+        boundary = {"type": "system", "subtype": "compact_boundary", "timestamp": "t4"}
+        # The boundary names a record before the typed /compact, or one that is not in the file.
+        for logical in ("a", "gone"):
+            with self.subTest(logical=logical):
+                path = self.linked(
+                    ("a", None, user("before", "t1")),
+                    ("b", "a", user("withdrawn", "t2")),
+                    ("c", "a", user("/compact", "t3")),
+                    ("d", None, {**boundary, "logicalParentUuid": logical}),
+                    ("e", "d", user("summary", "t5", isCompactSummary=True)),
+                    ("f", "e", user("after", "t6")))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("#1 t1 before", out)
+                self.assertIn("#2 t2 (rewound) withdrawn", out)
+                self.assertIn("#3 t3 /compact", out)
+                self.assertIn("#6 t6 after", out)
+
+    def test_other_record_without_a_parent_does_not_rewind_the_session(self):
+        for extra in ({"type": "system", "subtype": "turn_duration"}, {"type": "attachment"}, report("t3")):
+            with self.subTest(extra=extra["type"]):
+                path = self.linked(("a", None, user("one", "t1")), ("b", "a", user("two", "t2")),
+                                   ("c", None, {**extra, "timestamp": "t3"}))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("typed by the user: 2", out)
+                self.assertNotIn("rewound", out)
+
+    def test_trailing_service_record_with_an_old_parent_does_not_rewind_the_session(self):
+        for kind in ({"type": "system", "subtype": "turn_duration"}, {"type": "attachment"},
+                     call("c2", "pwd", "t4")):
+            with self.subTest(kind=kind["type"]):
+                path = self.linked(("a", None, user("one", "t1")), ("b", "a", user("two", "t2")),
+                                   ("c", "b", call("c1", "ls", "t3")), ("d", "a", {**kind, "timestamp": "t4"}))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("typed by the user: 2", out)
+                self.assertNotIn("rewound", out)
+
+    def test_message_replaced_by_a_notification_is_rewound(self):
+        rows = [
+            ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
+            ("c", "b", user("withdrawn", "t3")),
+            ("d", "b", user("<task-notification>done</task-notification>", "t4")),
+            ("e", "d", call("c2", "pwd", "t5"))]
+        # The last row is the agent's answer: the mark must not wait for it.
+        for kept in (rows, rows[:-1]):
+            with self.subTest(records=len(kept)):
+                _, out, _ = run(["--all", "--transcript", self.linked(*kept)], self.dir)
+                self.assertIn("#3 t3 (rewound) withdrawn", out)
+                self.assertIn("#1 t1 one", out)
+
+    def test_service_records_before_the_next_message_do_not_hide_a_rewind(self):
+        for kind in ({"type": "system", "subtype": "away_summary"}, {"type": "system", "subtype": "local_command"},
+                     {"type": "attachment"}):
+            with self.subTest(kind=kind.get("subtype", kind["type"])):
+                path = self.linked(
+                    ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
+                    ("c", "b", user("withdrawn", "t3")), ("d", "c", call("c2", "make", "t4")),
+                    ("e", "b", {**kind, "timestamp": "t5"}), ("f", "e", {**kind, "timestamp": "t6"}),
+                    ("g", "f", user("two", "t7")))
+                _, out, _ = run(["--all", "--transcript", path], self.dir)
+                self.assertIn("#3 t3 (rewound, 1 tool call after it) withdrawn", out)
+                self.assertIn("#1 t1 one", out)
+                self.assertIn("#7 t7 two", out)
+
+    def test_late_answer_of_a_withdrawn_turn_does_not_bring_it_back(self):
+        path = self.linked(
+            ("a", None, user("one", "t1")), ("b", "a", call("c1", "ls", "t2")),
+            ("c", "b", user("withdrawn", "t3")), ("d", "c", call("c2", "make", "t4")),
+            ("e", "b", user("two", "t5")), ("f", "d", call("c3", "make test", "t6")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("#3 t3 (rewound, 2 tool calls after it) withdrawn", out)
+        self.assertIn("#1 t1 one", out)
+        self.assertIn("#5 t5 two", out)
+
+    def test_service_records_before_an_answer_mark_nothing(self):
+        path = self.linked(
+            ("a", None, user("one", "t1")), ("b", "a", user("side", "t2")),
+            ("c", "a", {"type": "system", "subtype": "away_summary", "timestamp": "t3"}),
+            ("d", "c", call("c1", "ls", "t4")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertNotIn("rewound", out)
+
+    def test_rewind_to_the_start_before_a_command_marks_the_first_message(self):
+        path = self.linked(
+            ("a", None, user("old start", "t1")),
+            ("b", None, user("caveat", "t2", isMeta=True)),
+            ("c", "b", user("<command-name>/scr</command-name>", "t3")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("#1 t1 (rewound) old start", out)
+
+    def test_linear_session_parallel_results_and_gaps_are_not_rewound(self):
+        path = self.linked(
+            ("a", None, user("one", "t1")),
+            ("b", "a", call("c1", "ls", "t2")),
+            ("c", "b", call("c2", "pwd", "t3")),
+            ("d", "b", result("c1", "ok", "t4")),
+            ("e", "c", result("c2", "ok", "t5")),
+            ("f", "d", user("two", "t6")),
+            ("g", "missing", user("three", "t7")))
+        _, out, _ = run(["--all", "--transcript", path], self.dir)
+        self.assertIn("typed by the user: 3", out)
+        self.assertNotIn("rewound", out)
+
     def test_failed_command_shows_later_working_form(self):
         _, out, _ = run(["--all", "--transcript", self.transcript(BASE)], self.dir)
         self.assertIn("call #2 Bash: npm install", out)
