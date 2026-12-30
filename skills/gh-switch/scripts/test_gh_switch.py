@@ -34,7 +34,7 @@ assert args[0] == "-G" and len(args) == 2, args
 host = args[1]
 if host == "broken-alias":
     sys.exit(255)
-names = {"github-alias": "github.com", "gitlab-alias": "gitlab.example.com"}
+names = {"github-alias": "github.com", "github-443": "ssh.github.com", "gitlab-alias": "gitlab.example.com"}
 print("user git")
 print("hostname " + names.get(host, host))
 '''
@@ -452,6 +452,65 @@ class GhSwitchTest(unittest.TestCase):
         self.set_acc("octo-home")
         self.assert_switched(self.run_helper(env={"GH_REPO": "github.com/sentimony/demo-app"}))
 
+    def test_remote_transports(self):
+        for url in ("http://github.com/team/app", "ssh://git@github.com:22/team/app.git",
+                    "ssh://git@ssh.github.com:443/team/app", "https://github.com:443/team/app",
+                    "git@ssh.github.com:team/app.git", "git+ssh://git@github.com/team/app.git",
+                    "git+https://github.com/team/app.git", "git@github.com:/team/app.git",
+                    "ssh://git@github.com//team/app.git", "https://www.github.com/team/app.git",
+                    "git@github.com://team/app", "ssh://git@github.com///team/app.git///",
+                    "https://github.com/%74eam/app.git?x=1#ref"):
+            with self.subTest(url=url):
+                git(self.project, "remote", "set-url", "origin", url)
+                self.assertEqual(gh_switch.project_repos(self.project), {"team/app"})
+
+    def test_ambiguous_github_remote_blocks_writes_and_inference(self):
+        git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/app.git")
+        git(self.project, "remote", "add", "upstream", "file://github.com/team/app")
+        read = ("pr", "list")
+        write = ("pr", "merge", "7")
+        self.assertEqual(self.exec_probe(read)[0], 0)
+        self.assertFalse(self.table().exists())
+        code, seen, err = self.exec_probe((*write, "-R", "octo-home/app"))
+        self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+        self.assertFalse(self.table().exists())
+        self.set_acc("octo-home")
+        for url in ("file://github.com/team/app", "ftp://github.com/team/app",
+                    "github.com/team:app", "github.com://team/app"):
+            with self.subTest(url=url):
+                git(self.project, "remote", "set-url", "upstream", url)
+                self.assertEqual(self.exec_probe(write)[:2], (2, None))
+        self.assertEqual(self.exec_probe(write, "--account", "octo-home")[0], 0)
+        self.assertEqual(self.exec_probe(read)[0], 0)
+        code, seen, err = self.exec_probe((*read, "-R", "octo-home/app"))
+        self.assertEqual((code, seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+        self.assertIn("unrecognized GitHub remote", self.exec_probe((*read, "-R", "other/app"))[2])
+        git(self.project, "remote", "set-url", "upstream", "git@git.example.com:mirrors/github.com/acme/app.git")
+        self.assertEqual(self.exec_probe(write)[0], 0)
+
+    def test_ssh_endpoint_alias(self):
+        git(self.project, "remote", "set-url", "origin", "git@github-443:sentimony/demo-app.git")
+        self.set_acc("octo-home")
+        self.assert_switched(self.run_helper("--target", "sentimony/demo-app"))
+
+    def test_address_whitespace(self):
+        self.set_acc("octo-home")
+        for args in (("pr", "merge", "7", "-R", "https://github.com/other/repo?x= y"),
+                     ("pr", "merge", "https://github.com/other/repo/pull/7?x= y")):
+            with self.subTest(args=args):
+                self.assertEqual(self.exec_probe(args)[:2], (2, None))
+
+    def test_option_values(self):
+        self.set_acc("octo-home")
+        for args in (("pr", "merge", "7", "-Rsentimony/demo-app"),
+                     ("secret", "set", "X", "-Rsentimony/demo-app")):
+            self.assertEqual(self.exec_probe(args)[0], 0)
+        self.assertIsNotNone(gh_switch.write_targets(["pr", "merge", "7", "-Rpallets/flask"]))
+        self.assertIsNone(gh_switch.write_targets(["secret", "set", "X", "-oRED"]))
+        self.assertIsNone(gh_switch.write_targets(["issue", "create", "-pRoadmap"]))
+        self.assertEqual(self.exec_probe(("repo", "create", "app", "--source", "./a/b"),
+                                         "--account", "octo-home")[0], 0)
+
     def test_https_remote_matches(self):
         git(self.project, "remote", "set-url", "origin", "https://github.com/sentimony/demo-app.git")
         self.set_acc("octo-home")
@@ -600,15 +659,37 @@ class GhSwitchTest(unittest.TestCase):
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
         self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
 
-    def test_exec_ignores_a_flag_value_that_looks_like_a_repository(self):
+    def test_text_values_are_not_write_targets(self):
         self.set_acc("octo-home")
-        result = self.run_exec("pr", "edit", "7", "--body", "-R see docs/x")
-        seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
-        # Text that is spelled like the flag itself cannot be told from it, so the write stops.
-        result = self.run_exec("pr", "edit", "7", "--title", "-Rx/y")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("pass the text in a file", result.stderr)
+        for args in (("pr", "edit", "7", "--body", "-R see docs/x"),
+                     ("pr", "edit", "7", "--title", "-Rx/y"),
+                     ("issue", "comment", "7", "-b", "CI failed, https://ci.example.test/run/1 has the log"),
+                     ("pr", "comment", "7", "--body=-wip"),
+                     ("issue", "create", "--title", "Fix", "--body", "https://github.com/other/repo/issues/1")):
+            with self.subTest(args=args):
+                code, seen, err = self.exec_probe(args)
+                self.assertEqual((code, seen and seen["args"]), (0, list(args)), err)
+                self.assertEqual(self.exec_probe((*args, "-R", "other/repo"))[:2], (2, None))
+
+    def test_list_alias_reads_do_not_require_an_account(self):
+        self.lock_env()
+        for group in ("pr", "issue", "repo", "run", "release", "label", "secret", "workflow"):
+            with self.subTest(group=group):
+                self.assertEqual(self.exec_probe((group, "ls"))[0], 0)
+        self.assertFalse(self.table().exists())
+        self.assertEqual(self.exec_probe(("pr", "unknown"))[:2], (2, None))
+
+    def test_known_write_target_does_not_depend_on_an_unrelated_remote(self):
+        self.lock_env()
+        git(self.project, "remote", "add", "upstream", "file://github.com/team/app")
+        self.set_acc("octo-home")
+        args = ("pr", "merge", "7")
+        for selector in (("-R", "sentimony/demo-app"), ("--repo=sentimony/demo-app",)):
+            code, seen, err = self.exec_probe((*args, *selector))
+            self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+        self.assertEqual(self.exec_probe(args)[:2], (2, None))
+        self.assertEqual(self.exec_probe((*args, "-R", "team/app"))[:2], (2, None))
+        self.assertEqual(self.exec_probe(("pr", "edit", "7", "-b", "-Rsentimony/demo-app"))[:2], (2, None))
 
     def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
         self.set_acc("octo-home")

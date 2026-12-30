@@ -115,17 +115,24 @@ in the same call, so the table's "tell the user" step for the no-row and no-proj
 lines does not happen before the run. Put `--exec`
 options before `--`; everything after it is `gh`'s.
 `--exec` runs `gh` in the `--cwd` directory, so relative file arguments are read from there.
-A command counts as a read only when the helper knows that it changes nothing on GitHub (`list`,
+A command counts as a read only when the helper knows that it changes nothing on GitHub (`list`, its built-in alias `ls`,
 `view`, `status`, `diff`, `checks`, `download`, `search`, `gh api` with GET, and the like). Everything
-else counts as a write: new subcommands, extensions, and aliases (`co` included) too.
+else counts as a write, including unknown subcommands, extensions and custom aliases.
 
 With `--exec` a write runs only when the helper can tell which repository it changes, that repository
 is a remote of the project, and the account of the project is clear. It can tell for the usual writes
 of `pr`, `issue`, `release`, `label`, `workflow`, `run`, `cache`, `secret` and `variable`, and for
 the `gh api repos/<owner>/<repo>/...` paths of the repository's own content: from `-R`, `GH_REPO`, the
 saved default of `gh repo set-default`, addresses in the arguments, and the path.
-Every argument that looks like `-R <owner/repo>` or an address counts, also when it is the text of
-another flag; pass such a text in a file (`--body-file`). All other writes stop with exit 2, among
+If a GitHub host has an unrecognized remote address, the helper adds no account row.
+Reads still use an existing row for a known target or when no target is given.
+With `--exec`, a write that explicitly selects a known remote with `-R`, `--repo` or a literal
+repository API path can still use a clear account. An uncertain target needs `--account`.
+For `pr` and `issue` commands that create, edit or comment, the helper distinguishes ordinary
+body and title values from targets. For example, `gh pr comment 7 --body "See https://ci.example.test/run/1"`
+still targets the current project. Once an unfamiliar flag makes the argument order uncertain,
+the helper checks possible addresses even after commas and spaces. Use `--body-file` for
+ambiguous text. All other writes stop with exit 2, among
 them another repository, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
 can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API, the project
 flags of `pr` and `issue`,
@@ -237,6 +244,7 @@ again before it ("before every later one" above).
 | 0 | `gh-switch: would add: <row>` (one per line) | `--migrate` without `--yes`: show the rows to the user and ask for confirmation; nothing was written |
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
 | 0 | `gh-switch: nothing to migrate for <main checkout>/` | `.env/.env` of that project has no `GH_ACC` or `GL_ACC` line; the line names the project `--migrate` worked on |
+| 0 | `gh-switch: unrecognized GitHub remote; account unchanged` | Tell the user the helper could not identify a GitHub repository. Reads use the active account. For a write, select a known remote explicitly or ask for the account if still unclear. |
 | 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run a command that reads as is; do not run one that writes. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
 | 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or a write command whose account was not checked (`--write`, `--exec`): an unclear account, a repository outside the project or one the helper cannot tell (`--account`), no Git project, another host | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
 | 3 | The account is not logged in | Suggest `gh auth login --hostname github.com` for that account; do not log in yourself and do not run the command |
