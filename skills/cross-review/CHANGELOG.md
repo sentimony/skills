@@ -16,6 +16,8 @@ Each heading ends with the repository release that shipped the version.
 
 1. With `--target`, pass the Git worktree root to `--repo`. A subdirectory now stops the review with exit code 2. Working-tree targets exclude untracked files inside `.env/` and untracked paths that do not resolve to regular files.
 2. Resuming a review now stops with a coverage gap if a previous requirement document, material file or target revision is no longer available.
+3. The runner checks the launcher's saved `host.json` for the repository when present, even without `--host-context`.
+4. If screening flags the reviewer's answer after the CLI runs, the runner exits with code 2 and keeps the answer local. Do not forward or reuse it.
 
 ### Fixed
 
