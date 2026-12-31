@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.29] - 2026-12-31 - [0.0.127]
+
+### Changed
+
+1. Pass squash subjects as data and use the same head, destination and permission checks for immediate and later cleanup.
+
 ## [0.0.28] - 2026-12-29 - [0.0.127]
 
 ### Changed
