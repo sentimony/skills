@@ -14,7 +14,8 @@ SHAPE = re.compile(
     r"|xox[bp]-\d+-\d+-[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}")
 FIELD = re.compile(
     r"""(?ix)(?:
-    (?:token|secret|password|passwd|passphrase|credentials?|pwd|api[_-]?key|access[_-]?key|
+    (?:token|secret(?:[_-]?(?:key|value))?|private[_-]?key|password|passwd|passphrase|
+       credentials?|pwd|api[_-]?key|access[_-]?key|
        authorization|cookie)(?:\\?["'])?[ \t]*(?:=[ \t]*|:\s*)
     |--(?:password|token|secret|api-key|access-token)\s+
     |\b(?:bearer|basic)\s+(?!tokens?\b)
@@ -53,6 +54,8 @@ def unique(items):
 
 def stored_context(repo):
     """Match the launcher state location, without importing another package."""
+    # Coupled to the launcher state_dir contract. Keep the pinned fixture and
+    # optional launcher test in sync when that on-disk layout changes.
     root = Path(repo).resolve()
     name = re.sub(r"[^A-Za-z0-9._-]", "-", root.name)[:48] or "repo"
     digest = hashlib.sha256(os.fsencode(str(root))).hexdigest()[:12]

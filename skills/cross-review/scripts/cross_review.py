@@ -527,11 +527,11 @@ def is_host_exclusion(path: str, excludes) -> bool:
                for item in excludes)
 
 
-def _screen(data):
+def _screen(data, label="brief"):
     reason = review_guard.gap(data)
     if reason:
-        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: %s (%d bytes), "
-                               "use a separate sanitized set" % (reason, len(data)))
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: %s in %s (%d bytes), "
+                               "stop handoff" % (reason, label, len(data)))
 
 
 def _host_context(repo, previous, supplied):
@@ -549,7 +549,7 @@ def _host_context(repo, previous, supplied):
                 raise CrossReviewError(EXIT_INVALID_INPUT,
                                        "UNAVAILABLE: review gap: MCP isolation required "
                                        "or invalid host context")
-    if saved and supplied and Path(saved) != Path(supplied).absolute():
+    if saved and supplied and Path(saved).resolve() != Path(supplied).resolve():
         raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: changed host context")
     return str(Path(supplied).absolute()) if supplied else saved
 
@@ -570,25 +570,27 @@ def _screen_target(repo, info):
                                     *revisions, "--"))
         names.update(name for name in changed if not is_standard_exclusion(name)
                      and not is_host_exclusion(name, info.get("host_excludes", ())))
+    labels = {name: "target item %d" % index
+              for index, name in enumerate(sorted(names), 1)}
     for revision in revisions:
         entries = {}
         for item in _git_bytes(repo, "ls-tree", "-rz", revision).split(b"\0"):
             if item:
                 meta, name = item.split(b"\t", 1)
                 entries[os.fsdecode(name)] = meta.split()
-        for name in names.intersection(entries):
+        for name in sorted(names.intersection(entries)):
             mode, kind_name, oid = entries[name]
             if kind_name != b"blob":
                 raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unsupported Git object")
             data = _git_bytes(repo, "cat-file", "blob", oid.decode())
-            _screen(data)
+            _screen(data, labels[name])
             if mode == b"120000":
                 dest = os.path.normpath(os.path.join(os.path.dirname(name), os.fsdecode(data)))
                 if dest not in names or dest not in entries or entries[dest][0] == b"120000":
                     raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unverified link")
     # Reviewers can also reopen selected files directly in their checkout.
     # This is a separate access check, never a substitute for the snapshot.
-    for name in names:
+    for name in labels:
         path = repo / name
         try:
             path.lstat()
@@ -599,7 +601,7 @@ def _screen_target(repo, info):
                 or is_standard_exclusion(resolved.name)
                 or is_host_exclusion(str(resolved.relative_to(repo)), info.get("host_excludes", ()))):
             raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: indirect or special file")
-        _screen(resolved.read_bytes())
+        _screen(resolved.read_bytes(), labels[name])
 
 
 def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> dict:
@@ -725,7 +727,7 @@ def compute_documents(paths: Mapping[str, Optional[str]]) -> dict:
         except OSError as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT, "cannot read --%s %s: %s"
                                    % (kind, path, exc.strerror or exc))
-        _screen(data)
+        _screen(data, kind)
         documents[kind] = {"path": str(path), "sha256": hashlib.sha256(data).hexdigest()}
     return documents
 
@@ -1042,7 +1044,7 @@ def compute_materials(paths) -> list:
         except OSError as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT, "cannot read --material %s: %s"
                                    % (path, exc.strerror or exc))
-        _screen(data)
+        _screen(data, "material %d" % (len(items) + 1))
         items.append({"path": str(path), "sha256": hashlib.sha256(data).hexdigest(),
                       "bytes": len(data)})
     return items
@@ -2365,7 +2367,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         if not review.strip():
             raise CrossReviewError(EXIT_EMPTY_RESULT, "%s returned an empty review" % reviewer,
                                    run_dir)
-        _screen(review.encode("utf-8"))
+        _screen(review.encode("utf-8"), "reviewer output retained locally")
         finished = True
         return run_dir
     except (KeyboardInterrupt, _Terminated):
@@ -2557,7 +2559,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         except (OSError, ValueError) as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT,
                                    "cannot read the previous review.md: %s" % exc)
-        _screen(review.encode("utf-8"))
+        _screen(review.encode("utf-8"), "previous reviewer output")
         if not review.strip():
             raise CrossReviewError(EXIT_INVALID_INPUT, "the previous review.md is empty")
         previous_ids = list(dict.fromkeys(item["id"] for item in read_findings(review)))
@@ -2644,10 +2646,10 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     previous = Path(run_dir).absolute()
     meta, session = _load_previous_run(previous)
     context = _host_context(meta["repo"], meta, host_context)
-    _screen(prompt.encode("utf-8"))
+    _screen(prompt.encode("utf-8"), "resume prompt")
     for artifact in ("brief.md", "review.md"):
         try:
-            _screen(_read_private_file(previous / artifact, 1 << 24))
+            _screen(_read_private_file(previous / artifact, 1 << 24), "prior " + artifact)
         except (OSError, ValueError):
             raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot screen prior artifact")
     try:

@@ -125,6 +125,59 @@ secret_key: SecretStr
             with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
                 self.run_codex(target=target, excludes=["excluded"])
 
+    def test_range_deletion_rename_gitlink_and_untracked_exclusions(self):
+        def command(*args):
+            git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *args)
+        command("init", "-q")
+        (self.repo / "old").write_bytes(b"\0binary")
+        command("add", ".")
+        command("commit", "-qm", "base")
+        command("mv", "old", "new")
+        command("commit", "-qm", "rename")
+        command("rm", "new")
+        command("commit", "-qm", "delete")
+        (self.repo / "alias").symlink_to("missing")
+        command("add", "alias")
+        command("commit", "-qm", "link")
+        oid = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo).decode().strip()
+        command("update-index", "--add", "--cacheinfo", "160000," + oid + ",module")
+        command("commit", "-qm", "gitlink")
+        with patch.object(cr, "_require_cli") as launch:
+            for boundary, reason in (("HEAD~4..HEAD~3", "binary in target item"),
+                                     ("HEAD~3..HEAD~2", "binary in target item"),
+                                     ("HEAD~2..HEAD~1", "unverified link"),
+                                     ("HEAD~1..HEAD", "unsupported Git object")):
+                with self.assertRaisesRegex(cr.CrossReviewError, "review gap: " + reason):
+                    self.run_codex(target=["range", boundary])
+            self.assertFalse(launch.called)
+        (self.repo / ".env").mkdir()
+        (self.repo / ".env" / "fixture").write_text("omitted")
+        (self.repo / "directory").symlink_to(".")
+        info = cr.compute_target(self.repo, "working-tree", None)
+        for name in (".env/fixture", "directory"):
+            self.assertIn(name, info["excluded"])
+            self.assertNotIn(name, info["untracked_sha256"])
+
+    def test_host_path_alias_and_missing_policy(self):
+        policy = self.home / "policy"
+        policy.write_text("{}")
+        alias = self.home / "alias"
+        alias.symlink_to(policy)
+        first, _ = self.run_codex(host_context=policy)
+        cr.resume_review(first, "why?", self.env, host_context=alias)
+        policy.unlink()
+        with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
+            cr.resume_review(first, "why?", self.env)
+
+    def test_layout_and_additional_names(self):
+        expected = self.home / ".sentimony/cross-agent/cross-agent/a-b-bfad3989c7b6/host.json"
+        self.assertEqual(review_guard.stored_context("/fixture/a b"), expected)
+        for name in ("SECRET_KEY", "PRIVATE_KEY", "secretValue"):
+            self.assertTrue(review_guard.gap((name + "=" + contract.gen(name, contract.ALNUM, 43)).encode()))
+            self.assertIsNone(review_guard.gap((name + " = settings.config.value").encode()))
+        with self.assertRaisesRegex(cr.CrossReviewError, "reviewer output retained locally"):
+            cr._screen(b"\0", "reviewer output retained locally")
+
     def test_repository_reread(self):
         git("-C", str(self.repo), "init", "-q")
         git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
@@ -193,3 +246,7 @@ Path(sys.argv[sys.argv.index("-o")+1]).write_text(json.dumps(dict(schema_version
                 self.assertIn("MCP isolation", entry["reason"])
             self.assertEqual(marker.exists(), not required)
             self.assertEqual(bool(review_guard.host_gap(self.host)), required)
+
+
+if __name__ == "__main__":
+    unittest.main()

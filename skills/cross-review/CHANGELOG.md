@@ -8,6 +8,10 @@ Each heading ends with the repository release that shipped the version.
 
 ## [0.0.32] - 2026-12-31 - [0.0.127]
 
+### Added
+
+1. Screen selected inputs locally with the new review guard and check explicit host policy with the --host-context option.
+
 ### Fixed
 
 1. Stop sensitive and binary handoffs before review, including short reviews and continuations. Require a separate sanitized set when originals could be reread. Report required MCP isolation as unavailable.

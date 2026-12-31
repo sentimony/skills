@@ -2,6 +2,13 @@
 
 ## Handoff checks
 
+A screening refusal starts with `review gap:` (exit 2). Target item numbers
+start at one in sorted selected-path order including old names of renames.
+A hit in `reviewer output retained locally` means the CLI already ran. Keep the
+answer private for local inspection, even on a suspected false positive. Do not
+display, forward, resume or use it in a followup. A hit on prior output also
+blocks reuse. Never retry a screening refusal as a command syntax error.
+
 1. Before printing, copying or writing a brief, check the trusted host policy.
    Pass its explicit JSON with `--host-context FILE` on run or resume. The runner also
    checks the launcher's saved host.json for this repository and rechecks inherited
