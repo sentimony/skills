@@ -131,12 +131,12 @@ The target is where triage will move the learning; recording does not edit it.
 
 ## 6. Deduplicate
 
-Search pending drafts, history, the notes file (and `applied.md`), the target, the chain it loads with, and where the truth already
+Search only validated pending drafts, history, the notes file (and `applied.md`), the target, the chain it loads with, and where the truth already
 lives: specs, code, configuration, scripts, and the skill that owns the procedure. Also
 search the open skill improvement requests for the skill a note names, including those
 this session wrote: a defect filed there as a request is not recorded again.
 
-- Already recorded in the notes or the target, or declined in
+- Already recorded in valid pending drafts, decision history, the notes or the target, or declined in
   `docs/session-learnings/declined.md` or already applied (a line in
   `docs/session-learnings/applied.md`): skip it. New evidence that sharpens or
   corrects a note goes into a new note naming it in `supersedes` (step 9).

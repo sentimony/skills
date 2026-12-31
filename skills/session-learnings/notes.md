@@ -156,7 +156,10 @@ after, and `git -C <root> status --porcelain -- docs/session-learnings` prints n
 
 ## Note shape
 
-For approved activations use one section per rule, with the full draft digest after the host.
+For approved activations use one section per rule, with heading
+`## <YYYY-MM-DD HH:MM> - <host> - <digest>`. Split off only the final
+` - ` plus 64 lowercase hexadecimal characters and verify against the draft.
+Keep ambiguous legacy headings for manual review.
 Keep its evidence in the original unimported JSON. The legacy format follows:
 
 ```markdown
@@ -220,7 +223,7 @@ looked up here and in `declined.md`.
 
 ## Counting notes
 
-A note is a top-level item of a run section (`## <YYYY-MM-DD HH:MM> - <host>`), bulleted
+A note is a top-level item of a run section (legacy or digest-suffixed as above), bulleted
 (`- `) or numbered (`1. `), in whatever form the user keeps. Its fields (Target, Rung,
 Confidence, Quote, Check, Supersedes, Conflict, Pending) are part of it even when they are
 numbered too. A file with only its header, or a run heading with no notes under it, has 0 notes; a

@@ -51,8 +51,10 @@
    extension. Pass arguments literally. A digest binds every byte of this draft.
    Failure blocks use. For a failed new draft, while
    still holding the lock delete only the unchanged file you just created with
-   the edit tool. If ownership or cleanup is uncertain, leave it inactive,
-   report only its basename for owner cleanup and skip it at triage. Never
+   the edit tool. If the tool cannot delete or ownership or cleanup is uncertain,
+   leave it inactive,
+   report only its basename for owner cleanup and exclude it from triage and deduplication. Recheck
+   pending files before either use. A failed check never suppresses a fresh draft. Never
    pass draft content as command text. The filter is
    heuristic and conservative. Review for secrets manually before writing,
    displaying and activating, even on success. Never disclose rejected material.
@@ -66,6 +68,11 @@
    the rule itself. Discard any withdrawn approval. Defer conflicts for a ruling.
    Verify the active target and its imports, apply steps 2–6, and measure the
    instruction budget with the proposed addition. Never shorten approved text.
+   If a draft supersedes another pending draft, identify the earlier one by
+   digest, show both and resolve the choice before batching. Never activate
+   both. Record an explicit rejection of the obsolete candidate as declined.
+   If ambiguous or undecided leave both pending. A draft reference alone
+   cannot withdraw anything.
 2. Show each numbered item with the exact rule, source and safe quote, target,
    optional fields, destination root and file, digest and proposed effect, including replacing
    the local active file with a private file (0600 on POSIX). Defer activation
