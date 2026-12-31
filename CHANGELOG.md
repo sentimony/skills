@@ -12,7 +12,7 @@ no tag and is part of `0.0.51`), and each skill's versions count its own
 
 1. `gh-switch` 0.0.20 sends the project's GitLab token only to the HTTPS address the user confirmed in `~/.sentimony/skills/gh-switch/gitlab-hosts.md`; before, the token went to whatever host the remote named. `--exec` runs only built-in `gh` commands and refuses those that print a stored token (skills-aiassist#488).
 2. `branch-finish` 0.0.28 updates merge requests through `gitlab_api.py` of `gh-switch` instead of its own call with the token (skills-aiassist#488).
-3. `agent-browser-debug` 0.0.16, `playwright-debug` 0.0.25 and `debug` 0.0.27 protect credentials and captured evidence: the user signs in by hand, output is sanitized or omitted, and server logs are not kept (sentimony/skills#189).
+3. `agent-browser-debug` 0.0.16, `playwright-debug` 0.0.25 and `debug` 0.0.27 keep credentials and raw page content out of captured evidence: output is sanitized, reduced to safe fields or omitted (sentimony/skills#189).
 4. `session-learnings` 0.0.28 masks credentials before it shortens transcript excerpts (sentimony/skills#191).
 5. `verify-gate` 0.0.20 scans scope changes locally, shows sanitized output and reports what it could not analyze as a coverage gap (sentimony/skills#190).
 6. `cross-review` 0.0.32 screens the selected inputs before a review leaves the machine and keeps a flagged reviewer answer local (sentimony/skills#194).
@@ -25,15 +25,18 @@ no tag and is part of `0.0.51`), and each skill's versions count its own
 
 ### Changed
 
-1. **Breaking:** `gh-switch` 0.0.20 stops GitLab calls until the user adds the project's `API` row to `gitlab-hosts.md`. GitLab failures have their own exit codes 7, 8 and 9 (skills-aiassist#488).
-2. **Breaking:** `gh-switch` 0.0.20 runs a write through `--exec` only when its repository is a remote of the project and the account is clear, turns off the prompts of `gh` for it, and refuses aliases and extensions (skills-aiassist#488).
-3. **Breaking:** `session-learnings` 0.0.29 keeps new notes as private drafts; setup and each activation need explicit approval (sentimony/skills#192).
-4. **Breaking:** `playwright-debug` 0.0.25: `LOGIN` in `console_audit.py` takes only a path and the sign-in is manual; `with_server.py` no longer writes server log files (sentimony/skills#189).
-5. **Breaking:** `cross-review` 0.0.32 needs the Git worktree root in `--repo` when `--target` is given, and does not resume a review that lacks a record of its inputs (sentimony/skills#194).
-6. `branch-finish` 0.0.29 passes the squash title as data, limits it to 72 characters, and forces the deletion of a local branch only with permission for that branch and equal trees (sentimony/skills#196).
-7. `gh-switch` 0.0.21 says once after each switch that it affects every session sharing the `gh` configuration (sentimony/skills#193).
-8. `transfer-context` 0.0.19 names the checkout with `--repo` and hands over a checkpoint when the new session lacks the skill (skills-aiassist#449).
-9. `maintain-agents-md` 0.0.33 and `gh-switch` 0.0.19 use made-up names in tests (sentimony/skills#187).
+1. **Breaking:** `gh-switch` 0.0.20 stops GitLab calls until the user adds the project's `API` row to `gitlab-hosts.md`, with `SSH_HOST` for an SSH alias; an `http://` remote has to move to SSH or HTTPS. GitLab failures have their own exit codes 7, 8 and 9 (skills-aiassist#488).
+2. **Breaking:** `gh-switch` 0.0.20 runs a write through `--exec` only when its repository is a remote of the project and the account is clear, or when `--account` names the account; it turns off the prompts of `gh` for the write and always refuses aliases and extensions (skills-aiassist#488).
+3. **Breaking:** `gh-switch` 0.0.20 no longer looks for an old `GH_ACC` line in `.env/.env` during a check and adds a missing account row only on stronger evidence. When it adds none, put the project's row into `accounts.md` before a write (skills-aiassist#488).
+4. **Breaking:** `session-learnings` 0.0.29 keeps new notes as private drafts; setup and each activation need explicit approval (sentimony/skills#192).
+5. **Breaking:** `agent-browser-debug` 0.0.16 no longer signs in through `fill` or passes gateway headers through `--headers`: the user signs in by hand, or a separate local browser process reads the values itself (sentimony/skills#189).
+6. **Breaking:** `playwright-debug` 0.0.25: `LOGIN` in `console_audit.py` takes only a path and the sign-in is manual; `with_server.py` no longer writes server log files (sentimony/skills#189).
+7. **Breaking:** `cross-review` 0.0.32 needs the Git worktree root in `--repo` when `--target` is given, and does not resume a review that lacks a record of its inputs (sentimony/skills#194).
+8. `branch-finish` 0.0.29 passes the squash title as data, limits it to 72 characters, and forces the deletion of a local branch only with permission for that branch and equal trees (sentimony/skills#196).
+9. `gh-switch` 0.0.21 says once after each switch that it affects every session sharing the `gh` configuration (sentimony/skills#193).
+10. `transfer-context` 0.0.19 names the checkout with `--repo` and hands over a checkpoint when the new session lacks the skill (skills-aiassist#449).
+11. `maintain-agents-md` 0.0.33 and `gh-switch` 0.0.19 use made-up names in tests (sentimony/skills#187).
+12. `AGENTS.md` asks to open `agent-cli-gotchas` before writing a brief for an agent too (sentimony/skills#195).
 
 ### Fixed
 
