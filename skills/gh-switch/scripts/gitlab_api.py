@@ -87,7 +87,7 @@ def checkout_of(root):
     A ".git" file can point anywhere, so a foreign directory could claim a confirmed checkout.
     """
     main = gh.main_checkout(root)
-    done = gh.run(["git", "-C", str(root), "rev-parse", "--absolute-git-dir"])
+    done = gh.read_git(["git", "-C", str(root), "rev-parse", "--absolute-git-dir"])
     if done.returncode != 0:
         raise Stop(STATE, "could not read the Git directory")
     here = os.path.realpath(root)
@@ -103,7 +103,7 @@ def checkout_of(root):
         if registered and os.path.realpath(git_dir / registered) == os.path.join(here, ".git"):
             return main
     elif git_dir == common:
-        done = gh.run(["git", "config", "--file", str(common / "config"), "core.worktree"])
+        done = gh.read_git(["git", "config", "--file", str(common / "config"), "core.worktree"])
         if done.returncode == 0 and os.path.realpath(common / done.stdout.rstrip("\n")) == here:
             return main
     raise Stop(CONFIG, "this directory is not registered as a worktree of the checkout it points to; "

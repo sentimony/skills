@@ -286,7 +286,16 @@ class Stop(Exception):
 
 
 def run(argv):
-    return subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT)
+    # A path or a remote can hold bytes that are no text; the checks then see and refuse them.
+    return subprocess.run(argv, capture_output=True, text=True, errors="surrogateescape", timeout=TIMEOUT)
+
+
+def read_git(argv):
+    """Run Git for a state that the check cannot do without."""
+    try:
+        return run(argv)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Stop(STATE, "could not run Git") from None
 
 
 def project_root(cwd):
@@ -467,7 +476,7 @@ def accounts_path(environ):
 
 
 def main_checkout(root):
-    done = run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    done = read_git(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"])
     if done.returncode != 0:
         raise Stop(STATE, "could not read the Git common directory")
     common = Path(os.path.realpath(done.stdout.rstrip("\n")))
@@ -871,7 +880,7 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=(), pinned=F
 
 def default_repos(root):
     """The repositories that "gh repo set-default" or an earlier question of gh saved for this clone."""
-    done = run(["git", "-C", str(root), "config", "--get-regexp", r"^remote\..*\.gh-resolved$"])
+    done = read_git(["git", "-C", str(root), "config", "--get-regexp", r"^remote\..*\.gh-resolved$"])
     values = [line.partition(" ")[2] for line in done.stdout.splitlines()]
     return [value for value in values if value and value != "base"]
 

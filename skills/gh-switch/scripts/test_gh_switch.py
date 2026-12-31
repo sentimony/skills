@@ -917,6 +917,14 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertEqual(self.exec_probe(("pr", "create", "-R", "sentimony/demo-app"))[0], 0)
                 self.assertEqual(self.exec_probe(("pr", "list"))[0], 0)
 
+    def test_remote_with_undecodable_bytes_does_not_break_the_check(self):
+        self.set_acc("octo-home")
+        with open(self.project / ".git" / "config", "ab") as config:
+            config.write(b'[remote "odd"]\n\turl = https://gitlab.example.test/acme/\xff.git\n')
+        for gh_args in (("pr", "view", "7"), ("pr", "merge", "7")):
+            code, seen, err = self.exec_probe(gh_args)
+            self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+
     def test_reads_go_on_whatever_they_name(self):
         for gh_args in (("pr", "view", "https://github.com/other/repo/pull/7"), ("repo", "view", "other/repo"),
                         ("issue", "list", "-R", "other/repo"), ("api", "repos/other/repo"), ("api", "orgs/acme"),

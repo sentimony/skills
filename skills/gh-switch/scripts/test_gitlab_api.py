@@ -430,6 +430,23 @@ class TrustTest(Project):
             with self.subTest(failure=type(failure).__name__), mock.patch.object(gh_switch, "run", fake_run):
                 self.assert_refused(code=gh_switch.STATE)
 
+    def test_git_that_fails_to_run_stops(self):
+        real_run = gh_switch.run
+        for query in ("--git-common-dir", "--absolute-git-dir"):
+            for failure in (subprocess.TimeoutExpired(["git"], 1), OSError("git missing")):
+                def fake_run(argv, query=query, failure=failure):
+                    if query in argv:
+                        raise failure
+                    return real_run(argv)
+                with self.subTest(query, failure=type(failure).__name__), \
+                        mock.patch.object(gh_switch, "run", fake_run):
+                    self.assert_refused(code=gh_switch.STATE)
+
+    def test_remote_with_undecodable_bytes_is_refused(self):
+        with open(self.project / ".git" / "config", "ab") as config:
+            config.write(b'[remote "odd"]\n\turl = https://gitlab.example.test/acme/\xff.git\n')
+        self.assert_refused()
+
     def test_worktree_uses_the_main_checkout_and_a_forged_one_is_refused(self):
         git(self.project, "commit", "-q", "--allow-empty", "-m", "init")
         tree = self.tmp / "tree"
