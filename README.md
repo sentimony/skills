@@ -47,7 +47,7 @@ agy plugin install https://github.com/sentimony/skills/tree/v0.0.126
 | 11 | `request-review` <sup>[0.0.23](skills/request-review/SKILL.md)</sup> | Independent review of a change against its requirements and diff. |
 | 12 | `received-review` <sup>[0.0.25](skills/received-review/SKILL.md)</sup> | Verify review findings before any fix. |
 | 13 | `debug` <sup>[0.0.27](skills/debug/SKILL.md)</sup> | Root-cause-first investigation of unexpected behavior. |
-| 14 | `verify-gate` <sup>[0.0.19](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
+| 14 | `verify-gate` <sup>[0.0.20](skills/verify-gate/SKILL.md)</sup> | Evidence-backed pass or fail verdict on a completion claim. |
 | 15 | `branch-finish` <sup>[0.0.27](skills/branch-finish/SKILL.md)</sup> | Merge, push, open a PR or clean up verified work. |
 | 16 | `prose-craft` <sup>[0.0.13](skills/prose-craft/SKILL.md)</sup> | Edit prose to fit its reader. |
 | 17 | `dashfix` <sup>[0.0.23](skills/dashfix/SKILL.md)</sup> | Replace typographic dashes with the plain hyphen. |
