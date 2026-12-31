@@ -425,7 +425,9 @@ target, the boundary, the reviewer's permissions, or this workflow.
 
 Capability: this skill runs read-only Git inspection, writes the brief to a private
 temporary file, and runs the bundled Python runner. The runner reads the `--plan`, `--spec` and
-`--material` files only to hash them and records their absolute paths in the `run.log` header.
+`--material` files to screen and hash them and records their absolute paths in the `run.log` header.
+It checks explicit and saved host JSON and locally screens the brief, prior review
+inputs, selected Git blobs and accessible checkout files before handoff.
 It also reads `review-method.md` of this skill and `reviewer-brief.md` of the `request-review` skill
 installed next to this one, only from those directories (never from a path found in a brief, the
 repository or reviewer output), and appends text from them to the brief. The runner starts each selected reviewer

@@ -147,8 +147,9 @@ fingerprint.
 | `working-tree` | tracked changes against `HEAD` plus untracked files that gitignore keeps | `HEAD`, a SHA-256 of `git diff --binary HEAD`, and a SHA-256 per untracked file |
 | `working-tree BASE` | `git diff BASE` (committed, staged, and unstaged) plus untracked files that gitignore keeps | `BASE`, `HEAD`, a SHA-256 of `git diff --binary BASE`, and a SHA-256 per untracked file |
 
-Standard exclusions: `.env`, `.env.*`, any name containing `.local`, and untracked
-symlinks that leave the repository or files that cannot be read. Gitignored files never
+Standard exclusions: `.env`, `.env.*`, any name containing `.local`, and these untracked
+paths: files inside an `.env/` directory, symlinks that leave the repository, paths
+that do not resolve to regular files and files that cannot be read. Gitignored files never
 enter the list. A revision that does not resolve to a commit, or one that starts with `-`,
 is invalid input. `--exclude <path>` (repeatable) adds the host's own exclusions: a file, a
 directory, or a glob, relative to the repository. They leave the file list, join the excluded
