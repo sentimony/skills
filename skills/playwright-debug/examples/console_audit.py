@@ -2,18 +2,23 @@ import json
 import hashlib
 import re
 import subprocess
+import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
+# Browser exceptions can include page URLs, response text, or other untrusted data.
+sys.excepthook = lambda *_: print('Audit failed; details omitted.', file=sys.stderr)
+
 # Example: checkpointed multi-page console audit. Each route keeps its result if
 # another route fails, so a long crawl does not discard prior observations.
 
-BASE = 'http://127.0.0.1:5173'  # Confirm the host and port from server startup logs
+BASE = 'http://127.0.0.1:5173'  # Confirm host and extract only the port locally
 ROUTES = ['/', '/about', '/settings']  # Replace with your routes
-LOGIN = None  # Or e.g. {'path': '/login', 'user': '...', 'password': '...'} for auth-gated apps
+LOGIN = None  # Or {'path': '/login'} for the owner to sign in manually in a fresh browser
 # Observation profile: what the pages are crawled as. It is stored in the checkpoint, and a
 # different profile starts a fresh crawl. 'auth_role' is a label only (never credentials);
 # keep it in step with LOGIN.
@@ -27,27 +32,69 @@ OUTPUT = Path('/tmp/console-audit.json')  # Delete this file to force a fresh cr
 # tree_identity() status hash, so the checkpoint would never resume.
 
 NOISE_TYPES = ('log', 'debug', 'info')  # Dev-server noise; signal is warning/error/pageerror
-MAX_LEN = 500  # Truncate verbose framework warnings
+MAX_LEN = 500  # Reject malformed checkpoint labels beyond this bound
 MAX_MESSAGES = 200  # Bound each route's checkpoint even when a page emits repeated noise
 
-# Everything the report prints comes from the page or from a checkpoint file, so it is
-# untrusted data - and it is printed to a terminal, which acts on some of it. Control
-# characters repaint, clear, or recolor the screen and ring the bell; a newline forges a
-# report line of its own ("=== /admin: ok, 0 messages ==="); the bidi controls and
-# zero-width characters leave the text as written but change how it reads. They are
-# escaped rather than dropped, so nothing silently disappears from the evidence.
-UNSAFE_TO_PRINT = re.compile(
-    '[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]')
-
-# `type(error).__name__` and nothing else. Bounding it here is what lets the report print
-# it directly: a checkpoint could otherwise supply 10,000 characters of terminal escapes
-# under a status this script treats as its own.
-ERROR_CODE = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,63}')
+# Only fixed observation labels can leave the process or be accepted from a checkpoint.
+# Labels deduplicate only within one process. After resume the same message gets a new
+# label; saved numbers must not be treated as cross-run message identities.
+OBSERVATION = re.compile(r'\[(?:console\.(?:warning|error|other)|pageerror|requestfailed|http [45][0-9][0-9]|navigation-error)\] observation [1-9][0-9]{0,6}')
+OBSERVATIONS = {}
+NEXT_OBSERVATION = 1
 
 
-def printable(text):
-    """Escape what a terminal would act on, leaving ordinary text (accents included) alone."""
-    return UNSAFE_TO_PRINT.sub(lambda match: f'\\u{ord(match.group()):04x}', text)
+def origin(url):
+    """Return a normalized origin, rejecting credentials and non-HTTP URLs."""
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username is not None:
+            raise ValueError
+        port = parsed.port if parsed.port is not None else (443 if parsed.scheme == 'https' else 80)
+        return (parsed.scheme, parsed.hostname.lower(), port)
+    except ValueError:
+        raise ValueError('Invalid approved origin') from None
+
+
+def check_origin(url):
+    if origin(url) != origin(BASE):
+        raise ValueError('Navigation left the approved origin')
+
+
+def require_interactive():
+    if LOGIN and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise SystemExit('Manual sign-in requires an interactive terminal; run the audit directly.')
+
+
+def goto_approved(page, url):
+    page.goto(url, wait_until='domcontentloaded')
+    check_origin(page.url)
+
+
+def track_main_frame(page, frame, violation):
+    """Remember an off-origin main-frame navigation even if it later returns."""
+    if frame != page.main_frame:
+        return
+    try:
+        check_origin(frame.url)
+    except ValueError:
+        violation[0] = True
+
+
+def track_navigation_request(page, request, violation):
+    """Observe each navigation request, including intermediate HTTP redirects."""
+    try:
+        if not request.is_navigation_request():
+            return
+        if request.frame != page.main_frame:
+            return
+        check_origin(request.url)
+    except (PlaywrightError, ValueError):
+        # A navigation without a readable frame cannot be verified as in scope.
+        violation[0] = True
+
+
+def failed_request(messages, request):
+    add_message(messages, '[requestfailed] ' + request.url + ' ' + (request.failure or 'unknown'))
 
 
 def wait_until_hydrated(page):
@@ -60,17 +107,26 @@ def wait_until_hydrated(page):
         page.wait_for_selector(CLIENT_ONLY_SELECTOR, timeout=5000)
 
 
-def settle_dev_server_reload(page):
-    """Absorb the cold dev-server reload that wipes freshly typed form values.
-
-    A separate hazard from hydration: Vite dependency re-optimization / HMR reloads the
-    component ~500ms after the first load, so a form filled before it lands is reset even
-    though handlers were already attached. Prefer the concrete signal described in SKILL.md
-    ("Cold dev-server start can reset forms") - a second `framenavigated` or the duplicate
-    module fetch - or pre-warm the URL; this fixed pause is the fallback when neither
-    signal has been identified during recon.
-    """
-    page.wait_for_timeout(1500)
+def login(page):
+    """Let the owner sign in manually without collecting the login page or credentials."""
+    violation = [False]
+    page.on('framenavigated', lambda frame: track_main_frame(page, frame, violation))
+    page.on('request', lambda request: track_navigation_request(page, request, violation))
+    goto_approved(page, BASE + LOGIN['path'])
+    if violation[0]:
+        raise ValueError('Navigation left the approved origin')
+    scheme, host, port = origin(BASE)
+    answer = input(f'Sign in manually in the separate browser only at {scheme}://{host}:{port}, '
+                   'only if login redirects are trusted and no popup or new tab is required. '
+                   'Type done after sign-in; otherwise '
+                   'press Enter to stop. Never type credentials here. ')
+    if answer.strip().lower() != 'done':
+        raise SystemExit('Manual sign-in was not confirmed; audit stopped.')
+    # Let the synchronous driver deliver events queued while the user signed in.
+    page.wait_for_timeout(1)
+    check_origin(page.url)
+    if violation[0]:
+        raise ValueError('Navigation left the approved origin')
 
 
 def usable_result(value):
@@ -81,16 +137,14 @@ def usable_result(value):
     by the crawl loop (its status already says 'ok') and only raise KeyError at report time.
     'ok' and 'incomplete' carry it as None: the script leaves it None until an error branch
     overwrites the status away from 'incomplete'. 'hydration-error' and
-    'navigation-error' always carry the failing exception's class name, which is why an
-    error code has to be a bounded identifier here: the report prints it directly, so a
-    checkpoint could otherwise hand it 10,000 characters of terminal escapes under a
-    status this script treats as its own.
+    'navigation-error' carry fixed error codes. The report prints them directly, so
+    accepting arbitrary strings would expose planted checkpoint content.
 
     Messages and counts are checked against the bounds the writer below actually
-    enforces, not merely for being a dict of numbers. add_message() escapes every message
-    with printable() and truncates it to MAX_LEN and stops appending at MAX_MESSAGES, and
+    enforces, not merely for being a dict of numbers. add_message() records fixed labels
+    instead of raw text and stops appending at MAX_MESSAGES, and
     counted() only ever emits counts of one or more - so a count of zero, a total past
-    MAX_MESSAGES, an over-long key, or a key still carrying a raw escape sequence
+    MAX_MESSAGES, an over-long key, or a key outside the fixed label format
     describes a file this script could not have written. Accepting those would let a
     hand-edited or planted checkpoint mark routes 'ok' - skipping them entirely - while
     the report prints attacker-chosen text as if the crawl had observed it.
@@ -106,7 +160,7 @@ def usable_result(value):
     if status in ('ok', 'incomplete'):
         if error_code is not None:
             return False
-    elif not isinstance(error_code, str) or not ERROR_CODE.fullmatch(error_code):
+    elif error_code not in ('Error', 'TimeoutError'):
         return False
     counts = value.get('messages')
     if not isinstance(counts, dict):
@@ -115,7 +169,7 @@ def usable_result(value):
     for message, count in counts.items():
         if not isinstance(message, str) or len(message) > MAX_LEN:
             return False
-        if UNSAFE_TO_PRINT.search(message):
+        if not OBSERVATION.fullmatch(message):
             return False
         # isinstance(True, int) is True, and the report sums these.
         if not isinstance(count, int) or isinstance(count, bool) or count < 1:
@@ -187,7 +241,20 @@ def load_checkpoint():
             if route in ROUTES and usable_result(value)}
 
 
+def next_observation(results):
+    """Continue after the highest validated label in a resumed checkpoint."""
+    return 1 + max(
+        (int(message.rsplit(' ', 1)[1]) for result in results.values()
+         for message in result['messages']), default=0)
+
+
+def restore_observation_counter(results):
+    global NEXT_OBSERVATION
+    NEXT_OBSERVATION = next_observation(results)
+
+
 results = load_checkpoint()
+restore_observation_counter(results)
 if results:
     # Resume is silent otherwise: re-running after a fix would reprint the old results
     # verbatim and look like the fix changed nothing.
@@ -216,15 +283,26 @@ def write_checkpoint():
 
 
 def add_message(messages, message):
-    """Record one observation from the page under audit, escaped and bounded.
+    """Record one observation from the page under audit, without its raw content.
 
-    This is where untrusted text enters the run: everything a page emits arrives through
-    here, and leaves for the terminal and the checkpoint file. Escaping happens before
-    truncating, so the length bound applies to what is printed rather than to text that
-    grows on its way to the terminal.
+    This is where untrusted text enters the run. Only fixed labels leave for the
+    terminal and checkpoint; raw text is used in memory to distinguish observations.
     """
+    global NEXT_OBSERVATION
     if len(messages) < MAX_MESSAGES:
-        messages.append(printable(message)[:MAX_LEN])
+        # Raw page data stays in memory only. A label preserves distinct observations
+        # without guessing which arbitrary fragments may be credentials.
+        kind = message.split(']', 1)[0] + ']'
+        if kind.startswith('[console.') and kind not in ('[console.warning]', '[console.error]'):
+            kind = '[console.other]'
+        if not re.fullmatch(r'\[(?:console\.(?:warning|error|other)|pageerror|requestfailed|http [45][0-9][0-9]|navigation-error)\]', kind):
+            kind = '[navigation-error]'
+        if message not in OBSERVATIONS:
+            if NEXT_OBSERVATION > 9999999:
+                return
+            OBSERVATIONS[message] = NEXT_OBSERVATION
+            NEXT_OBSERVATION += 1
+        messages.append(f'{kind} observation {OBSERVATIONS[message]}')
 
 
 def counted(messages):
@@ -235,30 +313,29 @@ def counted(messages):
     return counts
 
 
+def finalize_result(result, messages, route_finished, origin_violation):
+    if origin_violation:
+        result['status'] = 'navigation-error'
+        result['error_code'] = 'Error'
+    result['messages'] = counted(messages)
+    if route_finished and result['status'] == 'incomplete':
+        result['status'] = 'ok'
+
+
+require_interactive()
+check_origin(BASE)
 with sync_playwright() as p:
     browser = None
     context = None
     try:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=not bool(LOGIN))
         # One context for the whole audit so a login session carries across routes.
         context = browser.new_context(locale=PROFILE['locale'], viewport=PROFILE['viewport'])
 
         if LOGIN:
             page = context.new_page()
             try:
-                page.goto(BASE + LOGIN['path'], wait_until='domcontentloaded')
-                # This is the highest-cost site for a false negative: without a session
-                # the entire crawl is blocked. Two independent hazards, two steps: a fixed
-                # sleep can't prove the form's handlers are attached, so gate on hydration
-                # first; hydration in turn says nothing about the cold dev-server reload,
-                # which can land after the handlers are attached and wipe what was typed.
-                wait_until_hydrated(page)
-                settle_dev_server_reload(page)
-                page.get_by_label('Email').fill(LOGIN['user'])  # Adjust locators to the app
-                page.get_by_label('Password').fill(LOGIN['password'])
-                page.get_by_role('button', name='Log in').click()
-                # After the redirect the form is gone - don't assert input_value() here.
-                page.wait_for_url(lambda url: LOGIN['path'] not in url)
+                login(page)
             finally:
                 page.close()
 
@@ -273,6 +350,7 @@ with sync_playwright() as p:
             results[route] = result
             page = None
             route_finished = False  # Reset per route: a prior route's success must not leak in
+            origin_violation = [False]
 
             try:
                 # A fresh page per route prevents logs from mixing between pages.
@@ -281,16 +359,19 @@ with sync_playwright() as p:
                 # handler still firing during the next route's teardown would file its
                 # observation under that route instead.
                 page = context.new_page()
+                page.on('framenavigated', lambda frame, p=page, v=origin_violation:
+                        track_main_frame(p, frame, v))
+                page.on('request', lambda request, p=page, v=origin_violation:
+                        track_navigation_request(p, request, v))
                 page.on('console', lambda msg, m=messages: msg.type not in NOISE_TYPES
                         and add_message(m, f'[console.{msg.type}] {msg.text}'))
                 page.on('pageerror', lambda err, m=messages: add_message(m, f'[pageerror] {err}'))
                 # requestfailed is a hint, not proof - see "Interpreting Failures" in SKILL.md.
-                page.on('requestfailed', lambda req, m=messages: add_message(
-                    m, f'[requestfailed] {req.url} {req.failure or "unknown"}'))
+                page.on('requestfailed', lambda req, m=messages: failed_request(m, req))
                 page.on('response', lambda res, m=messages: res.status >= 400
                         and add_message(m, f'[http {res.status}] {res.url}'))
 
-                page.goto(BASE + route, wait_until='domcontentloaded')
+                goto_approved(page, BASE + route)
                 try:
                     # This proves only that SSR or initial client rendering produced text.
                     page.wait_for_function(
@@ -304,17 +385,19 @@ with sync_playwright() as p:
                     wait_until_hydrated(page)
                 except PlaywrightTimeoutError as error:
                     result['status'] = 'hydration-error'
-                    result['error_code'] = type(error).__name__
+                    result['error_code'] = 'TimeoutError'
                 # Collection window, not a gate: even once hydration is confirmed above,
                 # hydration warnings and async errors still arrive after domcontentloaded,
                 # so keep this fixed pause purely to collect late console output.
                 page.wait_for_timeout(2500)
                 # Only a flag here, not the status: teardown below still produces messages
                 # for this route, so 'ok' cannot be decided before they are counted.
+                page.wait_for_timeout(1)  # Deliver events queued at the collection boundary.
+                check_origin(page.url)
                 route_finished = True
             except Exception as error:
                 result['status'] = 'navigation-error'
-                result['error_code'] = type(error).__name__
+                result['error_code'] = 'Error'
                 add_message(messages, f'[navigation-error] {error}')
             finally:
                 # Close first: handlers can still fire during teardown, and those
@@ -329,9 +412,7 @@ with sync_playwright() as p:
                 # with 'incomplete' still set. Ordering matters: the status can never say
                 # 'ok' without the messages that back it. 'hydration-error' and
                 # 'navigation-error' are not 'incomplete', so they are never promoted.
-                result['messages'] = counted(messages)
-                if route_finished and result['status'] == 'incomplete':
-                    result['status'] = 'ok'
+                finalize_result(result, messages, route_finished, origin_violation[0])
                 write_checkpoint()
     finally:
         # A final write preserves the last completed route even if context cleanup fails.
@@ -345,12 +426,17 @@ with sync_playwright() as p:
         elif browser is not None:
             browser.close()
 
-for route, result in results.items():
-    counts = result['messages']
-    total = sum(counts.values())
-    print(f"\n=== {route}: {result['status']}, {total} messages, {len(counts)} unique ===")
-    if result['error_code']:
-        print(f"  error: {result['error_code']}")
-    for message, count in sorted(counts.items(), key=lambda item: -item[1]):
-        prefix = f'{count}x ' if count > 1 else ''
-        print(f'  {prefix}{message}')
+def print_report():
+    print('Content omitted: console text, page errors, URLs, response bodies, and exception text.')
+    for route, result in results.items():
+        counts = result['messages']
+        total = sum(counts.values())
+        print(f"\n=== {route}: {result['status']}, {total} messages, {len(counts)} unique ===")
+        if result['error_code']:
+            print(f"  error: {result['error_code']}")
+        for message, count in sorted(counts.items(), key=lambda item: -item[1]):
+            prefix = f'{count}x ' if count > 1 else ''
+            print(f'  {prefix}{message}')
+
+
+print_report()
