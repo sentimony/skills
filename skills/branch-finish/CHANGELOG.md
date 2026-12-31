@@ -12,7 +12,7 @@ Each heading ends with the repository release that shipped the version.
 
 1. Use `scripts/finish_policy.py` to pass squash subjects as data, reject blank titles and bidirectional controls and limit titles to 72 Unicode code points.
 2. Apply the same checks to immediate and later cleanup. The deletion checks refuse the base and default branch. Forced local deletion requires explicit permission for that branch and identical head and merge trees.
-3. Document the existing GitHub PR edit and merge commands and the GitLab MR update through the installed gh-switch API helper.
+3. The Security Model of `SKILL.md` now lists commands that `finish-options.md` already used in 0.0.28: `gh pr edit`, `gh pr merge` and the GitLab merge request update through `gitlab_api.py` of `gh-switch`.
 
 ## [0.0.28] - 2026-12-29 - [0.0.127]
 
