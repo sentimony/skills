@@ -111,11 +111,10 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
 GH_ACC row that it cannot add by itself it runs a `gh` command that reads as is, and stops one that
-writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh`
-in the same call, so the table's "tell the user" step for the no-row and no-project-config
-lines does not happen before the run. `--exec` requires `--no-switch`, so it never switches
-and needs no shared-effect notice. Put `--exec`
-options before `--`; everything after it is `gh`'s.
+writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh` in the same
+call, so the table's "tell the user" step for the no-row and no-project-config lines does not
+happen before the run. `--exec` requires `--no-switch`, so it never switches and needs no
+shared-effect notice. Put `--exec` options before `--`; everything after it is `gh`'s.
 `--exec` runs `gh` in the `--cwd` directory, so relative file arguments are read from there.
 A command counts as a read only when the helper knows that it changes nothing on GitHub (`list`, its built-in alias `ls`,
 `view`, `status`, `diff`, `checks`, `download`, `search`, `gh api` with GET, and the like). Everything
@@ -271,11 +270,10 @@ again before it ("before every later one" above).
 After each confirmed switch, including one reported in the `added to accounts.md` line,
 say once per switch that it affects every session sharing this `gh` configuration; repeat
 the notice for each later switch. When no switch occurred, add no such message. Do not
-repeat what `gh auth switch` printed or ask for confirmation about the switch. Do not
-offer, suggest, or run a switch back to the previous account,
-for the user or for yourself, after this command or at the end of the task. A session in
-another project switches again through its own helper. This holds everywhere in this
-workflow, not only after a failed command.
+repeat what `gh auth switch` printed or ask for confirmation about the switch. Do not offer,
+suggest, or run a switch back to the previous account, for the user or for yourself, after
+this command or at the end of the task. A session in another project switches again through
+its own helper. This holds everywhere in this workflow, not only after a failed command.
 
 ## After a failed or interrupted gh or GitLab command
 
