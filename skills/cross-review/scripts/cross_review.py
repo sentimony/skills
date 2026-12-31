@@ -572,6 +572,7 @@ def _screen_target(repo, info):
                      and not is_host_exclusion(name, info.get("host_excludes", ())))
     labels = {name: "target item %d" % index
               for index, name in enumerate(sorted(names), 1)}
+    screened = set()
     for revision in revisions:
         entries = {}
         for item in _git_bytes(repo, "ls-tree", "-rz", revision).split(b"\0"):
@@ -584,6 +585,7 @@ def _screen_target(repo, info):
                 raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unsupported Git object")
             data = _git_bytes(repo, "cat-file", "blob", oid.decode())
             _screen(data, labels[name])
+            screened.add(name)
             if mode == b"120000":
                 dest = os.path.normpath(os.path.join(os.path.dirname(name), os.fsdecode(data)))
                 if dest not in names or dest not in entries or entries[dest][0] == b"120000":
@@ -595,6 +597,8 @@ def _screen_target(repo, info):
         try:
             path.lstat()
         except FileNotFoundError:
+            if name not in screened:
+                raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: missing " + labels[name])
             continue
         resolved = path.resolve()
         if (not resolved.is_file() or repo not in resolved.parents
@@ -615,6 +619,10 @@ def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> di
     Untracked symlinks that leave the repository are excluded.
     """
     repo = Path(repo).resolve()
+    # diff paths are root-relative while ls-tree and ls-files can be relative
+    # to the caller. Never mix these coordinate systems in the review scope.
+    if _git_bytes(repo, "rev-parse", "--show-prefix") != b"\n":
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: --repo must be the worktree root")
     info = {"kind": kind}
     untracked_hashes = {}
     if kind == "range":

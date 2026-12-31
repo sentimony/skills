@@ -19,6 +19,10 @@ Contents:
 
 ## Handoff checks
 
+With `--target`, use the Git worktree root for `--repo`. A subdirectory
+or a selected path missing from both the snapshots and checkout stops the
+handoff so no selected file silently escapes screening.
+
 A screening refusal starts with `review gap:` (exit 2). Target item numbers
 start at one in sorted selected-path order including old names of renames.
 A hit in `reviewer output retained locally` means the CLI already ran. Keep the

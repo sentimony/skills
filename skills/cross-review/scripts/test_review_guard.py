@@ -225,6 +225,30 @@ secret_key: SecretStr
                 with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
                     cr.resume_review(first, "why?", self.env)
 
+    def test_subdirectory_target_and_missing_selection_stop_before_launch(self):
+        def command(*args):
+            git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *args)
+        command("init", "-q")
+        command("commit", "--allow-empty", "-qm", "base")
+        sub = self.repo / "sub"
+        sub.mkdir()
+        selected = sub / "example"
+        selected.write_bytes(b"\0fixture")
+        command("add", "sub")
+        command("commit", "-qm", "binary")
+        selected.write_bytes(b"\0modified")
+        with patch.object(cr, "_require_cli", side_effect=AssertionError("unexpected launch")):
+            for target in (["range", "HEAD~1..HEAD"], ["working-tree"], ["tree", "HEAD"]):
+                with self.subTest(kind=target[0]):
+                    with self.assertRaisesRegex(cr.CrossReviewError, "review gap:.*root"):
+                        cr.run_review("codex", sub, self.brief, None, None, self.env, target=target)
+                    with self.assertRaisesRegex(cr.CrossReviewError, "review gap: binary"):
+                        self.run_codex(target=target)
+            info = cr.compute_target(self.repo, "tree", "HEAD~1")
+            info["files"].append("missing")
+            with self.assertRaisesRegex(cr.CrossReviewError, "review gap: missing"):
+                cr._screen_target(self.repo, info)
+
     def test_repository_reread(self):
         git("-C", str(self.repo), "init", "-q")
         git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
