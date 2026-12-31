@@ -169,8 +169,13 @@ Keep its evidence in the original unimported JSON. The legacy format follows:
   - Target: <file and section (the repository's own file by default), other repository path, global file only for what no repository needs, the source file of a skill whose installed copy links into this root, or check/hook/test>
 ```
 
-The imported file carries only the rule and its target: it loads in every session and
-counts toward the chain. The evidence goes into `docs/session-learnings/evidence.md`, which
+For digest-linked rules, read the starting root, session and event from the verified
+JSON draft's `source` field. See [approval](approval.md). Never create a separate
+evidence entry for a draft. Treat missing or inconsistent roots as unknown.
+
+### Legacy evidence only
+
+Older runs stored evidence in `docs/session-learnings/evidence.md`, which
 nothing imports, under the same run heading, one entry per note that starts with the
 note's rule line cut at 60 characters (the key; triage reads and removes both by it):
 
@@ -187,8 +192,7 @@ Session: <session id when the host shows one>; started in: <absolute root path>
 ```
 
 The `Session` line is the local record of the starting root that triage uses to tell a
-wrongly placed folder from another session's own root. Create `evidence.md` on the first
-note, with a one-line header saying that it is not imported. A note written in the old
+wrongly placed folder from another session's own root. Keep this record for legacy notes. A note written in the old
 form (Rung, Confidence, Quote, and Check inside the imported file) stays valid and is
 read as it is; recording never rewrites it, and a folder with only old-form notes has no
 starting-root record, so its origin stays unknown. Triage removes an applied old-form note

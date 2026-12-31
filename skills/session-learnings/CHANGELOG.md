@@ -2,6 +2,11 @@
 
 ## [0.0.29] - 2026-12-31 - [0.0.127]
 
+### Added
+
+1. `approval.md` covers decisions, private draft storage and existing imports.
+2. `scripts/note_gate.py` and `scripts/test_note_gate.py` check activation and replay.
+
 ### Changed
 
 1. Capture private drafts automatically and require explicit approval for setup and activation.

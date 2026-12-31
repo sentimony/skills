@@ -74,6 +74,7 @@ def activate(folder, name, approval):
     # The host verifies the human decision and source. This binds it to exact bytes.
     lock = folder / ".writing"
     lock.mkdir(mode=0o700)
+    failed = replaced = False
     try:
         digest, note, block = inspect_note(folder, name)
         require(approval == digest)
@@ -101,15 +102,26 @@ def activate(folder, name, approval):
                 os.fsync(tmp.fileno())
                 require(regular(active) == before)
                 os.replace(path, active)
+                replaced = True
             finally:
                 if path.exists():
                     path.unlink()
         return "activated"
+    except BaseException:
+        failed = True
+        raise
     finally:
         try:
             lock.rmdir()
         except OSError as error:
-            raise RuntimeError("check active file and lock") from error
+            if failed:
+                print("Lock cleanup failed. Check .writing before retrying.", file=sys.stderr)
+            else:
+                raise LockCleanupError(replaced) from error
+
+
+class LockCleanupError(RuntimeError):
+    pass
 
 
 def main(args):
@@ -131,7 +143,10 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except FileExistsError:
         sys.exit("Writer busy. Retry after lock release.")
+    except LockCleanupError as exc:
+        outcome = "Active file replaced." if exc.args[0] else "No replacement."
+        sys.exit(outcome + " Verify .writing before retrying.")
     except RuntimeError:
-        sys.exit("Verify the active file and lock before retrying. The write may have completed.")
+        sys.exit("Check paths and state before retrying.")
     except (OSError, ValueError, TypeError):
         sys.exit("Note unavailable, unsafe, busy or changed. No approval inferred.")

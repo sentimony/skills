@@ -256,9 +256,9 @@ roots of repositories its instruction files name, and in the roots of repositori
 session opened (clones, worktrees), with the number of notes in each
 ([notes](notes.md), Counting notes); never scan the file system for others. Triage every non-empty file; when the current
 one is empty and another is not, say so first. Classify each notes folder found in another
-repository: a confirmed wrong root (its `evidence.md` records a starting root other than
-the folder's own), another session's own root (the record names the folder's own root), or
-origin unknown (an old folder without the record, which stays unknown and is never read as
+repository: a confirmed wrong root (its verified draft sources or legacy evidence
+consistently record a starting root other than the folder's own), another session's own root (the record names the folder's own root), or
+origin unknown (missing, mixed or ambiguous evidence, which stays unknown and is never read as
 permission). A sibling checkout alone decides nothing. Only a confirmed wrong root is
 offered as a move item: transfer its notes as inactive drafts, remove that
 repository's pointer and ignore line, and delete the folder, all only after approval; the

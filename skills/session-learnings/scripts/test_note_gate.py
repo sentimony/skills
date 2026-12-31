@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import note_gate as gate
 
@@ -42,16 +43,32 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.active.read_bytes(), self.original)
 
     def test_approval_binds_every_field(self):
+        self.note.update(conflict="Another instruction", supersedes="Previous rule")
+        self.save()
         digest = self.check()
         for key in self.note:
             with self.subTest(key=key):
                 old = self.note[key]
-                self.note[key] += " changed"
+                alternatives = {"confidence": "medium", "run": "2026-12-30 10:01 - test"}
+                self.note[key] = alternatives.get(key, old + " changed")
                 self.save()
+                self.assertNotEqual(self.check(), digest)
                 with self.assertRaises(ValueError):
                     gate.activate(self.folder, self.name, digest)
                 self.note[key] = old
         self.assertEqual(self.active.read_bytes(), self.original)
+
+    def test_lock_cleanup_preserves_failure_and_reports_replacement(self):
+        with patch.object(Path, "rmdir", side_effect=OSError), patch("sys.stderr"):
+            with self.assertRaises(ValueError):
+                gate.activate(self.folder, self.name, "")
+            self.assertEqual(self.active.read_bytes(), self.original)
+        (self.folder / ".writing").rmdir()
+        with patch.object(Path, "rmdir", side_effect=OSError):
+            with self.assertRaises(gate.LockCleanupError) as caught:
+                gate.activate(self.folder, self.name, self.check())
+        self.assertTrue(caught.exception.args[0])
+        self.assertIn(self.note["rule"], self.active.read_text())
 
     def test_recheck_even_with_matching_digest(self):
         for value in ("glpat-" + "Z" * 24, "Password=sample", "Run\n- Other", "@extra.md"):

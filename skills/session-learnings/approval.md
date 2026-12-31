@@ -29,7 +29,8 @@
    Preserve separate evidence for independent sources. Use the file edit tool
    to create a fresh `drafts/<uuid>.json` under the notes folder, with a random
    lowercase UUID of 32 hex digits without hyphens. Never overwrite. Use exact
-   single-line JSON strings, no placeholders. Example:
+   single-line JSON strings, no placeholders. In `source` include the session,
+   absolute starting root and event identifier as shown. Example:
 
 ```json
 {
