@@ -47,7 +47,14 @@ authorized request vs deliberately invalid credential shape
 existing object id vs impossible object id
 ```
 
-Record status, headers, body shape, timing, and correlation data. If plausible and
+Send authorized probes only to an owner-approved scheme, host, and port. Read credentials
+inside the process, never from argv, and do not automatically follow redirects with credentials
+or sensitive headers. Record the redirect status instead. If these boundaries cannot be
+enforced, omit the authorized probe and report the gap.
+
+Record only status, a recognized content type without parameters, response shape, and timing.
+Omit unrecognized values and all other headers,
+response bodies, URLs, credentials, and correlation data. If plausible and
 deliberately invalid controls behave identically, the decision likely occurs upstream of the
 route, object lookup, or parser under investigation. This localizes the layer without naming
 the exact component. Stop enumerating plausible permutations until the boundary is known.

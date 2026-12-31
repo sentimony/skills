@@ -1,3 +1,4 @@
+import sys
 from playwright.sync_api import sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -6,6 +7,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 url = 'http://localhost:5173'  # Replace with your URL
 
 console_logs = []
+sys.excepthook = lambda *_: print('Audit failed; details omitted.', file=sys.stderr)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -13,13 +15,13 @@ with sync_playwright() as p:
 
     # Set up console log capture
     def handle_console_message(msg):
-        console_logs.append(f"[{msg.type}] {msg.text}")
-        print(f"Console: [{msg.type}] {msg.text}")
+        console_logs.append('console event')
+        print('Console event (content omitted)')
 
     # Uncaught JS exceptions are not console events, capture them separately
     def handle_page_error(error):
-        console_logs.append(f"[pageerror] {error}")
-        print(f"Page error: {error}")
+        console_logs.append('page error')
+        print('Page error (content omitted)')
 
     page.on("console", handle_console_message)
     page.on("pageerror", handle_page_error)
@@ -30,7 +32,7 @@ with sync_playwright() as p:
         page.wait_for_function(
             "() => document.body.innerText.trim().length > 0", timeout=5000)
     except PlaywrightTimeoutError:
-        pass  # text-free page (canvas/WebGL) - proceed to screenshot recon
+        pass  # Text-free pages can still produce console events.
 
     # Interact with the page (triggers console logs)
     page.click('text=Submit')  # Replace with a selector from your app

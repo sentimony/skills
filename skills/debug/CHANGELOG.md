@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.27] - 2026-12-29 - [0.0.127]
+
+### Changed
+
+1. Limit black-box evidence to status, content type, response shape, and timing.
+
 ## [0.0.26] - 2026-12-02 - [0.0.120]
 
 ### Changed
