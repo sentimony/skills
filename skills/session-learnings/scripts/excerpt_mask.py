@@ -106,13 +106,13 @@ SHELL_COMMAND = re.compile(r"[ \t]+(?:&&|\|\|)[ \t]+[A-Za-z_./][\w./-]*(?:\s|$)"
 TRACE = re.compile(r"(?m)^\+[ \t]+")
 HEADER_OPTION = re.compile(r"(?:-H|--header)[ \t]+")
 LINE = re.compile(r"[^\r\n]*")
-TRAILING_OPERATOR = re.compile(r"(?:\|\||&&|\?|\b(?:or|and|if|else)|[+.])\s*$")
+TRAILING_OPERATOR = re.compile(r"(?:\|\||&&|\?|\b(?:or|and|if|else)|[+.])\Z")
 
 
 def _closed(line):
     """Only resume after a complete single-line expression."""
     if (line.startswith((">", "|")) or "\\" in line or "<<" in line
-            or "\x60" in line or TRAILING_OPERATOR.search(line)):
+            or "\x60" in line or TRAILING_OPERATOR.search(line.rstrip())):
         return False
     rest = re.sub(r"""(?:'[^']*'|"[^"]*")""", "", line)
     return not any(c in rest for c in "\"'") and all(

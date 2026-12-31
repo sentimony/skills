@@ -221,6 +221,15 @@ class ContractTests(unittest.TestCase):
                 self.assertFalse(contract.leaks(out.getvalue(), key), target)
                 self.assertTrue("user: " + prefix + contract.MASK in out.getvalue(), target)
 
+    def test_padded_expression_boundaries(self):
+        from excerpt_mask import _closed
+        padding = " \t" * 25000
+        for operator in ("+", ".", "||", "&&", "?", "or", "and", "if", "else"):
+            with self.subTest(operator=operator):
+                expression = "value " + operator + padding
+                self.assertFalse(_closed(expression))
+                self.assertTrue(_closed(expression + "next"))
+
     def test_many_assignments(self):
         text = "API_KEY=x\n" * 10000
         self.assertTrue(events._redact(text) == "API_KEY=<redacted>\n" * 10000)
