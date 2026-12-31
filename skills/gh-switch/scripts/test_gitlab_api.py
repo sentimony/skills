@@ -759,7 +759,7 @@ class ServerTest(Project):
                      ("--input", str(bad), "x"), ("--method", "POST", "--input", str(bad), "x"),
                      ("--method", "POST", "--input", str(self.tmp / "absent"), "x"),
                      ("--method", "POST", "--all-pages", "x"), ("--query", "private_token=x", "x"),
-                     ("--query", "novalue", "x"), ("//evil.example/x",), ("https://evil.example/x",)):
+                     ("--query", "novalue", "x"), ("--query", "a=\udcff", "x"), ("//evil.example/x",), ("https://evil.example/x",)):
             with self.subTest(args=args[:2]):
                 self.assertEqual(self.run_api(*args)[0], 2)
         self.assertEqual(FakeGitLab.seen, [])

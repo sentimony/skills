@@ -67,7 +67,8 @@ they are, because they are the recovery source, and the failure routes to `debug
    pushed branch and the exact next step available to the user.
 
    For GitLab read "GitLab API calls" in the installed `gh-switch` first, then write
-   `{"title": "...", "description": "..."}` to a file and run:
+   `{"title": "...", "description": "..."}` to a temporary file outside the repository (`mktemp`), run
+   this, and delete the file:
 
    ```bash
    python3 <gh-switch>/scripts/gitlab_api.py --cwd <repo> --method PUT --input <file.json> \

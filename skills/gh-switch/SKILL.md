@@ -76,7 +76,8 @@ Tokens stay out of this workflow. Do not run `gh auth token` except as the comma
 substitution that `--no-switch` prints, inside the same `gh` command (or through `--exec`, which
 keeps the token inside the helper), and never assign its
 output to a shell variable, a list, or a loop item; do not pass
-`--show-token` (`--exec` refuses both), and do not print the environment or the contents of `.env/.env`. The helper reads
+`--show-token` (`--exec` refuses both, but it does not see what an alias or an extension prints: never run
+one that prints a token), and do not print the environment or the contents of `.env/.env`. The helper reads
 GITLAB_TOKEN itself: never put it on a command line, in your session's environment, or in
 your output.
 
@@ -249,14 +250,14 @@ again before it ("before every later one" above).
 | 0 | `gh-switch: nothing to migrate for <main checkout>/` | `.env/.env` of that project has no `GH_ACC` or `GL_ACC` line; the line names the project `--migrate` worked on |
 | 0 | `gh-switch: unrecognized GitHub remote; account unchanged` | Tell the user the helper could not identify a GitHub repository. Reads use the active account. For a write, select a known remote explicitly or ask for the account if still unclear. |
 | 0 | `gh-switch: no project config for this target; account unchanged`, optionally followed by `(SSH alias <name> did not resolve to a host ...)` | Tell the user, then run a command that reads as is; do not run one that writes. An SSH alias that `ssh -G` could not resolve, or that resolves to itself, counts as not GitHub; the suffix names it (a plain dotless name only) and asks to check `ssh -G <alias>` and the `Include` and `Match` entries of the SSH config, which the helper cannot read. Say so; do not guess the account from the alias |
-| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or a write command whose account was not checked (`--write`, `--exec`): an unclear account, a repository outside the project or one the helper cannot tell (`--account`), no Git project, another host | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
+| 2 | `accounts.md` malformed, unreadable or unsafe (symlink, other owner), `HOME` unusable, no confirmed GitLab address or `GL_ACC` row, a remote that does not match the address, a bad `gitlab-hosts.md`, an unsupported GitLab call (nothing was sent), remotes, account or token changed during the GitLab check (the requested call was not sent), a migration conflict, `.env/.env` unreadable, `GITLAB_TOKEN` missing or malformed, or a write command whose account was not checked (`--write`, `--exec`): an unclear account, a repository outside the project or one the helper cannot tell (`--account`), no Git project, another host | Report the message; do not run the command until the user fixes the file or the row. After `--exec`, these codes come from the helper only when it printed an error and started no `gh`; the line `gh-switch: running gh as <login>` (or `running gh under the active account`) marks that `gh` was started, and its exit code is then passed through (the 2 and 4 of `gh` itself are not these) |
 | 3 | The account is not logged in | Suggest `gh auth login --hostname github.com` for that account; do not log in yourself and do not run the command |
 | 4 | `GH_TOKEN` or `GITHUB_TOKEN` in the session environment overrides stored accounts | Report the conflict; do not run the command until the user removes the override or confirms the current credentials. A prefix on a single `gh` command is not in the helper's environment and never causes this |
 | 5 | `gh` missing or too old, unreadable state or Git remotes (also in the github.com check, which no longer stays silent), or invalid stored credentials | Report the message; do not run the command |
 | 6 | Switch failed or not confirmed | Report it without claiming a switch; do not run the command |
 | 7 | `GITLAB_TOKEN belongs to <user>, expected <username>`, or GitLab rejected the token (401) | Report it; make no GitLab call until the user fixes the token or GL_ACC |
-| 8 | GitLab returned an HTTP error, a redirect, or an unusable reply; the line has the status | Report it; for a 403 or 404 do not try another account |
-| 9 | GitLab could not be reached, its certificate is not trusted, or the reply was cut | Report it; after a write the result may be unknown |
+| 8 | GitLab returned an HTTP error (its body is left out when it was cut), a redirect, or an unusable reply; the line has the status | Report it; for a 403 or 404 do not try another account |
+| 9 | GitLab could not be reached, its certificate is not trusted, or the reply to an accepted call was cut | Report it; after a write the result may be unknown |
 
 The helper's line is the whole report: do not repeat what `gh auth switch` printed.
 Switching is this skill's authority, not a side effect to apologize for: do not warn the

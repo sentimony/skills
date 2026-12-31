@@ -12,8 +12,9 @@ hand (mode 0600) and this module only reads: "<main checkout>/ | API=https://<ho
 plus "<main checkout>/ | SSH_HOST=<name>" for an SSH host or alias that differs from the API host.
 Every remote of the project must match it before the token is read and again before each request.
 The response body, also of an HTTP error, goes to stdout, the status and errors to stderr, both with the token masked.
-Exit codes: 0 success, 2 refused and nothing sent, 5 unreadable Git state, 7 token rejected or of
-another account, 8 HTTP error, 9 no usable reply (for a write the result is unknown).
+Exit codes: 0 success, 2 refused before the requested call (with --all-pages, before its next page), 5 unreadable
+Git state, 7 token rejected or of another account, 8 HTTP error, also when its body was cut, 9 no usable reply
+(for a write the result is unknown).
 """
 
 import argparse
@@ -468,6 +469,8 @@ def query_pair(text):
     key, separator, value = text.partition("=")
     if not separator or not key or key.lower() in TOKEN_PARAMS:
         raise argparse.ArgumentTypeError("expected KEY=VALUE without a token parameter")
+    if any("\ud800" <= char <= "\udfff" for char in text):
+        raise argparse.ArgumentTypeError("expected text in UTF-8")
     return key, value
 
 
