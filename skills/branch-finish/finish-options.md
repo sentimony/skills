@@ -104,14 +104,15 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
    PR number, base, head repository, head branch and full head SHA against fresh forge data.
    Stop on missing or changed identity. Read the title and body from the same JSON response.
    Write the body to a private temporary file and remove it afterwards. Use the already
-   authorized account and repository. Every host must apply all `squash_args` checks and construct the same argument vector.
-   Reject titles without a visible character, titles over 72 Unicode code points and any title
-   containing Unicode categories Cc, Cs, Zl or Zp or a character with the Unicode
-   `Bidi_Control` property. A visible character is a letter, number, punctuation mark or
-   symbol other than the empty glyphs U+115F, U+1160, U+2800, U+3164 and U+FFA0. The limit
-   applies to the PR title itself, without any `(#<n>)` suffix on the final commit subject.
-   Pass `--subject=<title>` as one argument without a shell, preserving the exact title. Hosts
-   without Python must implement these same checks and arguments or stop.
+   authorized account and repository. Every host must apply all `squash_args` checks and
+   construct the same argument vector. Reject titles without a visible character, titles over
+   72 Unicode code points and any title containing Unicode categories Cc, Cs, Zl or Zp or a
+   character with the Unicode `Bidi_Control` property. A visible character is a letter,
+   number, punctuation mark or symbol other than the empty glyphs U+115F, U+1160, U+2800,
+   U+3164 and U+FFA0. The limit applies to the PR title itself, without any `(#<n>)` suffix on
+   the final commit subject. Pass `--subject=<title>` as one argument without a shell,
+   preserving the exact title. Hosts without Python must implement these same checks and
+   arguments or stop.
    In a Python host load `scripts/finish_policy.py` from this trusted installation as
    `policy`. With trusted identifiers and a checked body file:
 
