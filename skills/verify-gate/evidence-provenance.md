@@ -40,11 +40,10 @@ Inspect staged, unstaged, and untracked state independently:
 git rev-parse --show-toplevel
 git branch --show-current
 git rev-parse HEAD
-git status --short --branch --untracked-files=all
-git diff --cached --name-status
-git diff --name-status
-git ls-files --others --exclude-standard
 ```
+
+Obtain path lists and change content through [safe-diff.md](safe-diff.md), not raw
+status, name or stat output. Its untracked list helps select files for a second run.
 
 A verification of a branch carries over to the commit that merges it without a new run only
 when `git rev-parse <merge>^{tree}` equals the verified tree; any other tree needs a new run.
@@ -55,25 +54,25 @@ A detached HEAD is an identity to record. Then distinguish:
 | State | Identity needed |
 | --- | --- |
 | Committed content | Resolved base and HEAD, or the exact selected commits |
-| Staged changes | Exact cached patch bytes and their digest |
-| Unstaged changes | Exact unstaged patch bytes and their digest |
-| Combined tracked changes | Exact HEAD-to-working-tree patch bytes and their digest |
-| Selected untracked files | Explicit paths and digests of their actual contents |
+| Staged changes | The staged channel and its available safe fingerprints |
+| Unstaged changes | The unstaged channel and its available safe fingerprints |
+| Combined tracked changes | Both tracked channels and their available safe fingerprints |
+| Selected untracked files | Selected paths and their available safe fingerprints |
 | Other relevant inputs | Applicable ignored config, generated inputs, submodules, runtime, and dependency identity |
 
-Read-only patch forms for fingerprinting are:
-
-```bash
-git diff --cached --binary --no-ext-diff --no-textconv
-git diff --binary --no-ext-diff --no-textconv
-git diff HEAD --binary --no-ext-diff --no-textconv
-```
-
-Hash their exact byte output without normalization, recording the digest algorithm.
-Digest selected untracked files individually, including path and executable mode where
-relevant. Track symlink targets and relevant submodule revisions or dirty state explicitly.
-An unchanged status listing is insufficient: file contents can change while status remains
-the same. Recompute the relevant fingerprints after checks and before the verdict.
+Use only the identity and fingerprints the local scan is permitted to disclose. Do not
+print or record a digest of raw sensitive or ambiguous content, including a raw patch or
+selected-file digest: it can confirm a guessed value. The scan withholds such fingerprints
+and records a gap. This rule governs evidence used or recorded by `verify-gate`, including
+when it follows `request-review` or `received-review`. Those skills' raw-hash recipes
+identify their review targets; do not copy their raw sensitive or ambiguous digests into
+the gate. If the gate cannot safely identify an input, record the gap and route it to the
+review owner. Preserve the available identity and the gap; a hidden fingerprint does
+not prove stability and prevents a full PASS for a claim depending on that input. Track
+relevant executable modes, symlink targets and submodule revisions or dirty state without
+revealing sensitive content. An unchanged status listing is insufficient: file contents
+can change while status remains the same. Recheck available safe fingerprints after checks
+and before the verdict; report a gap when the relevant input cannot be reidentified safely.
 
 Use ephemeral evidence or an existing workflow record. Fingerprinting creates no new
 verification directory and does not require staging, stashing, committing, or discarding
@@ -91,7 +90,7 @@ discovered in the project; the placeholders are not commands to execute.
 ```text
 Verdict: <PASS | FAIL | INCOMPLETE VERIFICATION | BLOCKED>
 Claims: <proposed completion claims and acceptance boundary>
-Tree: <worktree, branch, base if applicable, HEAD, patch and selected-file fingerprints>
+Tree: <worktree, branch, base if applicable, HEAD, available safe fingerprints and gaps>
 Captured: <time and relevant environment; only when the claim depends on time or environment state>
 
 Unit tests
@@ -156,23 +155,13 @@ remains useful even when the whole claim set is incomplete or blocked.
 
 ## Deterministic scope inspection
 
-Resolve expected scope from the request, plan, and accepted supporting changes. Inspect:
-
-```bash
-git status --short --branch --untracked-files=all
-git diff --stat
-git diff --name-only
-git diff --cached --stat
-git diff --cached --name-only
-git ls-files --others --exclude-standard
-```
-
-For a branch target, also inspect `git diff --stat <resolved-base> HEAD` and
-`git diff --name-only <resolved-base> HEAD`, replacing the placeholder with the verified
-base. For relevant submodules or ignored inputs, inspect their own current state. File
-lists establish coverage, not content quality: read the actual diffs and selected new
-files, checking debug logs, temporary files, generated artifacts, secrets, unrelated
-edits, and accidental dependency changes. Inspect potential secrets without printing them.
+Resolve expected scope from the request, plan, and accepted supporting changes. Obtain
+the staged, unstaged, base-to-HEAD and selected untracked paths from the local scan.
+For relevant submodules or ignored inputs, inspect their own current state. File
+lists establish coverage, not content quality: inspect the sanitized diffs and selected
+new files using [safe-diff.md](safe-diff.md), checking debug logs, temporary files,
+generated artifacts, secrets, unrelated edits, and accidental dependency changes.
+Inspect potential secrets without printing them.
 
 An unexpected file is a signal requiring explanation rather than an automatic failure.
 Classify it as justified support, pre-existing unrelated work, an unintended change, or

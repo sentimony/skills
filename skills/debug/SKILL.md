@@ -2,7 +2,7 @@
 name: debug
 description: Root-cause-first investigation of unexpected technical behavior. Use when investigating bugs, regressions, failing tests, build or integration failures, flaky behavior or performance anomalies.
 metadata:
-  version: "0.0.26"
+  version: "0.0.27"
 license: MIT
 ---
 

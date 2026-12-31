@@ -8,16 +8,17 @@ Forked 2026-07-04 by Ihor Orlovskyi.
 
 Modifications relative to upstream (notice per Apache-2.0 §4(b)):
 
-- `scripts/with_server.py`: server output goes to log files instead of unread
-  PIPEs (which deadlock the server at ~64KB); process-group cleanup via
-  `start_new_session` + `killpg` with SIGTERM → SIGKILL escalation; preflight
-  check that ports are free; startup failures include the server log tail;
-  documented as POSIX-only.
-- Waiting strategy: `domcontentloaded` + short-timeout `wait_for_function`
+1. `scripts/with_server.py`: server and automation output go to DEVNULL; process-group
+  cleanup via `start_new_session` + `killpg` with SIGTERM → SIGKILL escalation; preflight
+  check that ports are free; startup failure reports the exit code or timeout without
+  log content; documented as POSIX-only.
+2. Waiting strategy: `domcontentloaded` + short-timeout `wait_for_function`
   with a text-free-page fallback, replacing `networkidle` (which never settles
   with HMR websockets).
-- `SKILL.md`: SPDX license id, "Use when..." description, deduplicated
-  sections, console + pageerror capture in the main example.
-- Examples: portable `/tmp` output paths, `pageerror` handler, concrete-state
-  waits instead of fixed timeouts.
-- Typo fix: "abslutely" → "absolutely".
+3. `SKILL.md`: SPDX license id, "Use when..." description, deduplicated
+  sections, fixed labels for console and page-error events, and local sanitization
+  or omission of sensitive captures.
+4. Examples: fixed event labels and element counts instead of raw page data, screenshots
+  omitted unless proven safe, manual sign-in in a fresh browser, and concrete-state waits.
+5. Typo fix: "abslutely" → "absolutely".
+6. Synthetic-secret fixtures and tests exercise output omission and checkpoint handling.
