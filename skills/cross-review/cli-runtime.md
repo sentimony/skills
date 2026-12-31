@@ -28,8 +28,12 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
 
 1. Before printing, copying or writing a brief, check the trusted host policy.
    Pass its explicit JSON with `--host-context FILE` on run or resume. The runner also
-   checks the launcher's saved host.json for this repository and rechecks inherited
-   policy on continuation. A required `require_mcp_isolation: true`, unreadable
+   checks the launcher's saved host.json for this repository when present. A
+   missing file (including a changed launcher layout) means no saved-policy check.
+   Always supply the explicit trusted policy when one applies. Continuations
+   recheck the inherited file. The resolved path must stay the same, even when
+   both policies allow the run. A missing inherited file or a different path
+   stops continuation with a gap. A required `require_mcp_isolation: true`, unreadable
    policy or upstream `UNAVAILABLE` is a coverage gap. Stop here, including before
    switching directory. Never retry through another agent or a direct CLI. No
    isolation attestation is made.
@@ -44,7 +48,7 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
    send binary data. Name the coverage gap.
 3. The filter returns only byte count and a pattern result. A hit, failure or
    uncertain classification stops that handoff. A clean result is heuristic.
-   Opaque values, custom formats, encoded data and indirect reads still need host
+   Short, dotted or delimiter-split values, custom formats, encoded data and indirect reads still need host
    scrutiny. The runner checks declared inputs again before launch. It cannot
    enumerate arbitrary references or guarantee filesystem confinement. Freeze
    inputs through review. If any sensitive original could be reopened (including

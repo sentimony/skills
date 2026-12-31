@@ -1984,7 +1984,7 @@ def _create_private_file(path: Path) -> int:
     return fd
 
 
-def _read_brief(brief: Path) -> bytes:
+def _read_brief(brief: Path, label="brief") -> bytes:
     try:
         data = Path(brief).read_bytes()
     except OSError as exc:
@@ -1993,7 +1993,7 @@ def _read_brief(brief: Path) -> bytes:
         data.decode("utf-8")
     except UnicodeDecodeError:
         raise CrossReviewError(EXIT_INVALID_INPUT, "brief is not valid UTF-8: %s" % brief)
-    _screen(data)
+    _screen(data, label)
     return data
 
 
@@ -2574,7 +2574,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                     % ("; it has: %s" % ", ".join(previous_ids) if previous_ids else ""))
             disposition_text = "none: the previous round had no findings"
         else:
-            disposition_text = _read_brief(dispositions).decode("utf-8")
+            disposition_text = _read_brief(dispositions, "dispositions").decode("utf-8")
             if not disposition_text.strip():
                 raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
             for warning in validate_dispositions(disposition_text, previous_ids):

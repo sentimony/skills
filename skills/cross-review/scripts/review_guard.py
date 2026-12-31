@@ -9,13 +9,13 @@ from pathlib import Path
 BINARY = re.compile(rb"(?m)^(?:GIT binary patch|Binary files .* differ)\r?$")
 SHAPE = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\s+[A-Za-z0-9+/]{8,}"
-    r"|(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[\w-]{12,}"
+    r"|(?:gh[pousr]_|github_pat_|glpat-|\bsk-|\bsk_(?:live|test)_)[\w-]{12,}"
     r"|(?:AKIA|ASIA)[A-Z2-7]{16}|AIza[\w-]{35}|npm_[A-Za-z0-9]{36}"
     r"|xox[bp]-\d+-\d+-[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}")
 FIELD = re.compile(
     r"""(?ix)(?:
     (?:token|secret(?:[_-]?(?:key|value))?|private[_-]?key|password|passwd|passphrase|
-       credentials?|pwd|api[_-]?key|access[_-]?key|
+       credentials?|pwd|(?<![a-z])pass|(?:api|access|encryption|signing|hmac|session|master)[_-]?key|
        authorization|cookie)(?:\\?["'])?[ \t]*(?:=[ \t]*|:\s*)
     |--(?:password|token|secret|api-key|access-token)\s+
     |\bauthorization(?:\\?["'])?[ \t]*[:=]\s*["']?(?:bearer|basic)\s+

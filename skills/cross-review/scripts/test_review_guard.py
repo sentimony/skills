@@ -166,6 +166,10 @@ secret_key: SecretStr
         alias.symlink_to(policy)
         first, _ = self.run_codex(host_context=policy)
         cr.resume_review(first, "why?", self.env, host_context=alias)
+        other = self.home / "other"
+        other.write_text("{}")
+        with self.assertRaisesRegex(cr.CrossReviewError, "changed host context"):
+            cr.resume_review(first, "why?", self.env, host_context=other)
         policy.unlink()
         with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
             cr.resume_review(first, "why?", self.env)
@@ -173,11 +177,44 @@ secret_key: SecretStr
     def test_layout_and_additional_names(self):
         expected = self.home / ".sentimony/cross-agent/cross-agent/a-b-bfad3989c7b6/host.json"
         self.assertEqual(review_guard.stored_context("/fixture/a b"), expected)
-        for name in ("SECRET_KEY", "PRIVATE_KEY", "secretValue"):
+        for prefix in ("sk_live_", "sk_test_"):
+            self.assertTrue(review_guard.gap((prefix + contract.gen(prefix, contract.ALNUM, 32)).encode()))
+        for name in ("SECRET_KEY", "PRIVATE_KEY", "secretValue", "PASS", "DB_PASS",
+                     "ENCRYPTION_KEY", "SIGNING_KEY", "HMAC_KEY", "session_key", "masterKey"):
             self.assertTrue(review_guard.gap((name + "=" + contract.gen(name, contract.ALNUM, 43)).encode()))
             self.assertIsNone(review_guard.gap((name + " = settings.config.value").encode()))
         with self.assertRaisesRegex(cr.CrossReviewError, "reviewer output retained locally"):
             cr._screen(b"\0", "reviewer output retained locally")
+
+    def test_cli_workspace_mismatch_and_disposition_label(self):
+        run, _ = self.run_codex()
+        policy = self.home / "other"
+        policy.write_text(json.dumps({"workspace": str(self.home)}))
+        self.assertEqual(review_guard.host_gap(policy, self.repo), "wrong host workspace")
+        with patch.object(cr, "_require_cli") as launch:
+            for args in (["run", "-a", "codex", "--repo", str(self.repo), "--brief", str(self.brief)],
+                         ["resume", "--run-dir", str(run), "--prompt", "why?"]):
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    code = cr._main(args + ["--host-context", str(policy)], self.env)
+                self.assertEqual(code, cr.EXIT_INVALID_INPUT)
+                self.assertIn("UNAVAILABLE", err.getvalue())
+            policy.write_bytes(b"\0")
+            with self.assertRaisesRegex(cr.CrossReviewError, "binary in dispositions"):
+                self.run_codex(followup=run, dispositions=policy)
+            self.assertFalse(launch.called)
+
+    def test_checkout_link_outside_or_to_exclusion(self):
+        link = self.repo / "selected"
+        info = {"kind": "tree", "commit": "fixture", "files": ["selected"]}
+        for path in (self.home / "other", self.repo / ".env.fixture"):
+            path.write_text("fixture")
+            link.symlink_to(path)
+            with patch.object(cr, "_git_bytes", return_value=b""), patch.object(cr, "_require_cli") as launch:
+                with self.assertRaisesRegex(cr.CrossReviewError, "indirect or special file"):
+                    cr._screen_target(self.repo, info)
+                self.assertFalse(launch.called)
+            link.unlink()
 
     def test_invalid_resume_inputs(self):
         first, _ = self.run_codex()
