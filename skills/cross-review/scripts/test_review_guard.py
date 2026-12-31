@@ -110,6 +110,16 @@ secret_key: SecretStr
         git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
             "commit", "-q", "-m", "fixture")
         self.run_codex(target=["tree", "HEAD"], excludes=["excluded"])
+        read = Path.read_bytes
+        def denied(path):
+            if path == example:
+                raise PermissionError
+            return read(path)
+        with patch.object(Path, "read_bytes", denied), patch.object(cr, "_require_cli") as launch:
+            with self.assertRaisesRegex(cr.CrossReviewError, "review gap") as err:
+                self.run_codex(target=["tree", "HEAD"], excludes=["excluded"])
+            self.assertEqual(err.exception.code, cr.EXIT_INVALID_INPUT)
+            self.assertFalse(launch.called)
         example.write_bytes(b"\0")
         for target in (["tree", "HEAD"], ["working-tree"]):
             with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):

@@ -590,7 +590,9 @@ def _screen_target(repo, info):
     # This is a separate access check, never a substitute for the snapshot.
     for name in names:
         path = repo / name
-        if not path.exists() and not path.is_symlink():
+        try:
+            path.lstat()
+        except FileNotFoundError:
             continue
         resolved = path.resolve()
         if (not resolved.is_file() or repo not in resolved.parents
@@ -2521,7 +2523,10 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         extra["materials"] = material_list
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref, excludes=excludes)
-        _screen_target(repo, info)
+        try:
+            _screen_target(repo, info)
+        except (OSError, RuntimeError) as exc:
+            raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unreadable selected file") from exc
         warning = range_base_warning(repo, info)
         if warning:
             print("cross-review: %s" % warning, file=sys.stderr)
@@ -2652,7 +2657,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         if target:
             _screen_target(Path(meta["repo"]), compute_target(
                 Path(meta["repo"]), target["kind"], target.get("ref"), meta.get("excludes", ())))
-    except (CrossReviewError, OSError) as exc:
+    except (CrossReviewError, OSError, RuntimeError) as exc:
         raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot recheck prior inputs") from exc
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])
