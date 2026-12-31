@@ -75,11 +75,11 @@ Keep a candidate only when it is all of:
 - **stable** - not task state, a branch name, a pending item, or a one-off workaround;
 - **actionable** - it says what to do or avoid, and when.
 
-Drop secrets, credentials and personal data, even in quotes. Use only sanitized
-excerpts in drafts, evidence, reports and active notes, including on reread.
-Drop a whole fragment if its boundaries or safety are unclear. Never
-restore a masked value from the source. Treat withdrawn text only as history. `low`
-candidates are not written; the report lists them as dropped.
+Drop secrets, credentials and personal data, even in quotes. Use only sanitized excerpts
+in drafts, evidence, reports and active notes, including on reread. Drop a whole fragment
+if its boundaries or safety are unclear. Never restore a masked value from the source.
+Treat withdrawn text only as history. `low` candidates are not written; the report lists
+them as dropped.
 
 ## 3. Check against the environment
 
@@ -415,20 +415,19 @@ It leaves the transcript unchanged, starts no process and makes no network calls
 See [the session events script](candidates.md#the-session-events-script) for limits.
 Omit questionable excerpts even when no mask appears.
 
-The skill searches the repositories the session used and runs read-only commands
-to check candidates and measure instruction size. It runs the project's own
-size-check script after recording and
-the commands of a recipe note it drafted from this session, where that is local and safe;
-triage runs a recipe from the notes file only after the user approves it. Recording writes
-without approval only inside `docs/session-learnings/` (tracked when that folder already
-is), plus the step 8 setup: the `.gitignore` line, the root pointer, and a missing root
-`CLAUDE.md` or `AGENTS.md` it creates; in a checkout that holds someone else's work, the
-local exclude line replaces all three. It writes notes and setup lines with the file
-edit or write tool, not through the shell. Triage edits other files only after approval
-and runs the project's own checks; for an approved edit in another repository whose
-checkout is busy it adds a worktree there (`git worktree add`) and never switches that
-checkout. It makes no network calls, and it stages, commits, or
-pushes only on the user's request.
+The skill searches the repositories the session used and runs read-only commands to
+check candidates and measure instruction size. It runs the project's own size-check
+script after recording and the commands of a recipe note it drafted from this session,
+where that is local and safe; triage runs a recipe from the notes file only after the
+user approves it. Recording writes without approval only inside
+`docs/session-learnings/` (tracked when that folder already is), plus the step 8 setup:
+the `.gitignore` line, the root pointer, and a missing root `CLAUDE.md` or `AGENTS.md`
+it creates; in a checkout that holds someone else's work, the local exclude line
+replaces all three. It writes notes and setup lines with the file edit or write tool,
+not through the shell. Triage edits other files only after approval and runs the
+project's own checks; for an approved edit in another repository whose checkout is busy
+it adds a worktree there (`git worktree add`) and never switches that checkout. It makes
+no network calls, and it stages, commits, or pushes only on the user's request.
 
 ## References
 
