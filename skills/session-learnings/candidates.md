@@ -36,10 +36,23 @@ Target: <file and section>
 transcript and prints bounded excerpts. It masks recognized credential fields,
 headers, URL credentials, signed parameters, common token shapes and private keys
 before truncation. Skip ambiguous fragments and personal data in every destination.
-This heuristic can miss compound names such as `tokenValue`, unfamiliar token
-prefixes, and values split across records. It supports simple delimited values.
-Skip formatted or interpolated headers, computed values, nested escapes and
-multiline literals if the boundaries are uncertain. The script makes no network
+
+1. The filter recognizes simple delimited values. It can miss `tokenValue`,
+   `API_KEYS`, `PASSWORD2`, unfamiliar token prefixes, proxy credentials, short
+   tokens used as usernames with a nonempty password and values split across records.
+2. Omit sensitive values from indexed assignments, argument arrays and unfamiliar
+   flags. Skip formatted or interpolated headers, computed values, nested escapes
+   and multiline literals when their boundaries are uncertain.
+3. In free text, ambiguous assignments and lists after credential labels can hide
+   the remaining prose. To cover compound credential names, the filter also
+   masks some harmless values such as `sort_key=title` and `key=len`. Preserve
+   the useful context by paraphrasing the operation without the masked value.
+4. Bash retains commands after simple, flat assignments.
+   Heredocs, nested substitutions, escapes and multiline scripts can hide the
+   remaining command. Combining `printf` formatting and a credential field can
+   hide an entire fragment, even across commands.
+
+The script makes no network
 call, starts no process and writes no transcript data. It finds the transcript by the
 session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (both resolving is ambiguous: both
 are listed, exit 3), else by the one transcript of the working directory touched in the last

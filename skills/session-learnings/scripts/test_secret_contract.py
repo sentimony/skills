@@ -5,6 +5,13 @@ import synthetic_contract as contract
 
 
 class ContractTests(unittest.TestCase):
+    def test_isolated_cli(self):
+        import subprocess
+        import sys
+        result = subprocess.run([sys.executable, "-I", "-B", events.__file__, "--help"],
+                                capture_output=True, check=True)
+        self.assertIn(b"--transcript", result.stdout)
+
     def test_boundaries(self):
         value = contract.fmt("opaque")
         for i, template in enumerate((
@@ -186,8 +193,8 @@ class ContractTests(unittest.TestCase):
                 _, text, value = contract.cut_case(width)
                 self.assertTrue(text.index(value) < width < len(text))
                 excerpt = events._excerpt(text, width)
-                self.assertNotIn(value[:8], excerpt)
-                self.assertIn("<redacted", excerpt)
+                self.assertFalse(value[:8] in excerpt, width)
+                self.assertTrue("<redacted" in excerpt, width)
 
     def test_many_assignments(self):
         text = "API_KEY=x\n" * 10000
@@ -203,9 +210,159 @@ class ContractTests(unittest.TestCase):
         for text in ('{"password": "%s" % "{V}"}', '{"Authorization": "Basic %s" % "{V}"}'):
             self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value)), value))
 
+    def test_unquoted_passphrases(self):
+        value = contract.gen("phrase", contract.ALNUM, 32)
+        for name in ("passphrase", "PASSWORD", "api_token"):
+            out = events._redact(name + "=first second " + value + "\nError: details")
+            self.assertTrue("Error: details" in out and not contract.leaks(out, value))
+
+    def test_credentials_in_user_position(self):
+        value = contract.gen("user-position", contract.ALNUM, 32)
+        for i, cmd in enumerate(('curl -u {V}: https://h', 'curl -u "{V}:" https://h',
+                                 'curl --user={V}:x-oauth-basic https://h',
+                                 'curl -su {V}:', 'curl -u "{V}:password" https://h',
+                                 'https://{V}:x-oauth-basic@h/repo', 'https://{V}:@h/repo',
+                                 'https://{V}:password@h/repo')):
+            out = events._redact(cmd.replace('{V}', value))
+            self.assertFalse(contract.leaks(out, value), i)
+            if 'https://' in cmd:
+                self.assertTrue('https://' in out, i)
+
+    def test_shell_evidence(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from test_session_events import call, result
+
+        value = contract.gen("shell", contract.ALNUM, 32)
+        for i, (source, expected) in enumerate((
+                ('API_KEY={V} npm run build', 'npm run build'),
+                ('tool --token={V} publish --tag x', 'publish --tag x'),
+                ('curl -H "Authorization: Bearer {V}" -X POST https://h/x', '-X POST https://h/x'),
+                ("curl -H 'Authorization: Basic {V}' \\\n  -X GET https://h/x", '-X GET https://h/x'))):
+            command = source.replace('{V}', value)
+            rows = [call('f', command, '1'), result('f', 'Exit code 1', '2', is_error=True),
+                    call('s', command + ' --retry', '3'), result('s', 'ok', '4')]
+            out = StringIO()
+            with redirect_stdout(out):
+                events.print_events(events.collect(rows, 0), 10)
+                events.print_around(rows, 1, 0)
+            self.assertFalse(contract.leaks(out.getvalue(), value), i)
+            self.assertEqual(out.getvalue().count(expected), 3, i)
+
+    def test_ambiguous_prose(self):
+        self.assertIn("Use pnpm.", events._redact("Reject the Bearer token if expired. Use pnpm."))
+        self.assertNotIn("private", events._redact("Fix the key:\n- private"))
+
+    def test_shell_words(self):
+        value = contract.gen("shellword", contract.ALNUM, 32)
+        for text, kept in (('docker run -e "DB_PASSWORD=first {V}" img', 'img'),
+                           ('curl -H "Authorization: Bearer $TOKEN" -X POST https://h/x', '-X POST'),
+                           ('curl -H "Cookie: s={V}" https://h/x', 'https://h/x'),
+                           ('API_KEY=$API_KEY python x.py', 'python x.py'),
+                           ('TOKEN=$(gh auth token) cmd', 'cmd'),
+                           ('export API_KEY={V}; npm run build', 'npm run build'),
+                           ('cat <<EOF\nPASSPHRASE=correct horse {V}\nEOF', 'cat')):
+            out = events._redact(text.replace('{V}', value), shell=True)
+            self.assertTrue(kept in out and not contract.leaks(out, value))
+        for word in ('and', 'or'):
+            self.assertIn('Use pnpm.', events._redact('The Bearer token ' + word + ' the cookie. Use pnpm.'))
+
+    def test_bearer_token_label(self):
+        value = contract.gen("label", contract.ALNUM, 32)
+        for shell in (False, True):
+            for label in ("Bearer token ", "BEARER TOKEN\t", "Bearer token\n"):
+                for quoted in (value, '"' + value + '"'):
+                    out = events._redact("Use the " + label + quoted + " for staging", shell=shell)
+                    self.assertFalse(contract.leaks(out, value))
+                    self.assertTrue("for staging" in out, "bearer label")
+
+    def test_shell_fallback(self):
+        value = contract.gen("nested", contract.ALNUM, 32)
+        for text in ('TOKEN=\x60printf %s {V}\x60 cmd', 'API_TOKEN="$(get-token "first {V}")" cmd',
+                     'PASSWORD=$' + '{PASSWORD:-first {V}} cmd'):
+            self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value), shell=True), value))
+        for cmd in ("PWD=/app npm test", "OLDPWD=/dir npm test"):
+            self.assertEqual(events._redact(cmd, shell=True), cmd)
+        for cmd, kept in (("gh --token $TOKEN pr list", "pr list"),
+                          ("curl -u user:$PASS https://h/x", "https://h/x")):
+            self.assertIn(kept, events._redact(cmd, shell=True))
+
+    def test_quoted_parameters(self):
+        value = contract.gen("query", contract.ALNUM, 32)
+        for text, kept in (('curl "https://h/x?token={V}" -X POST', '-X POST'),
+                           ('GET "https://h/x?api_key={V}" failed\nError: 403', 'Error: 403'),
+                           ('curl -d "a=1&password={V}" https://h/x', 'https://h/x'),
+                           ('curl "https://h/x?token={V}&lang=uk" -X GET', '&lang=uk')):
+            for shell in (False, True):
+                out = events._redact(text.replace('{V}', value), shell=shell)
+                self.assertTrue(kept in out and not contract.leaks(out, value))
+
+    def test_ambiguous_url_parameters(self):
+        value = contract.gen("continued-url", contract.ALNUM, 32)
+        for shell in (False, True):
+            for text in ('requests.get("https://h/x?token=%s" % "{V}")',
+                         '"https://h/x?api_key={}".format("{V}")',
+                         '"https://h/x?token=prefix" + "{V}"',
+                         '"https://h/x?code=%s" % "{V}"',
+                         """curl -d 'a=1&password=ab"{V}' https://h/x"""):
+                self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value), shell=shell), value))
+            for text in ('GET https://h/x?api_key={V} 403 Forbidden', 'curl https://h/x?token={V} -X POST'):
+                out = events._redact(text.replace('{V}', value), shell=shell)
+                self.assertTrue(text.split()[-1] in out and not contract.leaks(out, value))
+
+    def test_parameter_container(self):
+        value = contract.gen("container", contract.ALNUM, 32)
+        for shell in (False, True):
+            for text in ('curl -d "a=1&password=first {V}" https://h/x',
+                         'requests.get("https://h/x?token=%s&lang=uk" % "{V}")',
+                         '"https://h/x?api_key={}&x=1".format("{V}")',
+                         '"https://h/x?code=%s&x=1" % "{V}"'):
+                self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value), shell=shell), value))
+            for text, kept in (('curl "https://h/x?token={V}" && npm test', 'npm test'),
+                               ('{"url":"https://h/x?token={V}","status":403}\nError: boom', 'Error: boom'),
+                               ('See https://youtu.be/x?t=90s and use pnpm', 'and use pnpm')):
+                out = events._redact(text.replace('{V}', value), shell=shell)
+                self.assertTrue(kept in out and not contract.leaks(out, value))
+
+    def test_opaque_form_and_request_lines(self):
+        value = contract.gen("body", contract.ALNUM, 32)
+        for text in ('curl -d "a=1&password=ab#{V}" https://h/x',
+                     'fmt.Sprintf("https://h/x?token=%s", "{V}")',
+                     'log.info("https://h/x?code=%s&x=1", "{V}")',
+                     'printf "https://h/x?token=%s" {V}'):
+            self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value)), value))
+        for text, kept in (('GET /x?api_key={V} 403 Forbidden\nError: boom', 'Error: boom'),
+                           ('"GET /cb?code={V} HTTP/1.1" 500', 'HTTP/1.1'),
+                           ("Don't call https://h/x?token={V} now, it isn't ready", "isn't ready")):
+            out = events._redact(text.replace('{V}', value))
+            self.assertTrue(kept in out and not contract.leaks(out, value))
+
+    def test_parameter_syntax(self):
+        value = contract.gen("format", contract.ALNUM, 32)
+        for text in ("printf 'API_KEY=%s' {V}", 'printf "password=%s" "{V}" | tool',
+                     '"https://h/cb?code=" + "{V}"', '"https://h/x?sig=" + "{V}"',
+                     'printf "https://h/x?token=%s" {V}'):
+            self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value), shell=True), value))
+        for text, kept in (('curl "https://h/x?token=$TOKEN" -X POST', '-X POST'),
+                           ('https://h/o?X-Amz-Credential={V}%2Fabc&x=1 403\nError: boom', 'Error: boom'),
+                           ('localhost:3000/cb?code={V} 403', '403'), ('https://h/?code=', '?code=')):
+            out = events._redact(text.replace('{V}', value), shell=True)
+            self.assertTrue(kept in out and not contract.leaks(out, value))
+
+    def test_operator_and_percent_boundaries(self):
+        value = contract.gen("operators", contract.ALNUM, 32)
+        for shell in (False, True):
+            for text in ('$u = "https://h/cb?code=" . "{V}";', '"https://h/x?token=abc" .. "{V}"'):
+                self.assertFalse(contract.leaks(events._redact(text.replace('{V}', value), shell=shell), value))
+        self.assertIn("npm run build", events._redact("DB_PASSWORD=p%40ss npm run build", shell=True))
+        self.assertTrue(events._redact("API_TOKEN=abc npm test && printf '%s' done", shell=True) == "<redacted>")
+        for text in ("-" * 50000, "a." * 25000, "." * 50000):
+            self.assertTrue(events._redact(text) == text)
+
     def test_output(self):
         contract.self_test()
         self.assertEqual(contract.run(events._redact, events.USER_WIDTH), [])
+        self.assertEqual(contract.run(lambda text: events._redact(text, shell=True), events.USER_WIDTH), [])
 
 
     def test_transcript_channels(self):
@@ -226,17 +383,9 @@ class ContractTests(unittest.TestCase):
                 events.print_around(rows, 5, 5)
             self.assertTrue("(rewound, 1 tool call after it)" in out.getvalue(), case)
             self.assertFalse(contract.leaks(out.getvalue(), value), case)
-            # Simulate file handoff. Agent-authored prose remains a manual check.
-            from pathlib import Path
-            from tempfile import TemporaryDirectory
+            # Agent-authored files and their rereads require manual verification.
             excerpt = events._excerpt(text, events.AROUND_WIDTH)
             self.assertFalse(contract.leaks(excerpt, value), case)
-            with TemporaryDirectory() as directory:
-                for name in ("draft.md", "evidence.md", "AGENTS.md"):
-                    path = Path(directory) / name
-                    path.write_text(excerpt, encoding="utf-8")
-                    excerpt = path.read_text(encoding="utf-8")
-                    self.assertFalse(contract.leaks(excerpt, value), case)
 
 
 if __name__ == "__main__":

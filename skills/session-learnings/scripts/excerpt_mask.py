@@ -15,10 +15,12 @@ FIELD = re.compile(r"""(?<![\w-])([\w-]+)(?:\\?["'])?[ \t]*(?::=|=>|={2,3}|[:=])
 CREDENTIAL = re.compile(
     r"(?:token|secret|password|passwd|passphrase|pass|pwd|credentials?|key|cookie|authorization)(?:$|[_-])", re.I)
 SPECIAL = re.compile(
-    r"""\bBearer\s+|--(?:token|password|passwd|secret|api-key|access-token)\s+"""
-    r"""|(?<!\S)(?:-[A-Za-z]*?u[ \t]*|--user[= \t]+)(?P<quote>["']?)[^\s:'"]*:""", re.I)
+    # In prose "token" can label the following credential. Keep ordinary conjunctions.
+    r"""\bBearer\s+(?:token\s+(?!(?:if|and|or)\b)(?=\S))?"""
+    r"""|--(?:token|password|passwd|secret|api-key|access-token)\s+"""
+    r"""|(?<!\S)(?:-[A-Za-z]*?u[ \t]*|--user[= \t]+)(?P<quote>["']?)(?P<user>[^\s:'"]*):""", re.I)
 SIGNED = re.compile(r"((?:[?&]|\\u0026)(?:amp;)?(?:t|code|sig|signature|X-(?:Amz|Goog)-(?:Signature|Credential))=)"
-                    r"""([^\s&#'"]+)""", re.I)
+                    r"""([^\s&'"]*)""", re.I)
 URI = re.compile(r"""(?<![\w+.-])([a-z][\w+.-]*://)(\S+)""", re.I)
 COOKIE = re.compile(r"""(\b(?:Set-)?Cookie[ \t]*:[ \t]*)([^\r\n]+)""", re.I)
 AUTH = re.compile(r"""(\bAuthorization[ \t]*[:=][ \t]*)((?:Bearer|Basic)[ \t]+)?([^\r\n]*)""", re.I)
@@ -50,6 +52,12 @@ def _auth(match):
     return match[1] + (match[2] or "") + MASK + (suffix[1] if suffix and match[2] else "")
 
 
+def _mask_user(user, password):
+    # Tokens are sometimes passed as usernames with a dummy password.
+    return (not password or password.lower() == "x-oauth-basic"
+            or not re.fullmatch(r"[A-Za-z_][\w.-]{0,14}", user))
+
+
 def _userinfo(match):
     uri = match[2]
     if "@" not in uri:
@@ -63,9 +71,10 @@ def _userinfo(match):
         return match[0]
     if re.fullmatch(r"[\w.-]+:\d+/@[\w.-]+/[\w./-]+", uri):
         return match[0]
-    simple = re.fullmatch(r"""([^\s:/@'"]*:)[\w.%+~=-]+(@[\w.-]+(?::\d+)?(?:[/?#].*)?)""", uri)
+    simple = re.fullmatch(r"""([^\s:/@'"]*):([\w.%+~=-]*)(@[\w.-]+(?::\d+)?(?:[/?#].*)?)""", uri)
     if simple and uri.count("@") == 1:
-        return match[1] + simple[1] + MASK + simple[2]
+        user = MASK if _mask_user(simple[1], simple[2]) else simple[1]
+        return match[1] + user + ":" + MASK + simple[3]
     return MASK
 
 
@@ -92,6 +101,7 @@ CONTINUATION = re.compile(
     r"""|[ \t]*(?:\r?\n[ \t]*)+(?:\|\||&&|\?|(?:or|and)\b|[+%*\\]|\.(?!\.?/)|/(?![\w.-])|["'])""")
 NEXT_ASSIGNMENT = re.compile(r"(?:[A-Za-z_]\w*=[ \t]*[^=\s]|(?:Error|Warning|Traceback):[ \t])")
 SHELL_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
+ASSIGNMENT_AFTER_SPACE = re.compile(r"[ \t]+[A-Za-z_]\w*=")
 SHELL_COMMAND = re.compile(r"[ \t]+(?:&&|\|\|)[ \t]+[A-Za-z_./][\w./-]*(?:\s|$)")
 TRACE = re.compile(r"(?m)^\+[ \t]+")
 HEADER_OPTION = re.compile(r"(?:-H|--header)[ \t]+")
@@ -109,13 +119,69 @@ def _closed(line):
         rest.count(left) <= rest.count(right) for left, right in ("()", "[]", "{}"))
 
 
-def _values(text, pattern, named=False):
+# Resume only after recognizing the whole URL or quoted form, including
+# any later parameters. A whitespace boundary is valid only for a bare URL.
+PARAM_CONTAINER = re.compile(
+    r"""(?<!\w)(?P<quote>["'])(?P<body>[^'"\r\n\\]*) (?P=quote)"""
+    r"""|(?<![\w+."'\\-])(?P<bare>(?:[a-z][\w+.-]*://|[\w.-]+:\d+/|/)[^\s'"]+)""", re.I | re.X)
+
+
+def _parameter_checker(text):
+    containers = iter(PARAM_CONTAINER.finditer(text))
+    current = next(containers, None)
+
+    def accepts(start, end):
+        nonlocal current
+        while current and current.end() <= start:
+            current = next(containers, None)
+        # A format placeholder can move the actual credential outside
+        # the URL. Only a plain literal is eligible for resuming output.
+        raw = text[start:end]
+        if (re.search(r"%(?![a-fA-F0-9]{2})|[{}\\]", raw)
+                or ("$" in raw and not re.fullmatch(r"\$[A-Za-z_]\w*", raw))):
+            return False
+        if not current or current.start() > start:
+            return end == len(text)
+        if current["bare"]:
+            return end <= current.end() and (current.end() == len(text) or text[current.end()].isspace())
+        request_tail = re.compile(r" HTTP/\d(?:\.\d)?").fullmatch(text, end, current.end("body"))
+        if end > current.end("body") or (end < current.end("body") and text[end] != "&" and not request_tail):
+            return False
+        tail = current.end()
+        if re.compile(r"[ \t]*\.").match(text, tail):
+            return False
+        if SHELL_COMMAND.match(text, tail):
+            return True
+        return (bool(re.compile(r"[\s,;)}\]]|$").match(text, tail))
+                and not CONTINUATION.match(text, tail))
+
+    return accepts
+
+
+def _signed(text):
     parts, cursor = [], 0
+    accepts = _parameter_checker(text)
+    for param in SIGNED.finditer(text):
+        if re.fullmatch(r"\d{1,3}", param[2]) or (param[1].endswith("t=") and re.fullmatch(r"\d{1,3}s", param[2])):
+            continue
+        if not param[2] and accepts(param.start(2), param.end()):
+            continue
+        parts.extend((text[cursor:param.start(2)], MASK))
+        cursor = param.end()
+        if not accepts(param.start(2), cursor):
+            return "".join(parts)
+    return "".join(parts) + text[cursor:]
+
+
+def _values(text, pattern, named=False, shell=False):
+    parts, cursor = [], 0
+    words = _shell_assignments(text) if shell and named else {}
     curl = None if named else re.search(r"\bcurl\b", text)
     traces = {m.end() for m in TRACE.finditer(text)} if named else set()
     headers = {m.end() for m in HEADER_OPTION.finditer(text)} if named else set()
     line_end = -1
     field_line_end = -1
+    accepts = _parameter_checker(text) if named else None
     for match in pattern.finditer(text):
         if match.start() < cursor:
             continue
@@ -126,11 +192,43 @@ def _values(text, pattern, named=False):
             if COOKIE.match(text, match.start()) or AUTH.match(text, match.start()):
                 continue
         start = match.end()
+        if named and name in ("PWD", "OLDPWD") and text.startswith("/", start):
+            continue
+        if named and match.start() and text[match.start() - 1] in "?&" and match[0].endswith("="):
+            param = re.compile(r"""[^\s&'"\\]+(?=[\s&'"]|$)""").match(text, start)
+            if param:
+                if not accepts(start, param.end()):
+                    return "".join(parts) + text[cursor:start] + MASK
+                parts.extend((text[cursor:start], MASK))
+                cursor = param.end()
+                continue
+        if start in words and text[start:words[start]] not in ("null", '""', "''"):
+            if re.search(r"%(?![a-fA-F0-9]{2})", text[start:words[start]]):
+                return "".join(parts) + text[cursor:start] + MASK
+            literal = QUOTED.fullmatch(text, start, words[start])
+            left, right = literal.span(2) if literal else (start, words[start])
+            parts.extend((text[cursor:left], MASK))
+            cursor = right
+            continue
         if named and match[0].rstrip().endswith("=="):
             if re.compile(r"[A-Za-z_]\w*(?:[):]|[ \t]*(?:\r?\n|$))").match(text, start):
                 continue
         if not named and match["quote"] is not None:
             if curl is None or curl.end() > match.start():
+                continue
+            password = re.compile(r"""[^\s'"]*""").match(text, start)[0]
+            if _mask_user(match["user"], password):
+                parts.extend((text[cursor:match.start("user")], MASK))
+                cursor = match.end("user")
+                if not password and not match["quote"]:
+                    parts.extend((":", MASK))
+                    cursor = start
+                    continue
+        if shell and not named and not match["quote"]:
+            variable = re.compile(r"\$[A-Za-z_]\w*(?=\s|;|$)").match(text, start)
+            if variable:
+                parts.extend((text[cursor:start], MASK))
+                cursor = variable.end()
                 continue
         if not named and text.startswith(MASK, start) and match[0].lower().startswith("bearer"):
             continue
@@ -152,8 +250,6 @@ def _values(text, pattern, named=False):
                 return MASK
             end = tail
         else:
-            if named and name in ("PWD", "OLDPWD") and text.startswith("/", start):
-                continue
             if start == len(text):
                 continue
             if named and match[0].rstrip().endswith(":"):
@@ -192,6 +288,11 @@ def _values(text, pattern, named=False):
                 trace = assignment and match.start() in traces
                 if match[0].startswith("--") and re.compile(r"[ \t]+\\\r?\n").match(text, value.end()):
                     command = True
+                if not named and match[0].lower().startswith("bearer") and value[0].lower() == "token":
+                    if re.compile(r"[ \t]+(?:if|and|or)\b").match(text, value.end()):
+                        parts.extend((text[cursor:start], MASK))
+                        cursor = value.end()
+                        continue
                 if not command and not trace and CONTINUATION.match(text, value.end()):
                     return "".join(parts) + text[cursor:start] + MASK
                 # Do not interpret arbitrary expression syntax after a first operand.
@@ -199,8 +300,9 @@ def _values(text, pattern, named=False):
                     if value.end() > line_end:
                         line_end = LINE.match(text, value.end()).end()
                         last_special = max(text.rfind(c, value.end(), line_end) for c in "'\"(\x60")
+                    more_words = plain and not ASSIGNMENT_AFTER_SPACE.match(text, value.end())
                     if (re.compile(r"[ \t]+[^ \t\r\n]").match(text, value.end())
-                            and (not assignment or last_special >= value.end())):
+                            and (not assignment or last_special >= value.end() or more_words)):
                         plain = quoted = None
             if value and command:
                 start, end = quoted.span(2) if quoted else plain.span()
@@ -235,7 +337,41 @@ def _values(text, pattern, named=False):
     return "".join(parts) + text[cursor:]
 
 
-def redact(text):
+SHELL_HEADER = re.compile(
+    r"""((?:-H[ \t]*|--header(?:=|[ \t]+))(["']))(?:Authorization|(?:Set-)?Cookie):"""
+    r"""[^"'\\\r\n]*\2(?=[\s;]|$)""", re.I)
+# Recognize only complete, flat words. Do not evaluate shell syntax. A quoted
+# argument is one unit, so an assignment embedded in code never starts a word.
+WORD = re.compile(r"""(?:[^ \t\r\n;'"\\$()]|'[^'\r\n]*'|"[^"\\\r\n]*"|\$\([^()'"\r\n\\]*\)|\$[\w{}]+)+""")
+SPACE = re.compile(r"[ \t;]+")
+ASSIGN = re.compile(r"(?:--[\w-]+|[A-Za-z_]\w*)=")
+
+
+def _shell_assignments(text):
+    if any(mark in text for mark in ("<<", "\n", "\r", "\\", "\x60", "$" + "{")):
+        return {}
+    if "$(" in text and ('"' in text or "'" in text):
+        return {}
+    ends = {}
+    pos = 0
+    while pos < len(text):
+        space = SPACE.match(text, pos)
+        if space:
+            pos = space.end()
+            continue
+        word = WORD.match(text, pos)
+        if not word or (word.end() < len(text) and text[word.end()] not in " \t;"):
+            return {}
+        end = word.end()
+        quoted = text[pos] in "\"'" and text[end - 1] == text[pos]
+        field = ASSIGN.match(text, pos + int(quoted))
+        if field and field.end() < end - int(quoted):
+            ends[field.end()] = end - int(quoted)
+        pos = end
+    return ends
+
+
+def redact(text, *, shell=False):
     if re.search(r"""\\{2,}["']""", text):
         if any(CREDENTIAL.search(m[1]) for m in FIELD.finditer(text.replace("\\", ""))):
             return MASK
@@ -250,6 +386,13 @@ def redact(text):
     if END.search(text, cursor):
         return MASK
     text = "".join(parts) + text[cursor:]
+    if shell and re.search(r"\bprintf\b", text) and "%" in text and (
+            SPECIAL.search(text) or HEADER.search(text)
+            or any(CREDENTIAL.search(field[1]) for field in FIELD.finditer(text))):
+        return MASK
+    if shell:
+        # Hide the delimited header before interpreting folded HTTP fields.
+        text = SHELL_HEADER.sub(lambda m: m[1] + MASK + m[2], text)
     # Folded headers form a single value even across multiple lines.
     parts, cursor = [], 0
     for header in HEADER.finditer(text):
@@ -266,8 +409,8 @@ def redact(text):
     text = "".join(parts) + text[cursor:]
     text = COOKIE.sub(_cookie, text)
     text = AUTH.sub(_auth, text)
-    text = SIGNED.sub(lambda m: m[0] if m[2].isdigit() and len(m[2]) <= 3 else m[1] + MASK, text)
+    text = _signed(text)
     text = URI.sub(_userinfo, text)
-    text = _values(text, SPECIAL)
-    text = _values(text, FIELD, named=True)
+    text = _values(text, SPECIAL, shell=shell)
+    text = _values(text, FIELD, named=True, shell=shell)
     return SHAPE.sub(MASK, text)

@@ -7,6 +7,7 @@ masked and every excerpt is bounded. No network call is made.
 """
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -15,7 +16,11 @@ import time
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
 
-from excerpt_mask import redact as _redact
+# Load the bundled filter even when isolated Python skips the script directory.
+_spec = importlib.util.spec_from_file_location("excerpt_mask", Path(__file__).resolve().with_name("excerpt_mask.py"))
+_mask = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_mask)
+_redact = _mask.redact
 
 EXIT_AMBIGUOUS = 3
 EXIT_NOT_FOUND = 4
@@ -41,9 +46,9 @@ EXIT_LINE_RE = re.compile(r"^(?:Exit code|Process exited with code)\s*:?\s*(\d+)
 EXIT_JSON_RE = re.compile(r"\"exit_code\"\s*:\s*(\d+)")
 
 
-def _excerpt(text: str, width: int) -> str:
+def _excerpt(text: str, width: int, *, shell=False) -> str:
     # Mask the whole value before trimming, so a cut never splits a secret.
-    return _bounded(_redact(text), width)
+    return _bounded(_redact(text, shell=shell), width)
 
 
 def _bounded(text: str, width: int) -> str:
@@ -364,6 +369,7 @@ def print_around(records: List[dict], target: int, context: int) -> None:
         content = _content(record)
         width = AROUND_WIDTH if n == target else NEIGHBOR_WIDTH
         parts = []
+        commands = set()
         if isinstance(content, str):
             parts.append("%s: %s" % (record.get("type"), content))
         elif isinstance(content, list):
@@ -375,6 +381,8 @@ def print_around(records: List[dict], target: int, context: int) -> None:
                 elif block.get("type") == "tool_use":
                     inp = block.get("input")
                     inp = inp if isinstance(inp, dict) else {}
+                    if block.get("name") == "Bash" and inp.get("command"):
+                        commands.add(len(parts))
                     parts.append("tool_use %s: %s" % (block.get("name"), inp.get("command")
                                                       or inp.get("file_path") or ""))
                 elif block.get("type") == "tool_result":
@@ -384,8 +392,8 @@ def print_around(records: List[dict], target: int, context: int) -> None:
         mark = ">>" if n == target else "  "
         print("%s #%d %s %s%s" % (mark, n, record.get("timestamp") or "",
                                   "(rewound) " if n in owners else "",
-                                  _bounded(" | ".join(_redact(HARNESS_BLOCK_RE.sub("", part))
-                                                      for part in parts), width)))
+                                  _bounded(" | ".join(_redact(HARNESS_BLOCK_RE.sub("", part), shell=i in commands)
+                                                      for i, part in enumerate(parts)), width)))
 
 
 def print_events(events: Dict[str, list], limit: int) -> None:
@@ -405,9 +413,9 @@ def print_events(events: Dict[str, list], limit: int) -> None:
         print("#%d %s %s" % (n, ts, _excerpt(text, FAIL_WIDTH)))
         if call:
             print("    call #%d %s: %s" % (call["n"], call["name"],
-                                          _excerpt(call["cmd"], COMMAND_WIDTH)))
+                                          _excerpt(call["cmd"], COMMAND_WIDTH, shell=call["name"] == "Bash")))
         if later:
-            print("    later #%d succeeded: %s" % (later["n"], _excerpt(later["cmd"], COMMAND_WIDTH)))
+            print("    later #%d succeeded: %s" % (later["n"], _excerpt(later["cmd"], COMMAND_WIDTH, shell=True)))
     compactions = cut(events["compactions"], "compactions")
     print("compactions: %d" % len(events["compactions"]))
     for n, ts, label in compactions:
