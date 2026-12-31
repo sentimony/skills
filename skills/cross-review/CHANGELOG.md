@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.32] - 2026-12-31 - [0.0.127]
+
+### Fixed
+
+1. Stop sensitive and binary handoffs before review, including short reviews and continuations. Require a separate sanitized set when originals could be reread. Report required MCP isolation as unavailable.
+
 ## [0.0.31] - 2026-12-28 - [0.0.127]
 
 ### Added

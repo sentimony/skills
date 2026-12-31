@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by another agent CLI, by default the opposite one (Codex or Claude Code). Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.31"
+  version: "0.0.32"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, agy, pi, or opencode) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[-a codex|claude-code|agy|pi|opencode] [-m <model>] [-e low|medium|high|xhigh] [--fast]"
@@ -141,8 +141,11 @@ reviewer's reads leave this machine for another vendor's API.
   Order matters: run `git diff --stat` and the pattern scan first, printing only path and
   line, and read the diff itself only afterwards, without the flagged lines. A full
   `git diff` shown first puts a secret literal into your transcript before the scan.
-- If material that may be sensitive is needed for a verdict, stop and agree the boundary
-  with the user. If no acceptable boundary exists, do not send the repository.
+- Never hand off raw sensitive content, even by agreement. Before any capture or
+  reread (including short reviews, nested sources and prior artifacts), follow
+  [the handoff checks](cli-runtime.md#handoff-checks). If the reviewer could reopen
+  the original, stop and name the gap. Only a separate clean set with sanitized
+  excerpts or synthetic examples may replace it. Keep ordinary clean reviews full.
 - Separate foreign changes. Compare the boundary's diff with the edits this session made.
   A hunk the session did not make (the user's own edit or another session's) stays valid
   and is not under review: list it by file and line in the brief's `Foreign changes in
@@ -267,7 +270,7 @@ own brief file: a Codex brief lets the reviewer run Git, every other brief embed
 ```text
 python3 <skill-dir>/scripts/cross_review.py run -a codex|claude-code|agy|pi|opencode \
   --repo <repo-root> --brief <brief-file> [-m <id>] [-e <level>] [--fast] \
-  [--target <kind> [<rev>]] [--exclude <path>]... [--plan <path>] [--spec <path>] \
+  [--host-context <trusted-host-json>] [--target <kind> [<rev>]] [--exclude <path>]... [--plan <path>] [--spec <path>] \
   [--material <file>]... [--followup <previous-run-dir> [--dispositions <file>] \
   [--continue-after-loop] [--no-material] [--no-fast]]
 ```
@@ -281,6 +284,9 @@ reviewer, model, effort (each `given` or `default`), and round on stderr: show t
 line as soon as it is there. The runner prints the run directory, the
 artifact paths, and last the result block of step 7; `usage.json` keeps the token split,
 skills, and totals.
+
+A handoff gap or required MCP isolation takes precedence over every retry and
+fallback below. Report the gap without another launch.
 
 Exit `0`: read `review.md` and check it in step 7. `20`: do the review yourself; never
 delegate again. `24`: start a fresh `run` with a full brief if still needed. `2` (invalid

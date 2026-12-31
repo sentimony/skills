@@ -7,7 +7,8 @@ not bypassed. It applies in `implementation` mode when the boundary diff has at 
 changed lines (insertions plus deletions plus the lines of selected untracked files) and
 no changed file is code (source, scripts, workflows, tests): settings, configuration and
 docs only. The same runner, secret hygiene, `--target`, result check and report format
-apply, with these differences:
+apply. Complete [handoff checks](cli-runtime.md#handoff-checks) before reading even
+one changed line or letting the reviewer open neighbours. The differences follow.
 
 1. The brief is short: role, mode, target identity, objective, `Host evidence`, and the
    repository rules, excluded paths and out-of-tree evidence that bear on the change.
