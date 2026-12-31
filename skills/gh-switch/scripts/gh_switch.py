@@ -479,6 +479,8 @@ def main_checkout(root):
     done = read_git(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"])
     if done.returncode != 0:
         raise Stop(STATE, "could not read the Git common directory")
+    if any("\ud800" <= char <= "\udfff" for char in done.stdout):
+        raise Stop(STATE, "the path of the checkout is no text, so no row can name it")
     common = Path(os.path.realpath(done.stdout.rstrip("\n")))
     return common.parent if common.name == ".git" else common
 

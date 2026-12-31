@@ -442,6 +442,12 @@ class TrustTest(Project):
                         mock.patch.object(gh_switch, "run", fake_run):
                     self.assert_refused(code=gh_switch.STATE)
 
+    def test_checkout_path_that_is_no_text_stops(self):
+        done = subprocess.CompletedProcess(["git"], 0, "/srv/odd-\udcff/.git\n", "")
+        with mock.patch.object(gh_switch, "run", return_value=done), self.assertRaises(gh_switch.Stop) as caught:
+            gh_switch.main_checkout(self.project)
+        self.assertEqual(caught.exception.code, gh_switch.STATE)
+
     def test_remote_with_undecodable_bytes_is_refused(self):
         with open(self.project / ".git" / "config", "ab") as config:
             config.write(b'[remote "odd"]\n\turl = https://gitlab.example.test/acme/\xff.git\n')
