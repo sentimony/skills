@@ -195,6 +195,14 @@ class ContractTests(unittest.TestCase):
                 excerpt = events._excerpt(text, width)
                 self.assertFalse(value[:8] in excerpt, width)
                 self.assertTrue("<redacted" in excerpt, width)
+                # A named field stays recognizable after cutting. A fixed-length
+                # identifier loses its shape, so reversing the order leaks a prefix.
+                key = contract.fmt("akia")
+                prefix = "x" * (width - 13) + " "
+                raw = prefix + key
+                reversed_order = events._redact(events._bounded(raw, width))
+                self.assertTrue(contract.leaks(reversed_order, key), width)
+                self.assertTrue(events._excerpt(raw, width) == prefix + contract.MASK, width)
 
     def test_many_assignments(self):
         text = "API_KEY=x\n" * 10000
