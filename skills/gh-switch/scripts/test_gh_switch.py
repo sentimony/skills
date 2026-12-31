@@ -194,6 +194,18 @@ class GhSwitchTest(unittest.TestCase):
         self.set_acc("octo-home")
         self.assert_silent_noop(self.run_helper())
 
+    def test_two_sessions_recheck_shared_account_before_each_command(self):
+        self.set_acc("octo-home")
+        other = self.sibling("other", "git@github.com:acme/notes.git", acc="octo-work")
+        results = [self.run_helper(), self.run_helper(), self.run_helper(cwd=other),
+                   self.run_helper(cwd=other), self.run_helper()]
+        self.assertEqual([r.returncode for r in results], [0] * 5)
+        self.assertEqual([r.stdout for r in results], ["gh-switch: octo-work -> octo-home\n", "",
+                         "gh-switch: octo-home -> octo-work\n", "", "gh-switch: octo-work -> octo-home\n"])
+        self.assertTrue(all(not r.stderr for r in results))
+        self.assertEqual(len(self.switch_calls()), 3)
+        self.assertEqual(sum(call[:2] == ["auth", "status"] for call in self.calls()), 8)
+
     def test_reports_none_when_no_account_was_active(self):
         self.set_state(active=None, accounts={"octo-home": "success"})
         self.set_acc("octo-home")
@@ -1817,7 +1829,7 @@ def skill_section(heading):
 
 
 class SwitchReportContractTest(unittest.TestCase):
-    """20261024-2354: a switch is the skill's job, so it is neither warned about nor undone."""
+    """A confirmed switch is reported with its shared effect and is not undone."""
 
 
     def test_skill_documents_the_accounts_table(self):
@@ -1828,9 +1840,11 @@ class SwitchReportContractTest(unittest.TestCase):
         for stale in ("added to .env/.env", "git check-ignore", "GH_ACC in .env/.env"):
             self.assertNotIn(stale, text)
 
-    def test_run_section_forbids_warning_and_switching_back(self):
+    def test_run_section_reports_shared_effect_without_switching_back(self):
         body = skill_section("Run the helper")
-        self.assertIn("do not warn the user that the account changed for other sessions", body)
+        self.assertIn("say once that the switch affects every session sharing this `gh` configuration", body)
+        self.assertIn("When no switch occurred, add no such message", body)
+        self.assertIn("ask for confirmation", body)
         self.assertIn("do not offer, suggest, or run a switch back to the previous account", body)
 
     def test_exec_mode_is_preferred_and_eval_is_limited(self):
@@ -1858,8 +1872,8 @@ class SwitchReportContractTest(unittest.TestCase):
 
     def test_security_model_marks_the_shared_switch_as_expected(self):
         body = skill_section("Security Model")
-        self.assertIn("This is expected; do not report it beyond the helper's line or offer "
-                      "to switch back.", body)
+        self.assertIn("Report this shared effect once after each confirmed switch", body)
+        self.assertIn("do not offer to switch back", body)
 
 
 if __name__ == "__main__":

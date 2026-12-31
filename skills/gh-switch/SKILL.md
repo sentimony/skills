@@ -2,7 +2,7 @@
 name: gh-switch
 description: Keep the active github.com account matching the project before gh runs. Use before any project-scoped gh command on github.com (every one in the session), when checking or switching the project account, before any project-scoped GitLab API call, and after gh or GitLab access failures. Not for plain git, SSH, gh help or version, auth setup or other GitHub hosts.
 metadata:
-  version: "0.0.20"
+  version: "0.0.21"
 license: MIT
 ---
 
@@ -249,7 +249,7 @@ again before it ("before every later one" above).
 | Exit | Output | What you do |
 | --- | --- | --- |
 | 0 | nothing | Nothing to switch: the account already matches, the GitLab token belongs to GL_ACC, or no Git project, github.com remote, or GitLab remote applies. Run the command |
-| 0 | `gh-switch: <from> -> <to>` | Show this line to the user unchanged, then run the `gh` command |
+| 0 | `gh-switch: <from> -> <to>` | Show this line unchanged, say once that the switch affects every session sharing this `gh` configuration, then run the `gh` command |
 | 0 | stdout `GH_TOKEN="$(...)"`, stderr `gh-switch: prefix the command with ...; account unchanged` | `--no-switch` only: run the `gh` command with exactly the stdout line as its prefix |
 | 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above |
 | 0 | `gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand. ...` | The helper found no unambiguous account. Go on with commands that only read. Before one that writes, ask the user for the account and add the row `<main checkout>/ \| GH_ACC=<login>` to `accounts.md`; never pick an account yourself. Only that write waits, the rest of the task goes on |
@@ -267,12 +267,13 @@ again before it ("before every later one" above).
 | 8 | GitLab returned an HTTP error (its body is left out when it was cut), a redirect, or an unusable reply; the line has the status or says what is unusable | Report it; for a 403 or 404 do not try another account |
 | 9 | GitLab could not be reached, its certificate is not trusted, or the reply to an accepted call was cut | Report it; after a write the result may be unknown |
 
-The helper's line is the whole report: do not repeat what `gh auth switch` printed.
-Switching is this skill's authority, not a side effect to apologize for: do not warn the
-user that the account changed for other sessions, and do not offer, suggest, or run a
-switch back to the previous account, for the user or for yourself, after this command or
-at the end of the task. A session in another project switches again through its own
-helper. This holds everywhere in this workflow, not only after a failed command.
+After each confirmed switch, including one reported in the `added to accounts.md` line,
+say once that the switch affects every session sharing this `gh` configuration. When no
+switch occurred, add no such message. Do not repeat what `gh auth switch` printed or
+ask for confirmation. Do not offer, suggest, or run a switch back to the previous account,
+for the user or for yourself, after this command or at the end of the task. A session in
+another project switches again through its own helper. This holds everywhere in this
+workflow, not only after a failed command.
 
 ## After a failed or interrupted gh or GitLab command
 
@@ -346,8 +347,9 @@ run of the helper fixes neither a rejected token nor a 403.
   the output in memory, passes it as `GH_TOKEN` to the single `gh <args>` child it then runs
   with the arguments untouched, and never prints it. A switch changes the active account
   for every session that shares this `gh` configuration, and the helper does not switch
-  back. This is expected; do not report it beyond the helper's line or offer to switch
-  back. It never logs in and never touches Git or SSH credentials. It writes only inside
+  back. Report this shared effect once after each confirmed switch as described in Run the
+  helper; do not offer to switch back. It never logs in and never touches Git or SSH credentials.
+  It writes only inside
   `~/.sentimony/skills/gh-switch/` (`accounts.md`, its lock file, and a temporary file for
   the atomic replace) and reads `accounts.md` as well: a missing `GH_ACC` row is appended
   without asking, only for a login that is logged in and unambiguous, never under a
