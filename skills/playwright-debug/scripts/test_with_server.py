@@ -2,7 +2,7 @@
 """Behavior tests for the with_server readiness boundary."""
 
 import importlib.util
-import builtins
+import os
 import socket
 import subprocess
 import sys
@@ -43,33 +43,6 @@ class ExitAfterConnectionFailureProcess:
         return next(self.exit_codes)
 
 
-class TrackingReader:
-    """Record how many bytes the production log reader requests and receives."""
-
-    def __init__(self, wrapped, read_sizes, byte_counts):
-        self.wrapped = wrapped
-        self.read_sizes = read_sizes
-        self.byte_counts = byte_counts
-
-    def read(self, size=-1):
-        data = self.wrapped.read(size)
-        self.read_sizes.append(size)
-        self.byte_counts.append(
-            len(data.encode("utf-8")) if isinstance(data, str) else len(data)
-        )
-        return data
-
-    def __enter__(self):
-        self.wrapped.__enter__()
-        return self
-
-    def __exit__(self, *args):
-        return self.wrapped.__exit__(*args)
-
-    def __getattr__(self, name):
-        return getattr(self.wrapped, name)
-
-
 class WithServerTests(unittest.TestCase):
     def test_normalize_hosts_defaults_each_server_to_ipv4_loopback(self):
         """Catches a mutation that shares one default or rejects omitted hosts."""
@@ -92,32 +65,20 @@ class WithServerTests(unittest.TestCase):
             self.assertFalse(with_server.is_port_free("::1", 4173))
         connect.assert_called_once_with(("::1", 4173), timeout=1)
 
-    def test_wait_for_server_fails_immediately_for_dead_child_with_bounded_log_tail(self):
+    def test_wait_for_server_fails_immediately_for_dead_child(self):
         """Catches a mutation that waits for a port after the child has exited."""
-        with tempfile.NamedTemporaryFile(mode="w", delete=False) as log_file:
-            for index in range(55):
-                log_file.write(f"entry-{index:02d}{chr(27)}[31m\n")
-            log_path = log_file.name
-
-        try:
-            start = time.monotonic()
-            with self.assertRaises(RuntimeError) as raised:
-                with_server.wait_for_server(
-                    "127.0.0.1", 4173, DeadProcess(), log_path, timeout=5,
-                    poll_interval=0.01,
-                )
-            elapsed = time.monotonic() - start
-        finally:
-            Path(log_path).unlink(missing_ok=True)
+        start = time.monotonic()
+        with self.assertRaises(RuntimeError) as raised:
+            with_server.wait_for_server(
+                "127.0.0.1", 4173, DeadProcess(), timeout=5,
+                poll_interval=0.01,
+            )
+        elapsed = time.monotonic() - start
 
         message = str(raised.exception)
         self.assertLess(elapsed, 0.2)
         self.assertIn("exit code 9", message)
-        self.assertIn("--- BEGIN UNTRUSTED SERVER LOG (showing 50 of max 50 lines) ---", message)
-        self.assertIn("--- END UNTRUSTED SERVER LOG ---", message)
-        self.assertIn("entry-05", message)
-        self.assertNotIn("entry-04", message)
-        self.assertNotIn("\x1b", message)
+        self.assertIn("[server log omitted: may contain secrets]", message)
 
     def test_wait_for_server_connects_to_the_requested_ipv6_host(self):
         """Catches a mutation that probes localhost instead of the readiness host."""
@@ -125,86 +86,9 @@ class WithServerTests(unittest.TestCase):
             with_server.socket, "create_connection", return_value=MagicMock()
         ) as connect:
             self.assertTrue(with_server.wait_for_server(
-                "::1", 4173, LiveProcess(), "/missing-log-is-fine", timeout=1,
+                "::1", 4173, LiveProcess(), timeout=1,
             ))
         connect.assert_called_once_with(("::1", 4173), timeout=1)
-
-    def test_log_tail_bounds_bytes_and_rendered_chars_for_one_huge_line(self):
-        """Catches a mutation that reads or renders an unbounded single log line."""
-        with tempfile.NamedTemporaryFile(mode="wb", delete=False) as log_file:
-            log_file.write(b"A" * (2 * 1024 * 1024))
-            log_file.write(b"\x1b[31mTAIL")
-            log_path = log_file.name
-
-        read_sizes = []
-        byte_counts = []
-        real_open = builtins.open
-
-        def tracking_open(*args, **kwargs):
-            return TrackingReader(real_open(*args, **kwargs), read_sizes, byte_counts)
-
-        try:
-            with patch("builtins.open", side_effect=tracking_open):
-                message = with_server.sanitize_log_tail(log_path)
-        finally:
-            Path(log_path).unlink(missing_ok=True)
-
-        self.assertEqual(
-            message.count("--- BEGIN UNTRUSTED SERVER LOG (showing 1 of max 50 lines) ---"), 1
-        )
-        self.assertEqual(message.count("--- END UNTRUSTED SERVER LOG ---"), 1)
-        self.assertIn("TAIL", message)
-        self.assertNotIn("\x1b", message)
-        self.assertNotIn(-1, read_sizes)
-        self.assertLessEqual(sum(byte_counts), 64 * 1024)
-        self.assertLessEqual(len(message), 26_000)
-
-    def test_log_tail_caps_each_payload_and_total_untrusted_content(self):
-        """Catches mutations that loosen per-line or aggregate character limits."""
-        with tempfile.NamedTemporaryFile(mode="wb", delete=False) as log_file:
-            for index in range(50):
-                payload = f"{index:02d}-".encode() + (b"A" * 597)
-                log_file.write(payload + b"\n")
-            log_path = log_file.name
-
-        try:
-            message = with_server.sanitize_log_tail(log_path)
-        finally:
-            Path(log_path).unlink(missing_ok=True)
-
-        output_lines = message.splitlines()
-        self.assertEqual(
-            output_lines[0],
-            "--- BEGIN UNTRUSTED SERVER LOG (showing 50 of max 50 lines) ---",
-        )
-        self.assertEqual(output_lines[-1], "--- END UNTRUSTED SERVER LOG ---")
-
-        rendered_lines = output_lines[1:-1]
-        self.assertEqual(len(rendered_lines), 50)
-        self.assertTrue(all(line.startswith("| ") for line in rendered_lines))
-
-        payloads = [line[2:] for line in rendered_lines]
-        for payload in payloads:
-            with self.subTest(payload=payload[:12]):
-                self.assertLessEqual(len(payload), 500)
-        self.assertEqual(sum(len(payload) for payload in payloads), 25_000)
-
-    def test_log_tail_never_exceeds_50_lines_when_caller_requests_more(self):
-        """Catches a mutation that lets the public lines argument bypass the cap."""
-        with tempfile.NamedTemporaryFile(mode="w", delete=False) as log_file:
-            for index in range(100):
-                log_file.write(f"entry-{index:03d}\n")
-            log_path = log_file.name
-
-        try:
-            message = with_server.sanitize_log_tail(log_path, lines=50_000)
-        finally:
-            Path(log_path).unlink(missing_ok=True)
-
-        rendered_lines = [line for line in message.splitlines() if line.startswith("| ")]
-        self.assertEqual(len(rendered_lines), 50)
-        self.assertEqual(rendered_lines[0], "| entry-050")
-        self.assertEqual(rendered_lines[-1], "| entry-099")
 
     def test_wait_for_server_reports_exit_after_final_connection_failure(self):
         """Catches a mutation that labels a last-attempt child exit as a timeout."""
@@ -218,7 +102,7 @@ class WithServerTests(unittest.TestCase):
             self.assertRaises(RuntimeError) as raised,
         ):
             with_server.wait_for_server(
-                "127.0.0.1", 4173, process, "/missing-log-is-fine",
+                "127.0.0.1", 4173, process,
                 timeout=1, poll_interval=0.1,
             )
 
@@ -238,8 +122,8 @@ class WithServerTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 1)
         self.assertIn('Error: Server process exited with exit code 9', completed.stderr)
-        self.assertIn('--- BEGIN UNTRUSTED SERVER LOG (showing 1 of max 50 lines) ---', completed.stderr)
-        self.assertIn('--- END UNTRUSTED SERVER LOG ---', completed.stderr)
+        self.assertIn('[server log omitted: may contain secrets]', completed.stderr)
+        self.assertNotIn('dead child', completed.stderr)
         self.assertNotIn('Traceback', completed.stderr)
 
     def test_cli_normalizes_malformed_server_command(self):
@@ -275,10 +159,11 @@ class WithServerTests(unittest.TestCase):
         self.assertNotIn(tempfile.gettempdir(), completed.stdout + completed.stderr)
         self.assertNotIn("Traceback", completed.stdout + completed.stderr)
 
-    def test_cli_success_path_prints_server_log_path_without_leaking_its_content(self):
-        """Catches a mutation that drops the success-path log path, or one that
-        prints log content (not just its path) on the success path."""
+    def test_cli_success_path_omits_server_and_command_output(self):
+        """Check both server and automation output stay out of the terminal."""
+        from synthetic_contract import ALNUM, gen, leaks
         marker = "PRIVATE_LOG_CONTENT_MARKER_9F2C"
+        synthetic = gen('command-output', ALNUM, 43)
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
@@ -300,54 +185,36 @@ class WithServerTests(unittest.TestCase):
             sys.executable, str(SCRIPT),
             "--server", f"{sys.executable} {script_path}",
             "--host", "127.0.0.1", "--port", str(port), "--timeout", "5", "--",
-            sys.executable, "-c", "print('command ran')",
+            sys.executable, "-c", "import os; print(os.environ['SYNTHETIC_TEST_VALUE'])",
         ]
         try:
-            completed = subprocess.run(command, capture_output=True, text=True, timeout=10)
+            completed = subprocess.run(command, capture_output=True, text=True, timeout=10,
+                                       env=dict(os.environ, SYNTHETIC_TEST_VALUE=synthetic))
         finally:
             Path(script_path).unlink(missing_ok=True)
 
         self.assertEqual(completed.returncode, 0)
         self.assertNotIn(marker, completed.stdout)
         self.assertNotIn(marker, completed.stderr)
+        self.assertFalse(leaks(completed.stdout + completed.stderr, synthetic), 'command-output')
+        self.assertIn('Command output omitted: may contain secrets', completed.stdout)
 
-        lines = completed.stdout.splitlines()
-        log_indexes = [i for i, line in enumerate(lines) if line.startswith("Server log:")]
-        self.assertEqual(
-            len(log_indexes), 2,
-            f"expected the log path once at readiness and once at shutdown, got {log_indexes}: {lines}",
-        )
-        ready_index = lines.index(f"Server ready on 127.0.0.1:{port}")
-        stopped_index = lines.index("All servers stopped")
-        # Position, not just presence: pins each print to its own site, so deleting
-        # either one fails instead of being covered by the other.
-        self.assertEqual(log_indexes[0], ready_index + 1)
-        self.assertEqual(log_indexes[1], stopped_index - 1)
+        self.assertIn('Server log omitted: may contain secrets', completed.stdout)
+        self.assertNotIn('Server log:', completed.stdout)
 
-        log_paths = {lines[i].split("Server log:", 1)[1].strip() for i in log_indexes}
-        self.assertEqual(len(log_paths), 1, f"both lines must name the same log: {log_paths}")
-        log_path = log_paths.pop()
-
-        try:
-            self.assertTrue(Path(log_path).is_file())
-            # The marker really is in the log file - proving the negative assertions
-            # above are a meaningful boundary check, not an artifact of the marker
-            # never having been produced at all.
-            self.assertIn(marker, Path(log_path).read_text())
-        finally:
-            Path(log_path).unlink(missing_ok=True)
-
-    def test_log_banner_states_the_number_of_lines_actually_shown(self):
-        """Catches a mutation that hardcodes the banner's line count."""
-        with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as handle:
-            handle.write('first\nsecond\nthird\n')
-            log_path = handle.name
-        try:
-            message = with_server.sanitize_log_tail(log_path)
-        finally:
-            Path(log_path).unlink(missing_ok=True)
-
-        self.assertIn('--- BEGIN UNTRUSTED SERVER LOG (showing 3 of max 50 lines) ---', message)
+    def test_log_omission_does_not_reveal_synthetic_contract_values(self):
+        from synthetic_contract import cases, leaks, self_test
+        self_test()
+        for case, payload, _, value in cases():
+            command = [sys.executable, str(SCRIPT), '--server',
+                       f'{sys.executable} -c "import os,sys; print(os.environ[\'SYNTHETIC_TEST_VALUE\']); sys.exit(9)"',
+                       '--host', '127.0.0.1', '--port', '0', '--timeout', '5', '--',
+                       sys.executable, '-c', 'pass']
+            result = subprocess.run(command, env=dict(os.environ, SYNTHETIC_TEST_VALUE=payload),
+                                    capture_output=True, text=True, timeout=2)
+            self.assertNotEqual(result.returncode, 0, case)
+            self.assertFalse(leaks(result.stdout + result.stderr, value), case)
+            self.assertIn('omitted', result.stderr, case)
 
 
 if __name__ == "__main__":

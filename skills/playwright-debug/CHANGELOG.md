@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.25] - 2026-12-29 - [0.0.127]
+
+### Changed
+
+1. `console_audit.py` uses manual sign-in in a fresh headed browser and an interactive terminal.
+   `LOGIN` now uses only a path; embedded username and password fields are no longer used.
+   Main-frame navigation outside the approved origin marks the route as a navigation error.
+   Checkpoints and reports retain fixed observation labels rather than raw page content.
+2. Discard server and automation output in `with_server.py`; read separately sanitized artifacts
+   for evidence. Server log files and their printed paths are no longer created.
+3. Omit raw element data and screenshots from discovery examples unless proven safe.
+4. The SKILL.md automation example requires `BROWSER_EVIDENCE_DIR` for its sanitized artifact.
+
+### Added
+
+1. Synthetic secret fixtures and tests for console output and exception handling.
+
 ## [0.0.24] - 2026-12-19 - [0.0.125]
 
 ### Added

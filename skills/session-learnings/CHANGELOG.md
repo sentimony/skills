@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.0.28] - 2026-12-29 - [0.0.127]
+
+### Added
+
+1. `scripts/excerpt_mask.py` provides the local filter used by `scripts/session_events.py`.
+2. `scripts/synthetic_contract.py` and `scripts/test_secret_contract.py` exercise
+   synthetic credentials, benign controls and excerpt boundaries.
+
+### Changed
+
+1. Mask credentials before shortening excerpts in both transcript views. Preserve withdrawal markers and harmless look-alikes.
+2. Use sanitized evidence from the first draft through rereads. Skip quotes that rely on lost line breaks and treat withdrawn text only as history.
+
 ## [0.0.27] - 2026-12-29 - [0.0.127]
 
 ### Added

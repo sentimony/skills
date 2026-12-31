@@ -20,8 +20,8 @@ Target: <file and section>
   keep it short enough to read in the notes and the triage list.
 - Paraphrase is not a quote. When the evidence is spread over several turns, quote the
   turn that settles it and name the others in `Event`.
-- A quote that contains a secret, a credential, or personal data is masked before it is
-  shown. Refer to such values by a placeholder name, never by their content.
+- Omit secrets, credentials and personal data before drafting, saving or displaying
+  a quote. Keep only safe context. Never restore a masked value on reread.
 - After a context compaction the early events survive only in the summary the agent
   wrote, which is not a quote. Search the session transcript for the verbatim text:
   user messages and tool results in the Claude Code JSONL
@@ -33,9 +33,27 @@ Target: <file and section>
 ## The session events script
 
 `python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
-transcript, prints bounded excerpts with secret values masked (names holding a secret
-word, `Bearer` and `--token` values, known token prefixes), makes no network call and
-writes nothing. It finds the transcript by the
+transcript and prints bounded excerpts. It masks recognized credential fields,
+headers, URL credentials, signed parameters, common token shapes and private keys
+before truncation. Skip ambiguous fragments and personal data in every destination.
+
+1. The filter recognizes simple delimited values. It can miss `tokenValue`,
+   `API_KEYS`, `PASSWORD2`, unfamiliar token prefixes, proxy credentials, short
+   tokens used as usernames with a nonempty password and values split across records.
+2. Omit sensitive values from indexed assignments, argument arrays and unfamiliar
+   flags. Skip formatted or interpolated headers, computed values, nested escapes
+   and multiline literals when their boundaries are uncertain.
+3. In free text, ambiguous assignments and lists after credential labels can hide
+   the remaining prose. To cover compound credential names, the filter also
+   masks some harmless values such as `sort_key=title` and `key=len`. Preserve
+   the useful context by paraphrasing the operation without the masked value.
+4. Bash retains commands after simple, flat assignments.
+   Heredocs, nested substitutions, escapes and multiline scripts can hide the
+   remaining command. Combining `printf` formatting and a credential field can
+   hide an entire fragment, even across commands.
+
+The script makes no network
+call, starts no process and writes no transcript data. It finds the transcript by the
 session ID in `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (both resolving is ambiguous: both
 are listed, exit 3), else by the one transcript of the working directory touched in the last
 day (several are listed, exit 3; none, exit 4);
@@ -48,6 +66,8 @@ day (several are listed, exit 3; none, exit 4);
    bodies, compaction summaries, system reminders or notifications), failed tool results (a
    shell exit code other than 0, `is_error`, or a result that begins with `<error>` or `<tool_use_error>`), each
    with its call and the next successful call of the same program, and compactions.
+   Typed messages use up to 300 characters, failed results and commands up to 200 each,
+   plus a truncation marker when needed.
    A mention of an error inside a document or a skill is not a result and never listed.
    A typed message starts with `(rewound)` when the user went back to an earlier point and the
    conversation went on without it (Claude Code only, by `parentUuid`), and with
@@ -59,7 +79,7 @@ day (several are listed, exit 3; none, exit 4);
    row here, so confirm it with `--around` before relying on it.
 3. `--around <record>` prints the record (up to 2000 characters) with `--context` neighbors
    (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
-   collapsed, so check line breaks against the record before quoting.
+   collapsed, so skip quotes whose meaning depends on lost line breaks.
 4. `--limit <n>` keeps the newest n rows per list (default 40); an omission is reported on
    stderr. A Codex rollout is reshaped to the same form; its shell function name and exit-code
    wording are matched loosely, so check a Codex row against `--around` before quoting it.
