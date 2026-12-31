@@ -243,7 +243,9 @@ untracked work.
 
 All three must hold: the integration outcome makes deletion appropriate, the branch contents are
 preserved elsewhere, and the working state is safe. Force-delete requires explicit destructive
-authorization naming the branch. After a forge merge both cleanup paths require
+authorization naming the branch. For every deletion, including after local merge,
+see [Branch deletion](ownership-and-cleanup.md#branch-deletion).
+After a forge merge both cleanup paths require
 the shared deletion gate in `ownership-and-cleanup.md`, including the original
 verified head, the push destination check and an exact lease for remote deletion.
 
