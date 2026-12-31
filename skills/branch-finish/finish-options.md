@@ -107,7 +107,8 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
    authorized account and repository. Every host must apply all `squash_args` checks
    and construct the same argument vector. Reject blank titles, titles over 72 Unicode
    code points and any title containing Unicode categories Cc, Cs, Zl or Zp or
-   a character with the Unicode `Bidi_Control` property. Pass
+   a character with the Unicode `Bidi_Control` property. The limit applies to the PR title
+   itself, without any `(#<n>)` suffix on the final commit subject. Pass
    `--subject=<title>` as one argument without a shell, preserving the exact title.
    Hosts without Python must implement these same checks and arguments or stop.
    In a Python host load `scripts/finish_policy.py` from this trusted installation as

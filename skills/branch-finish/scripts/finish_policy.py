@@ -37,18 +37,28 @@ def squash_args(repository, number, verified_sha, title, body_file):
             "--match-head-commit", verified_sha, "--subject=" + title, "--body-file", path]
 
 
-def deletion_allowed(*, verified_sha, tip, destination_matches, authorized, tree_verified):
-    """Host excludes base and default refs first. Remote deletion still needs a lease."""
-    return (full_oid(verified_sha) and tip == verified_sha and destination_matches is True
+def _branch_ref(value):
+    return isinstance(value, str) and re.fullmatch(r"refs/heads/\S+", value) is not None
+
+
+def deletion_allowed(*, target_ref, base_ref, default_ref, verified_sha, tip,
+                     destination_matches, authorized, tree_verified):
+    """Refs are full branch refs read by the host. Remote deletion still needs a lease."""
+    return (all(_branch_ref(ref) for ref in (target_ref, base_ref, default_ref))
+            and target_ref not in (base_ref, default_ref)
+            and full_oid(verified_sha) and tip == verified_sha and destination_matches is True
             and authorized is True and tree_verified is True)
 
 
 def force_deletion_allowed(*, branch, authorized_branch, head_tree, merge_tree,
-                           verified_sha, tip, destination_matches, authorized, tree_verified):
+                           target_ref, base_ref, default_ref, verified_sha, tip,
+                           destination_matches, authorized, tree_verified):
     """Only for local cleanup after squash or rebase. No permission inferred from merge."""
     return (isinstance(branch, str) and bool(branch.strip()) and branch == authorized_branch
+            and target_ref == "refs/heads/" + branch
             and full_oid(head_tree) and head_tree == merge_tree
-            and deletion_allowed(verified_sha=verified_sha, tip=tip,
+            and deletion_allowed(target_ref=target_ref, base_ref=base_ref,
+                                 default_ref=default_ref, verified_sha=verified_sha, tip=tip,
                                  destination_matches=destination_matches,
                                  authorized=authorized, tree_verified=tree_verified))
 

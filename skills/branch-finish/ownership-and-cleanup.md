@@ -150,10 +150,12 @@ Preserve on uncertainty or drift. Never delete the base or default branch.
 Before calling either branch deletion helper, the host must independently verify
 the PR base and the destination repository's default branch. Compare the target
 against both using full branch refs. Stop on either match or any unknown value.
-The helpers cannot identify protected branches from commit IDs.
+Pass all three as `target_ref`, `base_ref` and `default_ref` (`refs/heads/<name>`).
+The helpers refuse a match or a missing or short ref, but cannot tell whether the
+supplied refs are the real ones.
 
 Use the pure checks in the installed `scripts/finish_policy.py` before each action.
-Call `deletion_allowed` with the verified SHA, current tip and explicit booleans for
+Call `deletion_allowed` with those refs, the verified SHA, current tip and explicit booleans for
 the destination, operation-specific permission and merged tree verification. For
 local force deletion use `force_deletion_allowed` instead. It repeats those checks
 and requires the actual branch, the exact branch explicitly authorized for force

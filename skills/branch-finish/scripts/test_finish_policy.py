@@ -55,22 +55,40 @@ class FinishPolicyTests(unittest.TestCase):
                 policy.squash_args("example/demo", 17, sha, title, "body")
 
     def test_deletion_fails_closed_even_when_trees_match(self):
-        record = dict(verified_sha="a"*40, tip="a"*40, destination_matches=True,
-                      authorized=True, tree_verified=True)
+        record = dict(target_ref="refs/heads/topic", base_ref="refs/heads/release",
+                      default_ref="refs/heads/main", verified_sha="a"*40, tip="a"*40,
+                      destination_matches=True, authorized=True, tree_verified=True)
         for change in (dict(tip="b"*40), dict(destination_matches=False),
                        dict(authorized=None), dict(authorized="yes"), dict(tree_verified=False),
                        dict(verified_sha=None, tip=None)):
             self.assertFalse(policy.deletion_allowed(**{**record, **change}))
         self.assertTrue(policy.deletion_allowed(**record))
 
+    def test_protected_or_unknown_refs_are_never_deleted(self):
+        record = dict(target_ref="refs/heads/topic", base_ref="refs/heads/release",
+                      default_ref="refs/heads/main", verified_sha="a"*40, tip="a"*40,
+                      destination_matches=True, authorized=True, tree_verified=True)
+        changes = [dict(target_ref="refs/heads/release"), dict(target_ref="refs/heads/main")]
+        changes += [{name: value} for name in ("target_ref", "base_ref", "default_ref")
+                    for value in (None, "", "topic", "refs/heads/", "refs/tags/topic")]
+        for change in changes:
+            with self.subTest(change=change):
+                self.assertFalse(policy.deletion_allowed(**{**record, **change}))
+        for name in ("main", "release"):
+            self.assertFalse(policy.force_deletion_allowed(
+                **{**record, "target_ref": "refs/heads/" + name}, branch=name,
+                authorized_branch=name, head_tree="b"*40, merge_tree="b"*40))
+
     def test_force_requires_named_permission_and_equal_trees(self):
-        record = dict(verified_sha="a"*40, tip="a"*40, destination_matches=True,
-                      authorized=True, tree_verified=True, branch="topic",
+        record = dict(target_ref="refs/heads/topic", base_ref="refs/heads/main",
+                      default_ref="refs/heads/main", verified_sha="a"*40, tip="a"*40,
+                      destination_matches=True, authorized=True, tree_verified=True, branch="topic",
                       authorized_branch="topic", head_tree="b"*40, merge_tree="b"*40)
         self.assertTrue(policy.force_deletion_allowed(**record))
         for change in (dict(authorized_branch=None), dict(authorized_branch="other"),
                        dict(tip="c"*40), dict(authorized=False), dict(merge_tree="d"*40),
-                       dict(head_tree=None, merge_tree=None), dict(destination_matches=False)):
+                       dict(head_tree=None, merge_tree=None), dict(destination_matches=False),
+                       dict(target_ref="refs/heads/other")):
             self.assertFalse(policy.force_deletion_allowed(**{**record, **change}))
 
     def test_enterprise_repository_keeps_the_verified_host(self):
