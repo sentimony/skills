@@ -2,7 +2,6 @@
 
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
 
 import finish_policy as policy
 
@@ -11,21 +10,23 @@ class FinishPolicyTests(unittest.TestCase):
     def test_both_cleanup_paths_use_the_same_gate(self):
         root = Path(__file__).resolve().parents[1]
         options = (root / "finish-options.md").read_text(encoding="utf-8")
-        self.assertEqual(options.lower().count("shared deletion gate"), 2)
+        for heading in ("## `MERGE_ON_FORGE`", "## Cleanup of an already merged pull request"):
+            self.assertIn(heading, options)
+            section = options.split(heading, 1)[1].split("\n## ", 1)[0]
+            self.assertIn("ownership-and-cleanup.md", section)
+            self.assertIn("deletion gate", section.lower())
         self.assertNotIn("git push <remote> --delete", options)
         self.assertIn("policy.squash_args(", options)
         gate = (root / "ownership-and-cleanup.md").read_text(encoding="utf-8")
         self.assertIn("--force-with-lease=refs/heads/<branch>:<headRefOid>", gate)
 
     def test_subject_is_one_argument(self):
-        cli = Mock()
-        title = 'Огляд "перший" і другий'
+        title = '-- Огляд\u00a0"перший" & другий; $5 👩\u200d💻'
         args = policy.squash_args("example/demo", 17, "a" * 40, title, "body file")
-        cli(args, shell=False, check=True)
-        cli.assert_called_once_with(
+        self.assertEqual(args,
             ["gh", "pr", "merge", "17", "--repo", "example/demo", "--squash",
              "--match-head-commit", "a" * 40, "--subject=" + title, "--body-file", "body file"],
-            shell=False, check=True)
+        )
 
     def test_invalid_title_and_pin(self):
         for title, sha in [("two\nlines", "a"*40), ("title", "abc"), ("title", "0"*40)]:
@@ -35,16 +36,27 @@ class FinishPolicyTests(unittest.TestCase):
     def test_deletion_fails_closed_even_when_trees_match(self):
         record = dict(verified_sha="a"*40, tip="a"*40, destination_matches=True,
                       authorized=True, tree_verified=True)
-        delete = Mock()
         for change in (dict(tip="b"*40), dict(destination_matches=False),
                        dict(authorized=None), dict(authorized="yes"), dict(tree_verified=False),
                        dict(verified_sha=None, tip=None)):
-            if policy.deletion_allowed(**{**record, **change}):
-                delete()
-        delete.assert_not_called()
-        if policy.deletion_allowed(**record):
-            delete()
-        delete.assert_called_once()
+            self.assertFalse(policy.deletion_allowed(**{**record, **change}))
+        self.assertTrue(policy.deletion_allowed(**record))
+
+    def test_force_requires_named_permission_and_equal_trees(self):
+        record = dict(verified_sha="a"*40, tip="a"*40, destination_matches=True,
+                      authorized=True, tree_verified=True, branch="topic",
+                      authorized_branch="topic", head_tree="b"*40, merge_tree="b"*40)
+        self.assertTrue(policy.force_deletion_allowed(**record))
+        for change in (dict(authorized_branch=None), dict(authorized_branch="other"),
+                       dict(tip="c"*40), dict(authorized=False), dict(merge_tree="d"*40),
+                       dict(head_tree=None, merge_tree=None), dict(destination_matches=False)):
+            self.assertFalse(policy.force_deletion_allowed(**{**record, **change}))
+
+    def test_invalid_repository_or_path(self):
+        for repo, body in [(None, "body"), ("", "body"), ("owner", "body"),
+                           ("owner/repo", None), ("owner/repo", ""), ("owner/repo", "-")]:
+            with self.assertRaises(ValueError):
+                policy.squash_args(repo, 17, "a"*40, "title", body)
 
     def test_only_safe_owned_workspace(self):
         for owner in ("USER_OWNED", "UNKNOWN", "SKILL_OWNED"):

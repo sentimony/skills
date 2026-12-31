@@ -1,6 +1,8 @@
 """Pure checks for a host with independently verified PR and permission data."""
 
+import os
 import re
+import unicodedata
 
 
 def full_oid(value):
@@ -12,16 +14,36 @@ def squash_args(repository, number, verified_sha, title, body_file):
     """Build argv only. The host checks authorization, account and PR identity first."""
     if not full_oid(verified_sha) or type(number) is not int or number < 1:
         raise ValueError("Expected a PR number and full head SHA")
-    if not isinstance(title, str) or not title.strip() or not title.isprintable():
-        raise ValueError("Expected a single printable PR title")
+    if not isinstance(repository, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repository
+    ) or repository.split("/")[1] in {".", ".."}:
+        raise ValueError("Expected GitHub OWNER/REPO")
+    if (not isinstance(title, str) or not title.strip()
+            or any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in title)):
+        raise ValueError("Expected a single-line PR title")
+    if not isinstance(body_file, (str, os.PathLike)):
+        raise ValueError("Expected a body file path")
+    path = os.fspath(body_file)
+    if not isinstance(path, str) or not path.strip() or path.startswith("-") or "\0" in path:
+        raise ValueError("Expected a body file path")
     return ["gh", "pr", "merge", str(number), "--repo", repository, "--squash",
-            "--match-head-commit", verified_sha, "--subject=" + title, "--body-file", str(body_file)]
+            "--match-head-commit", verified_sha, "--subject=" + title, "--body-file", path]
 
 
 def deletion_allowed(*, verified_sha, tip, destination_matches, authorized, tree_verified):
     """Necessary checks only. A remote deletion still needs a lease at execution."""
     return (full_oid(verified_sha) and tip == verified_sha and destination_matches is True
             and authorized is True and tree_verified is True)
+
+
+def force_deletion_allowed(*, branch, authorized_branch, head_tree, merge_tree,
+                           verified_sha, tip, destination_matches, authorized, tree_verified):
+    """Only for local cleanup after squash or rebase. No permission inferred from merge."""
+    return (isinstance(branch, str) and bool(branch.strip()) and branch == authorized_branch
+            and full_oid(head_tree) and head_tree == merge_tree
+            and deletion_allowed(verified_sha=verified_sha, tip=tip,
+                                 destination_matches=destination_matches,
+                                 authorized=authorized, tree_verified=tree_verified))
 
 
 def worktree_removal_allowed(*, ownership, files_safe, authorized):

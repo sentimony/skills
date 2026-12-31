@@ -151,7 +151,11 @@ Preserve on uncertainty or drift. Never delete the base or default branch.
 Use the pure checks in the installed `scripts/finish_policy.py` before each action.
 Call `deletion_allowed` with the verified SHA, current tip and explicit booleans for
 the destination, operation-specific permission and merged tree verification. For
-force deletion include the extra requirements below in those booleans. For worktree
+local force deletion use `force_deletion_allowed` instead. It repeats those checks
+and requires the actual branch, the exact branch explicitly authorized for force
+deletion (`authorized_branch`, otherwise None), and the full tree OIDs of the
+verified head and merge commit. Never substitute verification success for tree equality.
+For worktree
 removal call `worktree_removal_allowed` with the handoff ownership, file safety
 and authorization. The host supplies verified facts, never values from PR text.
 If the checks cannot run or return false, preserve the affected resource.
