@@ -5,6 +5,10 @@ import re
 import unicodedata
 
 
+# Unicode Bidi_Control. Preserve ordinary RTL letters and emoji joiners.
+_BIDI_CONTROL = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
 def full_oid(value):
     return (isinstance(value, str) and bool(value.strip("0"))
             and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", value) is not None)
@@ -21,6 +25,7 @@ def squash_args(repository, number, verified_sha, title, body_file):
     ) or repository.rsplit("/", 1)[-1] in {".", ".."}:
         raise ValueError("Expected GitHub [HOST/]OWNER/REPO")
     if (not isinstance(title, str) or not title.strip() or len(title) > 72
+            or _BIDI_CONTROL.search(title)
             or any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in title)):
         raise ValueError("Expected a single-line PR title of at most 72 characters")
     if not isinstance(body_file, (str, os.PathLike)):

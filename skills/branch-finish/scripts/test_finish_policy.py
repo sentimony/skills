@@ -35,6 +35,19 @@ class FinishPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.squash_args("example/demo", 17, "a"*40, title + "Я", "body")
 
+    def test_title_controls(self):
+        for char in "\u0085\ud800\u2028\u2029\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069":
+            with self.subTest(code=ord(char)), self.assertRaises(ValueError):
+                policy.squash_args("example/demo", 17, "a"*40, "A"+char+"B", "body")
+
+    def test_number_and_long_pin(self):
+        for number in (True, 0, -1, "17"):
+            with self.assertRaises(ValueError):
+                policy.squash_args("example/demo", number, "a"*40, "title", "body")
+        args = policy.squash_args("example/demo", 17, "a"*64, "שלום", "body")
+        self.assertEqual(args[args.index("--match-head-commit")+1], "a"*64)
+        self.assertIn("--subject=שלום", args)
+
     def test_invalid_title_and_pin(self):
         for title, sha in [("two\nlines", "a"*40), ("title", "abc"), ("title", "0"*40)]:
             with self.assertRaises(ValueError):
