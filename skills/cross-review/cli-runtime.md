@@ -48,9 +48,16 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
    send binary data. Name the coverage gap.
 3. The filter returns only byte count and a pattern result. A hit, failure or
    uncertain classification stops that handoff. A clean result is heuristic.
-   Short, dotted or delimiter-split values, custom formats, encoded data and indirect reads still need host
-   scrutiny. The runner checks declared inputs again before launch. It cannot
-   enumerate arbitrary references or guarantee filesystem confinement. Freeze
+   A bare identifier assigned to a credential field can look like an unquoted
+   secret. For example, assigning the variable `refresh_token` to `token`
+   stops the handoff. This can happen outside the changed
+   lines because the runner checks whole selected files. Keep the gap and
+   follow step 4 only if the original can be isolated. Never exempt all bare
+   identifiers, as actual credentials can have the same form.
+   Short, dotted or delimiter-split values, custom formats, encoded data and
+   indirect reads still need host scrutiny. The runner checks declared inputs
+   again before launch. It cannot enumerate arbitrary references or guarantee
+   filesystem confinement. Freeze
    inputs through review. If any sensitive original could be reopened (including
    history, another checkout or an earlier session), stop and report the gap.
    Exclusions and read-only permissions alone cannot prevent disclosure.
