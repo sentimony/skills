@@ -52,8 +52,14 @@ class FinishPolicyTests(unittest.TestCase):
                        dict(head_tree=None, merge_tree=None), dict(destination_matches=False)):
             self.assertFalse(policy.force_deletion_allowed(**{**record, **change}))
 
+    def test_enterprise_repository_keeps_the_verified_host(self):
+        for repo in ("forge.example.org/team/demo", "forge.example.org:8443/team/demo"):
+            args = policy.squash_args(repo, 17, "a"*40, "title", Path("body"))
+            self.assertEqual(args[args.index("--repo")+1], repo)
+
     def test_invalid_repository_or_path(self):
         for repo, body in [(None, "body"), ("", "body"), ("owner", "body"),
+                           ("host/owner/..", "body"), ("host/a/b/c", "body"),
                            ("owner/repo", None), ("owner/repo", ""), ("owner/repo", "-")]:
             with self.assertRaises(ValueError):
                 policy.squash_args(repo, 17, "a"*40, "title", body)

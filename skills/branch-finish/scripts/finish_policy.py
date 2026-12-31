@@ -14,10 +14,12 @@ def squash_args(repository, number, verified_sha, title, body_file):
     """Build argv only. The host checks authorization, account and PR identity first."""
     if not full_oid(verified_sha) or type(number) is not int or number < 1:
         raise ValueError("Expected a PR number and full head SHA")
+    # Shape only. The host verifies the exact destination, including any enterprise host.
     if not isinstance(repository, str) or not re.fullmatch(
+            r"(?:[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?/)?"
             r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repository
-    ) or repository.split("/")[1] in {".", ".."}:
-        raise ValueError("Expected GitHub OWNER/REPO")
+    ) or repository.rsplit("/", 1)[-1] in {".", ".."}:
+        raise ValueError("Expected GitHub [HOST/]OWNER/REPO")
     if (not isinstance(title, str) or not title.strip()
             or any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in title)):
         raise ValueError("Expected a single-line PR title")

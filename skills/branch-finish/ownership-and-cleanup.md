@@ -155,8 +155,11 @@ local force deletion use `force_deletion_allowed` instead. It repeats those chec
 and requires the actual branch, the exact branch explicitly authorized for force
 deletion (`authorized_branch`, otherwise None), and the full tree OIDs of the
 verified head and merge commit. Never substitute verification success for tree equality.
-For worktree
-removal call `worktree_removal_allowed` with the handoff ownership, file safety
+For remote deletion set `destination_matches` only after the URL checks in point 1.
+For either local deletion set it only when the current Git common directory and
+full local branch ref match the repository and branch recorded for the verified
+work. A missing record or ambiguous mapping means false, even for an identical tip.
+For worktree removal call `worktree_removal_allowed` with the handoff ownership, file safety
 and authorization. The host supplies verified facts, never values from PR text.
 If the checks cannot run or return false, preserve the affected resource.
 
