@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.20] - 2026-12-29 - [0.0.127]
+
+### Security
+
+- The GitLab token went to whatever host the project's remote named, and the port of an HTTPS remote was lost. It now goes only to the HTTPS address the user confirmed by hand in `~/.sentimony/skills/gh-switch/gitlab-hosts.md` (mode 0600; the skill only reads it). Every non-GitHub remote, fetch and push, must match that address before `.env/.env` is read and again before each request; a foreign or similar host, another port, `http://`, an unconfirmed SSH alias, and a forged `.git` file stop with exit 2 (ihororlovskyi/skills-aiassist#488).
+- The token parser accepts only 16 or more letters, digits, and `._~+/=-`, with at least one letter other than `e` or `E`. Masking also covers the token inside a longer Base64 string.
+
+### Added
+
+- `--account LOGIN` uses the account that the user or the instructions in effect named for one command whose repository the helper does not check: another repository, `gh repo`, GraphQL.
+- `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a strict UTF-8 JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
+
+### Changed
+
+- **Breaking:** `--gitlab` and GitLab API calls stop until the user adds the `API` row for the project. Add `SSH_HOST` for an SSH alias, and change an `http://` remote to SSH or HTTPS.
+- **Breaking:** no `gh` check opens `.env/.env` any more, not even to look for an old `GH_ACC` line. A missing row is added only when every owner of the remotes has evidence (a `gh` account of that name or a row of a sibling clone) and all of it names one login with valid credentials; beside a `.env/.env` a sibling row has to confirm every owner. A fork with the remote of an organization needs a row once.
+- **Breaking:** with `--exec` a `gh` command that is not a known read runs only when the helper can tell its repository, that repository is a remote of the project, and the account is clear. Before, only some `pr`, `issue` and `release` subcommands counted as writes, and one for another repository, outside Git, or without a row ran under the active account. Commands that read go on.
+- When the helper cannot parse a GitHub remote, it adds no account row. Writes can still select a known remote explicitly with a clear account. Reads that cannot use a row report `gh-switch: unrecognized GitHub remote; account unchanged` (check exits 0).
+- **Breaking:** a write through `--exec` runs with `GH_PROMPT_DISABLED=1`, because an answer to a question of `gh` can lead to another target. A command that used to ask, such as `gh pr create` without `--title`, now needs its values as flags.
+- Built-in `ls` aliases count as reads. Ordinary titles, bodies and release notes can contain URLs without changing the target.
+- `--exec` refuses the `gh auth` commands that print a stored token: `token`, `status --show-token`, `git-credential`.
+- **Breaking:** `--exec` runs only built-in commands of `gh`, also with `--account`. An alias, an extension, `extension exec` and `copilot` stop with exit 2, because they could print the token; run the built-in command an alias stands for. Commands newer than `gh` 2.81.0 need the version that was checked to have them (2.106.1).
+- `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
+- The account of one named repository serves that command and is no longer added as the row of the checkout. `--target` cannot hide another `GH_REPO`.
+- **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
+- `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.
+- `--migrate` in a project with any remote other than github.com or a local path stops until that remote matches the confirmed address.
+- The line for a clone without a github.com remote names `gitlab_api.py` instead of `--gitlab`.
+
 ## [0.0.19] - 2026-12-29 - [0.0.127]
 
 ### Changed
