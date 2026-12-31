@@ -122,7 +122,8 @@ else counts as a write, including unknown subcommands, extensions and custom ali
 With `--exec` a write runs only when the helper can tell which repository it changes, that repository
 is a remote of the project, and the account of the project is clear. It can tell for the usual writes
 of `pr`, `issue`, `release`, `label`, `workflow`, `run`, `cache`, `secret` and `variable`, and for
-the `gh api repos/<owner>/<repo>/...` paths of the repository's own content: from `-R`, `GH_REPO`, the
+the `gh api` paths of the repository itself (`repos/<owner>/<repo>`, except `DELETE`) and of its own
+content (`repos/<owner>/<repo>/...`): from `-R`, `GH_REPO`, the
 saved default of `gh repo set-default`, addresses in the arguments, and the path.
 If a GitHub host has an unrecognized remote address, the helper adds no account row.
 Reads still use an existing row for a known target or when no target is given.
@@ -133,7 +134,7 @@ body and title values from targets. For example, `gh pr comment 7 --body "See ht
 still targets the current project. Once an unfamiliar flag makes the argument order uncertain,
 the helper checks possible addresses even after commas and spaces. Use `--body-file` for
 ambiguous text. All other writes stop with exit 2, among
-them another repository, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
+them another repository, `gh api -X DELETE repos/<owner>/<repo>`, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
 can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API, the project
 flags of `pr` and `issue`,
 secrets of an organization, GraphQL, aliases, and extensions.
@@ -210,7 +211,8 @@ python3 <skill>/scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
   it stops with exit 2 when no account was checked for it.
 - `--account LOGIN`: with `--no-switch`, use the account that the user or the instructions named for this
   one command; the repository is not checked and no row is added.
-- `--exec` (a write runs without the interactive questions of `gh`): with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
+- `--exec` (a write runs with `GH_PROMPT_DISABLED=1`, without the interactive questions of `gh`, so pass
+  every value it would ask for, such as `--title` and `--body` of `pr create`): with `--no-switch`, run `gh ARGS...` (everything after `--`, starting with `gh`) with the
   token in that process's environment only and return its exit code; the token is never printed.
 - `--gitlab`: check the remotes and the GitLab token instead of the gh account; `--target` does not apply.
 - `--migrate`: list the `GH_ACC` and `GL_ACC` lines of the main checkout's `.env/.env` that would be

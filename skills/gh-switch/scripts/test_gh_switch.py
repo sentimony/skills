@@ -847,6 +847,8 @@ class GhSwitchTest(unittest.TestCase):
     # Writes whose repository or owner the arguments do not tell the helper.
     UNTOLD = (
         ("repo", "delete", "{}", "--yes"), ("repo", "archive", "{}"), ("repo", "edit"), ("repo", "rename", "x"),
+        ("api", "-X", "DELETE", "repos/{}"), ("api", "/repos/{}/", "-XPATCH", "--method=delete"),
+        ("api", "-X", "DELETE", "repos/{owner}/{repo}"),
         ("repo", "create", "x"), ("repo", "fork", "{}"), ("repo", "sync", "{}"), ("repo", "set-default", "{}"),
         ("issue", "transfer", "7", "{}"), ("issue", "develop", "7", "--branch-repo", "{}"), ("label", "clone", "{}"),
         ("secret", "set", "X", "--org", "acme"), ("secret", "set", "X", "-uf", "x"), ("variable", "set", "X", "-oacme"),
@@ -934,6 +936,11 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(self.exec_probe(foreign, "--account", "octo-missing")[:2], (3, None))
         self.assertEqual(self.exec_probe(foreign, "--account", "bad name")[:2], (2, None))
         self.assertEqual(self.exec_probe(foreign, "--account", "octo-home", env={"GH_TOKEN": SYNTH})[:2], (4, None))
+        for gh_args in (foreign, ("pr", "list")):
+            code, seen, err = self.exec_probe(gh_args, "--account", "")
+            self.assertEqual((code, seen), (2, None))
+            self.assertIn("--account is not a GitHub login", err)
+        self.assertEqual(self.run_helper("--no-switch", "--account", "").returncode, 2)
         self.assertEqual(self.exec_probe(foreign, "--account", "octo-home", env={"GH_HOST": "ghe.test"})[:2], (2, None))
         for other_host in (("pr", "merge", "7", "-R", "ghe.test/o/r"), ("pr", "merge", "https://ghe.test/o/r/pull/7"),
                            ("api", "-X", "DELETE", "https://ghe.test/repos/sentimony/demo-app"),
@@ -952,6 +959,18 @@ class GhSwitchTest(unittest.TestCase):
         for args in (("--account", "octo-home"), ("--no-switch", "--gitlab", "--account", "octo-home"),
                      ("--no-switch", "--target", "o/r", "--account", "octo-home")):
             self.assertEqual(self.run_helper(*args).returncode, 2)
+
+    def test_api_placeholders_do_not_drop_the_host_of_gh_repo(self):
+        # gh fills them from GH_REPO without its host, so github.com would get a write for a namesake.
+        filled = (("api", "-X", "PATCH", "repos/{owner}/{repo}"), ("api", "repos/:owner/:repo/issues", "-f", "title=x"),
+                  ("api", "graphql", "-F", "owner={owner}", "-f", "query=x"))
+        literal = (("api", "-X", "PATCH", "repos/other/app"), ("api", "graphql", "-f", "query={owner}"))
+        for gh_args in (*filled, *literal):
+            for repo, expected in (("ghe.test/acme/app", 2 if gh_args in filled else 0), ("github.com/acme/app", 0),
+                                   ("acme/app", 0)):
+                with self.subTest(gh_args, repo=repo):
+                    code, seen, err = self.exec_probe(gh_args, "--account", "octo-home", env={"GH_REPO": repo})
+                    self.assertEqual((code, seen is None), (expected, expected == 2), err)
 
     def test_account_needs_evidence_for_every_owner(self):
         own = {"login": "octo-home", "state": "success"}

@@ -98,6 +98,7 @@ API_WRITES = {
 API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--field", "-q": "--jq",
               "-t": "--template", "-p": "--preview"}
 API_LONG = (*API_VALUES.values(), "--input", "--cache", "--hostname")
+PLACEHOLDER = re.compile(r"\{(?:owner|repo)\}|:(?:owner|repo)\b")
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
 
@@ -246,13 +247,16 @@ def routing_args(args):
 def write_targets(gh_args):
     """Return (named, sure) as repos_from_args does, for a write whose repository can be told, else None."""
     if gh_args[:1] == ["api"]:
-        paths = api_options(gh_args[1:])[1]
+        options, paths = api_options(gh_args[1:])
         path = re.sub(r"^(?:https://api\.github\.com)?/?", "", paths[0]).partition("?")[0] if len(paths) == 1 else ""
         match = re.fullmatch(r"repos/(\{owner\}/\{repo\}|:owner/:repo|[\w.-]+/[\w.-]+)(?:/([^/#\\]*)([^#\\]*))?", path)
         # An escape of a plain character, "%" or "\\" only hides what the path is; "%2F" and the like are needed.
         if not match or ".." in path or "//" in path or any(re.match(r"[\w.~%\\-]", chr(int(code, 16)), re.ASCII)
                                                              for code in re.findall("%([0-9A-Fa-f]{2})", path)):
             return None
+        methods = [value.upper() for name, value in options if name == "--method"]
+        if not match.group(2) and methods[-1:] == ["DELETE"]:
+            return None  # deletes the repository itself: the same rule as for "gh repo delete"
         allowed = API_WRITES.get(match.group(2) or "")
         if allowed is None or not re.fullmatch(allowed, match.group(3) or ""):
             return None
@@ -873,16 +877,21 @@ def ensure_named(account, gh_args, environ):
     """Check the account the user named for one command; the repository is then the user's decision."""
     if not LOGIN.fullmatch(account):
         raise Stop(CONFIG, "--account is not a GitHub login")
+    foreign = []
     if gh_args[:1] == ["api"]:
-        foreign = [path for path in api_options(gh_args[1:])[1]
+        options, paths = api_options(gh_args[1:])
+        foreign = [path for path in paths
                    if "://" in path.partition("?")[0] and not path.startswith("https://api.github.com/")]
+        # gh fills these from GH_REPO and drops its host: github.com would get the request for a namesake.
+        filled = [*paths, *(value for name, value in options if name == "--field")]
+        named = [environ.get("GH_REPO", "")] if any(PLACEHOLDER.search(text) for text in filled) else []
     else:
         named = [environ.get("GH_REPO", ""), *repos_from_args(gh_args)[0], *addressed_repos(gh_args),
                  *(arg for arg in gh_args if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg))]
         if gh_args[:1] in (["repo"], ["label"]):
             named += [arg for arg in gh_args if not arg.startswith(("./", "../"))
                       and re.fullmatch(r"[\w.-]+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg)]
-        foreign = [name for name in named if name and not re.fullmatch(r"[^/:]+/[^/:]+", normalize_target(name))]
+    foreign += [name for name in named if name and not re.fullmatch(r"[^/:]+/[^/:]+", normalize_target(name))]
     if environ.get("GH_HOST", HOST).lower() not in ("", HOST) or foreign:
         raise Stop(CONFIG, f"the command names another host than {HOST}, which this helper does not check; gh not run")
     return select(account, environ, switch=False)
@@ -1048,7 +1057,7 @@ def main(argv=None):
         elif args.exec_gh:
             write = args.write or is_write_command(gh_args)
             hosts = [value for name, value in api_options(gh_args)[0] if name == "--hostname"]
-            if (write or args.account) and any(host.lower() != HOST for host in hosts):
+            if (write or args.account is not None) and any(host.lower() != HOST for host in hosts):
                 raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
                                    "gh not run")
             inspected = routing_args(gh_args)
@@ -1057,13 +1066,13 @@ def main(argv=None):
                 if args.target and normalize_target(args.target) != normalize_target(repo):
                     raise Stop(CONFIG, f"--target {args.target} differs from the repository {repo} named in the gh "
                                        "arguments; gh not run")
-            if args.account:
+            if args.account is not None:
                 message = ensure_named(args.account, inspected, os.environ)
             elif write:
                 targets = write_targets(inspected)
                 if targets is None:
-                    unchecked(True, None, "the helper cannot tell which repository or owner this command changes; "
-                                          + ASK)
+                    unchecked(True, None, "the helper cannot tell which repository or owner this command changes, or it "
+                                          "deletes the repository; " + ASK)
                 named, sure = targets
                 # Only what gh itself will use picks the account: a name that is not sure does not, and
                 # --target does not reach gh. Both still have to be repositories of the project.
@@ -1073,7 +1082,7 @@ def main(argv=None):
                 message = ensure(args.cwd, args.target or (sure or named or [""])[-1], os.environ, switch=False)
             return exec_gh(message, gh_args, os.environ, args.cwd, write)
         else:
-            message = (ensure_named(args.account, [], os.environ) if args.account else
+            message = (ensure_named(args.account, [], os.environ) if args.account is not None else
                        ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write))
             prefix = PREFIX.search(message) if message and args.no_switch else None
             if prefix:
