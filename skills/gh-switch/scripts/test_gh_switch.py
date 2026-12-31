@@ -1854,6 +1854,7 @@ class SwitchReportContractTest(unittest.TestCase):
         body = skill_section("When to run")
         self.assertIn("only for arguments without spaces, quotes", body)
         self.assertIn("Prefer `--exec`", body)
+        self.assertIn("`--exec` requires `--no-switch`, so it never switches and needs no shared-effect notice", body)
         self.assertIn("--no-switch --exec", skill_section("Run the helper"))
 
     def test_no_switch_documents_the_empty_prefix_and_the_no_remote_line(self):

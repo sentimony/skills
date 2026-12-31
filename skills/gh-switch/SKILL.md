@@ -113,7 +113,8 @@ Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh
 GH_ACC row that it cannot add by itself it runs a `gh` command that reads as is, and stops one that
 writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh`
 in the same call, so the table's "tell the user" step for the no-row and no-project-config
-lines does not happen before the run. Put `--exec`
+lines does not happen before the run. `--exec` requires `--no-switch`, so it never switches
+and needs no shared-effect notice. Put `--exec`
 options before `--`; everything after it is `gh`'s.
 `--exec` runs `gh` in the `--cwd` directory, so relative file arguments are read from there.
 A command counts as a read only when the helper knows that it changes nothing on GitHub (`list`, its built-in alias `ls`,
