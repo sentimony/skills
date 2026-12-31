@@ -389,7 +389,6 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract.run(events._redact, events.USER_WIDTH), [])
         self.assertEqual(contract.run(lambda text: events._redact(text, shell=True), events.USER_WIDTH), [])
 
-
     def test_transcript_channels(self):
         from contextlib import redirect_stdout, redirect_stderr
         from io import StringIO
@@ -408,7 +407,7 @@ class ContractTests(unittest.TestCase):
                 events.print_around(rows, 5, 5)
             self.assertTrue("(rewound, 1 tool call after it)" in out.getvalue(), case)
             self.assertFalse(contract.leaks(out.getvalue(), value), case)
-            # Agent-authored files and their rereads require manual verification.
+            # This checks only the excerpt. SKILL.md governs agent-written files and rereads.
             excerpt = events._excerpt(text, events.AROUND_WIDTH)
             self.assertFalse(contract.leaks(excerpt, value), case)
 
