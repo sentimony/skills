@@ -204,6 +204,23 @@ class ContractTests(unittest.TestCase):
                 self.assertTrue(contract.leaks(reversed_order, key), width)
                 self.assertTrue(events._excerpt(raw, width) == prefix + contract.MASK, width)
 
+    def test_around_masks_before_target_and_neighbor_cuts(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from test_session_events import user
+
+        key = contract.fmt("akia")
+        for target, width in ((1, events.AROUND_WIDTH), (2, events.NEIGHBOR_WIDTH)):
+            with self.subTest(target=target):
+                # The record type is part of the bounded text.
+                prefix = "x" * (width - len("user: ") - 13) + " "
+                rows = [user(prefix + key, "1"), user("context", "2")]
+                out = StringIO()
+                with redirect_stdout(out):
+                    events.print_around(rows, target, 1)
+                self.assertFalse(contract.leaks(out.getvalue(), key), target)
+                self.assertTrue("user: " + prefix + contract.MASK in out.getvalue(), target)
+
     def test_many_assignments(self):
         text = "API_KEY=x\n" * 10000
         self.assertTrue(events._redact(text) == "API_KEY=<redacted>\n" * 10000)
