@@ -112,7 +112,8 @@
    Each line is one JSON object with exactly four strings. Use `digest` (the
    full lowercase SHA-256 of the immutable JSON), `source` (exact source field),
    `date` (YYYY-MM-DD) and `decision` (activated, declined or removed).
-   Read and validate all lines against their drafts. Missing evidence, malformed
+   The host must validate all lines against their drafts. During activation the
+   script checks every row's schema and the exact source for matching digests. Missing evidence, malformed
    rows or inconsistent state stop processing for reconciliation. An entry can
    only suppress replay. It never grants permission.
 2. Under the lock reread active headings, history and the draft. Append once

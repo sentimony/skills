@@ -54,7 +54,7 @@ def inspect_note(folder, name):
     return digest, note, block
 
 
-def decided(folder, digest):
+def decided(folder, digest, source):
     history = folder / "drafts" / "history.jsonl"
     if not os.path.lexists(history):
         return False
@@ -65,8 +65,10 @@ def decided(folder, digest):
         require(all(isinstance(v, str) and v.strip() for v in entry.values()))
         require(re.fullmatch("[0-9a-f]{64}", entry["digest"]))
         require(entry["decision"] in ("activated", "declined", "removed"))
-        datetime.date.fromisoformat(entry["date"])
-        found |= entry["digest"] == digest
+        require(datetime.date.fromisoformat(entry["date"]).isoformat() == entry["date"])
+        if entry["digest"] == digest:
+            require(entry["source"] == source)
+            found = True
     return found
 
 
@@ -82,10 +84,11 @@ def activate(folder, name, approval):
         before = regular(active)
         text = before.decode("utf-8")
         heading = "## " + note["run"] + " - " + digest
+        retired = decided(folder, digest, note["source"])
         if heading in text.splitlines():
             require(heading + "\n\n" + block in text)
             return "already active"
-        if decided(folder, digest):
+        if retired:
             return "already decided"
         lines = text.splitlines()
         for line, target in zip(lines, lines[1:]):

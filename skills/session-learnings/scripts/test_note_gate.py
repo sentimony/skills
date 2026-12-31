@@ -174,10 +174,47 @@ class Gate(unittest.TestCase):
             gate.activate(self.folder, self.name, digest)
         history.unlink()
         row = dict(digest=digest, source=self.note["source"], date="2026-12-31", decision="activated")
-        for key, value in (("digest", "invalid"), ("date", "2026-13-31"), ("decision", "unknown")):
+        for key, value in (("digest", "invalid"), ("date", "2026-13-31"), ("date", "20261231"),
+                           ("source", "different session"), ("decision", "unknown")):
             history.write_text(json.dumps(dict(row, **{key: value})))
             with self.assertRaises(ValueError):
                 gate.activate(self.folder, self.name, digest)
+        self.assertEqual(self.active.read_bytes(), self.original)
+
+    def test_linked_or_non_regular_active_path(self):
+        digest = self.check()
+        copy = self.folder / "linked"
+        os.link(self.active, copy)
+        with self.assertRaises(ValueError):
+            gate.activate(self.folder, self.name, digest)
+        self.active.unlink()
+        self.active.mkdir()
+        with self.assertRaises(ValueError):
+            gate.activate(self.folder, self.name, digest)
+        self.assertEqual(copy.read_bytes(), self.original)
+        self.assertFalse((self.folder / ".writing").exists())
+
+    def test_directory_instead_of_draft(self):
+        draft = self.folder / "drafts" / self.name
+        draft.unlink()
+        draft.mkdir()
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_failed_replacement_cleans_temp_and_lock(self):
+        digest = self.check()
+        before = set(self.folder.iterdir())
+        for call in ("fsync", "replace"):
+            with self.subTest(call=call), patch.object(gate.os, call, side_effect=OSError):
+                with self.assertRaises(OSError):
+                    gate.activate(self.folder, self.name, digest)
+                self.assertEqual(set(self.folder.iterdir()), before)
+                self.assertEqual(self.active.read_bytes(), self.original)
+
+    def test_numbered_legacy_duplicate(self):
+        self.note.update(rule="Keep history", target="Test")
+        self.save()
+        self.assertEqual(gate.activate(self.folder, self.name, self.check()), "duplicate")
         self.assertEqual(self.active.read_bytes(), self.original)
 
     def test_cli_missing_active_file_and_lock(self):
