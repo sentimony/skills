@@ -279,9 +279,11 @@ Then, for each note:
    A convention aimed at a global file is not offered there: the item proposes the repository
    file (or one item per repository, or a request to the skill that owns the procedure) unless the note
    gives the one-line reason that no repository needs it; the approval of the edit stays as usual.
-   When the notes are `not wired`, the first item is the root
-   pointer of step 8; when they are `mention only`, it offers replacing the mention with
-   the bare-path pointer, and the user may keep the mention.
+   For `not wired` or `mention only`, defer the pointer until the existing-import
+   review in [approval](approval.md) is complete. Only offer a separate setup decision
+   for an empty file or one whose remaining rules are all explicitly approved for
+   activation. Recheck the file under lock before wiring. A general triage approval
+   cannot authorize wiring. The user may keep the mention or leave it unwired.
 2. A `skill <name> (<repository>)` target becomes an improvement request in the
    project's request workflow when it has one, otherwise a request draft in the report;
    never an edit of the installed copy. Exception: when `<repository>` is the current one

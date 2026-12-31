@@ -6,7 +6,9 @@
    import effect, including local excludes and creating the private drafts directory.
    Ask once for that exact setup. Existing complete wiring needs no setup edits.
    A changed proposal needs a new decision. Wiring an existing file would activate all
-   its notes. First review each one below, or leave it unwired. Setup alone never
+   its notes. First review each one below. Require explicit activation approval
+   for every remaining rule and a separate setup decision before enabling any
+   import link, including a missing local CLAUDE.md. Otherwise leave it unwired. Setup alone never
    approves notes. Without permission report the proposed setup and safe drafts only.
    In unattended mode defer missing setup without prompting.
 2. Use only local, ignored, untracked drafts, history and evidence. Check each path,

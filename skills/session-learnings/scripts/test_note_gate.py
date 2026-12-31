@@ -140,6 +140,61 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_invalid_draft_documents(self):
+        original = json.dumps(self.note)
+        malformed = [original[:-1] + ', "source": "other"}',
+                     json.dumps({k: v for k, v in self.note.items() if k != "target"})]
+        for field, value in (("other", "extra"), ("source", 7), ("target", "@nested"),
+                             ("run", "unknown"), ("confidence", "low")):
+            malformed.append(json.dumps(dict(self.note, **{field: value})))
+        for raw in malformed:
+            with self.subTest(raw=raw):
+                (self.folder / "drafts" / self.name).write_text(raw)
+                with self.assertRaises(ValueError):
+                    self.check()
+
+    def test_draft_directory_link(self):
+        drafts = self.folder / "drafts"
+        moved = drafts.rename(self.folder / "moved")
+        drafts.symlink_to(moved, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_history_links_and_schema(self):
+        digest = self.check()
+        history = self.folder / "drafts/history.jsonl"
+        other = self.folder / "other"
+        other.write_text("")
+        history.symlink_to(other)
+        with self.assertRaises(ValueError):
+            gate.activate(self.folder, self.name, digest)
+        history.unlink()
+        os.link(other, history)
+        with self.assertRaises(ValueError):
+            gate.activate(self.folder, self.name, digest)
+        history.unlink()
+        row = dict(digest=digest, source=self.note["source"], date="2026-12-31", decision="activated")
+        for key, value in (("digest", "invalid"), ("date", "2026-13-31"), ("decision", "unknown")):
+            history.write_text(json.dumps(dict(row, **{key: value})))
+            with self.assertRaises(ValueError):
+                gate.activate(self.folder, self.name, digest)
+        self.assertEqual(self.active.read_bytes(), self.original)
+
+    def test_cli_missing_active_file_and_lock(self):
+        self.active.unlink()
+        cmd = [sys.executable, "-I", "-B", gate.__file__, "activate",
+               str(self.root), self.name, self.check()]
+        missing = subprocess.run(cmd, capture_output=True)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn(b"No approval inferred", missing.stderr)
+        self.assertFalse(self.active.exists())
+        lock = self.folder / ".writing"
+        lock.mkdir()
+        busy = subprocess.run(cmd, capture_output=True)
+        self.assertNotEqual(busy.returncode, 0)
+        self.assertIn(b"Writer busy", busy.stderr)
+        self.assertTrue(lock.is_dir())
+
     def test_symlink_and_traversal(self):
         with self.assertRaises(ValueError):
             gate.inspect_note(self.folder, "../" + self.name)

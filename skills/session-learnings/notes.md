@@ -105,7 +105,9 @@ branch.
    These notes are local to this checkout.
    ```
 
-4. Root pointer:
+4. Root pointer. First complete the existing-import review in [approval](approval.md).
+   Only wire an empty or fully approved file after a separate setup decision.
+   Recheck under the lock. Any undecided rule or change leaves the file unwired.
    - When the root `CLAUDE.md` holds only `@AGENTS.md`, leave it untouched and add the
      bullet below to the root `AGENTS.md`, whatever the host. Claude Code imports the notes
      through that chain, and Codex reads the bullet as a pointer.
