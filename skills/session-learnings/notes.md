@@ -96,9 +96,9 @@ branch.
    ```markdown
    # Session learnings
 
-   Notes recorded by session-learnings, not yet moved to their targets. They apply as
-   written until a triage moves, rewrites, or drops them. Gitignored: local to this
-   checkout.
+   Only rules approved for activation belong here. They apply until triage moves,
+   rewrites or drops them. Pending drafts are inactive and must never be imported.
+   These notes are local to this checkout.
    ```
 
 4. Root pointer:

@@ -49,7 +49,11 @@
    skill directory with `python3 -I -B scripts/note_gate.py check ROOT NAME`.
    ROOT is the absolute physical project root. NAME is the basename including
    extension. Pass arguments literally. A digest binds every byte of this draft.
-   Failure blocks use. Never pass draft content as command text. The filter is
+   Failure blocks use. For a failed new draft, while
+   still holding the lock delete only the unchanged file you just created with
+   the edit tool. If ownership or cleanup is uncertain, leave it inactive,
+   report only its basename for owner cleanup and skip it at triage. Never
+   pass draft content as command text. The filter is
    heuristic and conservative. Review for secrets manually before writing,
    displaying and activating, even on success. Never disclose rejected material.
 3. Report the pending files. Stop here on record, including unattended calls.

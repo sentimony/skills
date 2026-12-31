@@ -124,9 +124,9 @@ what would raise them to `high`.
 ## Repeat runs
 
 When the skill already ran earlier in the same session, its previous report marks the
-boundary: collect only events after it. A note already in the notes file, or one a
-triage moved to `declined.md`, is not written again unless a new event changed the
+boundary: collect only events after it. A note already in pending drafts, decision history,
+active notes, `applied.md` or `declined.md` is not written again unless a new event changed the
 evidence.
-Then the sharper or corrected version is saved as a new draft with `Supersedes:`
+Then the sharper or corrected version is saved as a new draft with `supersedes`
 naming the earlier one; earlier notes are never rewritten, and triage removes the one
 superseded. Treat saved drafts as immutable.
