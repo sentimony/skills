@@ -54,6 +54,15 @@ class FinishPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy.squash_args("example/demo", 17, sha, title, "body")
 
+    def test_title_needs_a_visible_character(self):
+        blanks = "\u00a0\u3000\u200b\u2060\ufeff\u0301\u115f\u1160\u2800\u3164\uffa0"
+        for title in (*blanks, " \u200b\u3164 "):
+            with self.subTest(title=ascii(title)):
+                with self.assertRaises(ValueError):
+                    policy.squash_args("example/demo", 17, "a"*40, title, "body")
+                args = policy.squash_args("example/demo", 17, "a"*40, "A" + title, "body")
+                self.assertIn("--subject=A" + title, args)
+
     def test_deletion_fails_closed_even_when_trees_match(self):
         record = dict(target_ref="refs/heads/topic", base_ref="refs/heads/release",
                       default_ref="refs/heads/main", verified_sha="a"*40, tip="a"*40,

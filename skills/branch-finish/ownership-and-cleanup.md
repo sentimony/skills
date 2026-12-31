@@ -156,7 +156,9 @@ supplied refs are the real ones.
 
 Use the pure checks in the installed `scripts/finish_policy.py` before each action.
 Call `deletion_allowed` with those refs, the verified SHA, current tip and explicit booleans for
-the destination, operation-specific permission and merged tree verification. For
+the destination, operation-specific permission and merged tree verification. The
+current tip is the SHA that `git ls-remote` prints for the remote ref in a remote
+deletion and `git rev-parse --verify refs/heads/<branch>` in a local one. For
 local force deletion use `force_deletion_allowed` instead. It repeats those checks
 and requires the actual branch, the exact branch explicitly authorized for force
 deletion (`authorized_branch`, otherwise None), and the full tree OIDs of the

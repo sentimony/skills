@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-1. Use `scripts/finish_policy.py` to pass squash subjects as data, reject bidirectional controls and enforce the 72-character title limit.
+1. Use `scripts/finish_policy.py` to pass squash subjects as data, reject blank titles and bidirectional controls and limit titles to 72 Unicode code points.
 2. Apply the same checks to immediate and later cleanup. The deletion checks refuse the base and default branch. Forced local deletion requires explicit permission for that branch and identical head and merge trees.
 3. Document the existing GitHub PR edit and merge commands and the GitLab MR update through the installed gh-switch API helper.
 
