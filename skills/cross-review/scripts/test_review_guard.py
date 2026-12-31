@@ -174,6 +174,15 @@ secret_key: SecretStr
         with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
             cr.resume_review(first, "why?", self.env)
 
+    def test_provider_prefixes_start_outside_words(self):
+        for word in ("daily_highs_and_lows_count", "laughs_per_minute_total",
+                     "weighs_in_kilograms_value"):
+            self.assertIsNone(review_guard.gap(word.encode()))
+        for prefix in ("ghs_", "github_pat_", "glpat-", "npm_"):
+            value = prefix + contract.gen(prefix, contract.ALNUM, 36)
+            self.assertTrue(review_guard.gap(("see " + value).encode()), prefix)
+            self.assertIsNone(review_guard.gap(("within" + value).encode()), prefix)
+
     def test_layout_and_additional_names(self):
         expected = self.home / ".sentimony/cross-agent/cross-agent/a-b-bfad3989c7b6/host.json"
         self.assertEqual(review_guard.stored_context("/fixture/a b"), expected)
