@@ -1,12 +1,12 @@
 # Notes root, setup, note shape, declined notes, and chain size
 
 Contents: which checkout is the root, the one-time setup and its local variant, the note
-shape, the evidence file, declined and applied notes, and how to measure the instruction
+shape, draft and legacy evidence, decisions, and how to measure the instruction
 chain they join.
 
 The skill usually runs after the work is already squashed into the base branch, so a
 tracked edit would need a branch and a pull request of its own. Recording therefore
-writes into a gitignored folder that the next session still loads, and a later triage
+writes to private drafts outside the imported files, and a later triage
 moves each note to its real place.
 
 ## Where
@@ -49,9 +49,13 @@ a folder into the root.
                                           git -C <root> rev-parse --path-format=absolute
                                             --git-path info/exclude)
 <root>/docs/session-learnings/CLAUDE.md   @AGENTS.md
-<root>/docs/session-learnings/AGENTS.md   the notes
+<root>/docs/session-learnings/AGENTS.md   active notes only
 <root>/docs/session-learnings/declined.md notes triage declined, never imported
-<root>/docs/session-learnings/evidence.md  evidence of the notes, never imported
+<root>/docs/session-learnings/evidence.md  legacy evidence only, never imported
+<root>/docs/session-learnings/drafts/<32-hex>.json   draft and evidence, never imported
+<root>/docs/session-learnings/drafts/history.jsonl   draft decisions, never imported
+<root>/docs/session-learnings/drafts/legacy/<snapshot-sha256>/   archive, never imported
+<root>/docs/session-learnings/.writing/   temporary writer lock, never imported
 <root>/docs/session-learnings/applied.md   trail of removed notes, never imported
 <root>/CLAUDE.md                          @docs/session-learnings/CLAUDE.md   (Claude Code)
 <root>/AGENTS.md                          pointer line   (Codex, Antigravity, or any host
@@ -61,6 +65,7 @@ a folder into the root.
 
 ## Setup, each step only when missing
 
+Follow [approval](approval.md) first for permission, storage and locking.
 Write every line below with the file edit or write tool, never a shell heredoc or
 `echo >>`. First decide whether the root checkout holds someone else's work:
 
@@ -83,8 +88,8 @@ branch.
 
 1. `.gitignore`: when `git -C <root> check-ignore -q docs/session-learnings/AGENTS.md`
    fails, append the line `docs/session-learnings/` to the root `.gitignore` (create it
-   when missing). When the folder is already tracked, do not ignore it: write the notes
-   and report that they are tracked.
+   when missing). If the folder is already tracked, stop before setup or recording.
+   Report safe proposals only and leave tracked content in place.
 2. `docs/session-learnings/CLAUDE.md`: exactly one line, `@AGENTS.md`. Claude Code resolves
    an import relative to the file that holds it, so this loads the notes beside it, not
    the root `AGENTS.md`. In a fresh clone the folder is absent, and the root import of a
@@ -95,12 +100,14 @@ branch.
    ```markdown
    # Session learnings
 
-   Notes recorded by session-learnings, not yet moved to their targets. They apply as
-   written until a triage moves, rewrites, or drops them. Gitignored: local to this
-   checkout.
+   Only rules approved for activation belong here. They apply until triage moves,
+   rewrites or drops them. Pending drafts are inactive and must never be imported.
+   These notes are local to this checkout.
    ```
 
-4. Root pointer:
+4. Root pointer. First complete the existing-import review in [approval](approval.md).
+   Only wire an empty or fully approved file after a separate setup decision.
+   Recheck under the lock. Any undecided rule or change leaves the file unwired.
    - When the root `CLAUDE.md` holds only `@AGENTS.md`, leave it untouched and add the
      bullet below to the root `AGENTS.md`, whatever the host. Claude Code imports the notes
      through that chain, and Codex reads the bullet as a pointer.
@@ -143,8 +150,8 @@ report in full, say they were not written and why, and end with `Learnings: 0 ->
 1. Ignore: when `git -C <root> check-ignore -q docs/session-learnings/AGENTS.md` fails,
    append the line `docs/session-learnings/` to the local exclude file, the path that
    `git -C <root> rev-parse --path-format=absolute --git-path info/exclude` prints
-   (create it when missing). Do this before creating the folder, so it never shows as
-   untracked.
+   (create it when missing). Create only the approved empty folder first, acquire the
+   setup lock, then recheck and add the exclude before writing any files.
 2. Steps 2 and 3 as above.
 3. No root pointer and no new root file. When no pointer is there yet, the report says
    `not wired` (or `mention only`): the next session will not load the notes until a
@@ -155,7 +162,11 @@ after, and `git -C <root> status --porcelain -- docs/session-learnings` prints n
 
 ## Note shape
 
-One section per run, appended at the end:
+For approved activations use one section per rule, with heading
+`## <YYYY-MM-DD HH:MM> - <host> - <digest>`. Split off only the final
+` - ` plus 64 lowercase hexadecimal characters and verify against the draft.
+Keep ambiguous legacy headings for manual review.
+Keep its evidence in the original unimported JSON. The legacy format follows:
 
 ```markdown
 ## <YYYY-MM-DD HH:MM> - <host>
@@ -164,10 +175,15 @@ One section per run, appended at the end:
   - Target: <file and section (the repository's own file by default), other repository path, global file only for what no repository needs, the source file of a skill whose installed copy links into this root, or check/hook/test>
 ```
 
-The imported file carries only the rule and its target: it loads in every session and
-counts toward the chain. The evidence goes into `docs/session-learnings/evidence.md`, which
+For digest-linked rules, read the starting root, session and event from the verified
+JSON draft's `source` field. See [approval](approval.md). Never create a separate
+evidence entry for a draft. Treat missing or inconsistent roots as unknown.
+
+### Legacy evidence only
+
+Older runs stored evidence in `docs/session-learnings/evidence.md`, which
 nothing imports, under the same run heading, one entry per note that starts with the
-note's rule line cut at 60 characters (the key; triage reads and removes both by it):
+note's rule line cut at 60 characters (the legacy lookup key, used only with a unique heading and prefix match):
 
 ```markdown
 ## <YYYY-MM-DD HH:MM> - <host>
@@ -182,17 +198,16 @@ Session: <session id when the host shows one>; started in: <absolute root path>
 ```
 
 The `Session` line is the local record of the starting root that triage uses to tell a
-wrongly placed folder from another session's own root. Create `evidence.md` on the first
-note, with a one-line header saying that it is not imported. A note written in the old
+wrongly placed folder from another session's own root. Keep this record for legacy notes. A note written in the old
 form (Rung, Confidence, Quote, and Check inside the imported file) stays valid and is
 read as it is; recording never rewrites it, and a folder with only old-form notes has no
-starting-root record, so its origin stays unknown. Triage removes an applied old-form note
-whole as usual; for an old-form note that stays (a conflict, a `Pending:` line), it
-offers moving the evidence to `evidence.md` as its own approval item, never on its own.
+starting-root record, so its origin stays unknown. Keep inline evidence with retained notes,
+including conflicts and pending items. Treat `evidence.md` as read-only. Use the
+one-time review in [approval](approval.md) to preserve inline evidence before pruning.
 
 Optional lines in the imported file: `Conflict: <file and rule>` when it contradicts an
 existing rule, `Supersedes: <heading and rule of the earlier note>` when it corrects or
-sharpens one, and `Pending: <PR link>` added by triage while the rule waits for a merge. Earlier sections are never edited: a corrected note is appended as a new one, and
+sharpens one, and `Pending: <PR link>` added by triage while the rule waits for a merge. Earlier sections are never edited: a correction starts as a draft and needs approval, and
 triage removes the note it supersedes. The date belongs in the heading only; the rule
 line stays free of dates and branch names.
 
@@ -202,7 +217,7 @@ Triage moves each declined note, whole, into `docs/session-learnings/declined.md
 `Declined: <date>` line added, under the heading of the section it came from, created only
 when a note moves into it. Nothing imports this file, so it does not count toward the
 chain size and is never read as a rule; recording and triage search it only to avoid
-proposing the same note again. New evidence makes a new note in `AGENTS.md` that names the
+proposing the same note again. New evidence makes a new inactive draft that names the
 declined one.
 
 ## Applied notes
@@ -218,7 +233,7 @@ looked up here and in `declined.md`.
 
 ## Counting notes
 
-A note is a top-level item of a run section (`## <YYYY-MM-DD HH:MM> - <host>`), bulleted
+A note is a top-level item of a run section (legacy or digest-suffixed as above), bulleted
 (`- `) or numbered (`1. `), in whatever form the user keeps. Its fields (Target, Rung,
 Confidence, Quote, Check, Supersedes, Conflict, Pending) are part of it even when they are
 numbered too. A file with only its header, or a run heading with no notes under it, has 0 notes; a
@@ -230,7 +245,7 @@ non-empty file whose structure matches neither form is read by hand and reported
 With Claude Code the notes load in every session through the import, so they count
 toward its instruction size; with Codex the agent reads them on demand. When the project
 limits instruction size (a check script or a documented limit), run its check after
-appending and report the number; over the limit, recommend a triage instead of trimming
+approved changes to the active chain and report the number; over the limit, recommend a triage instead of trimming
 the notes yourself. When that check may not run in the notes root (its instructions
 forbid it there, or it needs dependencies the root lacks), measure with the recipe below,
 with the root `AGENTS.md` as the target, and report the number as measured by the skill
@@ -241,11 +256,11 @@ For a Codex chain, `project_doc_max_bytes` bounds only the project chain; the ho
 as a separate figure and never add it to the project chain. For a target in the home file
 measure the heaviest Codex chain of the current repository without it, showing the number
 next to the home file size in the approval item. The Claude Code import of the notes is a
-separate context cost, not part of the Codex budget. Before recording, measure with the
-draft of this run's notes added, so that a write that crosses the limit is seen before it
+separate context cost, not part of the Codex budget. Before activation, measure with the
+approved addition included, so that a write that crosses the limit is seen before it
 happens: add the bytes of the draft (`len(draft.encode())`; only the part that goes into the
-imported file, the rule and its `Target`), taken before the draft is
-written, to the figure that counts the notes: the project check's number when it counts
+imported file, including separators, heading, digest, rule, target and optional
+fields), taken before activation, to the figure that counts the notes: the project check's number when it counts
 them, else the recipe's `notes`, never the recipe's Codex chain.
 
 In triage, an edit to a file changes every chain that passes through it: the file plus
@@ -255,7 +270,7 @@ run this from the repository root with `bash` (zsh does not split an unquoted fi
 and `cat $files | wc -c` then prints 0). It walks nested instruction files that are
 tracked or new and not ignored (`--exclude-standard`): a gitignored `AGENTS.md`, such as a
 fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The ignored notes are reported apart, as `notes=<bytes>`. A nested repository
-shows as one directory entry and is not entered. When recording with the root `AGENTS.md`
+shows as one directory entry and is not entered. When measuring setup with the root `AGENTS.md`
 as the target, pass `root-only` as the second argument: it measures only that file plus
 the notes and walks no nested leaf. It also prints the size of the notes file as `notes=<bytes>` (`notes=0` without
 it). The first number is the Codex chain; report `notes` as its own figure and never add it
