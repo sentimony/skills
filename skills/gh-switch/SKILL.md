@@ -249,9 +249,9 @@ again before it ("before every later one" above).
 | Exit | Output | What you do |
 | --- | --- | --- |
 | 0 | nothing | Nothing to switch: the account already matches, the GitLab token belongs to GL_ACC, or no Git project, github.com remote, or GitLab remote applies. Run the command |
-| 0 | `gh-switch: <from> -> <to>` | Show this line unchanged, say once that the switch affects every session sharing this `gh` configuration, then run the `gh` command |
+| 0 | `gh-switch: <from> -> <to>` | Show this line unchanged, say once per confirmed switch that it affects every session sharing this `gh` configuration, then run the `gh` command |
 | 0 | stdout `GH_TOKEN="$(...)"`, stderr `gh-switch: prefix the command with ...; account unchanged` | `--no-switch` only: run the `gh` command with exactly the stdout line as its prefix |
-| 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above |
+| 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above. When `<rest>` is a switch, give the shared-effect notice once for that switch |
 | 0 | `gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand. ...` | The helper found no unambiguous account. Go on with commands that only read. Before one that writes, ask the user for the account and add the row `<main checkout>/ \| GH_ACC=<login>` to `accounts.md`; never pick an account yourself. Only that write waits, the rest of the task goes on |
 | 0 | `gh-switch: would add: <row>` (one per line) | `--migrate` without `--yes`: show the rows to the user and ask for confirmation; nothing was written |
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
@@ -268,9 +268,10 @@ again before it ("before every later one" above).
 | 9 | GitLab could not be reached, its certificate is not trusted, or the reply to an accepted call was cut | Report it; after a write the result may be unknown |
 
 After each confirmed switch, including one reported in the `added to accounts.md` line,
-say once that the switch affects every session sharing this `gh` configuration. When no
-switch occurred, add no such message. Do not repeat what `gh auth switch` printed or
-ask for confirmation. Do not offer, suggest, or run a switch back to the previous account,
+say once per switch that it affects every session sharing this `gh` configuration; repeat
+the notice for each later switch. When no switch occurred, add no such message. Do not
+repeat what `gh auth switch` printed or ask for confirmation about the switch. Do not
+offer, suggest, or run a switch back to the previous account,
 for the user or for yourself, after this command or at the end of the task. A session in
 another project switches again through its own helper. This holds everywhere in this
 workflow, not only after a failed command.
