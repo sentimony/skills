@@ -1,7 +1,7 @@
 # Notes root, setup, note shape, declined notes, and chain size
 
 Contents: which checkout is the root, the one-time setup and its local variant, the note
-shape, the evidence file, declined and applied notes, and how to measure the instruction
+shape, draft and legacy evidence, decisions, and how to measure the instruction
 chain they join.
 
 The skill usually runs after the work is already squashed into the base branch, so a
@@ -49,9 +49,13 @@ a folder into the root.
                                           git -C <root> rev-parse --path-format=absolute
                                             --git-path info/exclude)
 <root>/docs/session-learnings/CLAUDE.md   @AGENTS.md
-<root>/docs/session-learnings/AGENTS.md   the notes
+<root>/docs/session-learnings/AGENTS.md   active notes only
 <root>/docs/session-learnings/declined.md notes triage declined, never imported
-<root>/docs/session-learnings/evidence.md  evidence of the notes, never imported
+<root>/docs/session-learnings/evidence.md  legacy evidence only, never imported
+<root>/docs/session-learnings/drafts/<uuid>.json   draft and evidence, never imported
+<root>/docs/session-learnings/drafts/history.jsonl   draft decisions, never imported
+<root>/docs/session-learnings/drafts/legacy/<snapshot-sha256>/   archive, never imported
+<root>/docs/session-learnings/.writing/   temporary writer lock, never imported
 <root>/docs/session-learnings/applied.md   trail of removed notes, never imported
 <root>/CLAUDE.md                          @docs/session-learnings/CLAUDE.md   (Claude Code)
 <root>/AGENTS.md                          pointer line   (Codex, Antigravity, or any host
