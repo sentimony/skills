@@ -92,6 +92,20 @@ class HandoffTests(FakeCliCase):
                     cr.resume_review(run, "why?", self.env)
             self.assertFalse(launch.called)
 
+    def test_clean_code_and_revision_scope(self):
+        git("-C", str(self.repo), "init", "-q")
+        example = self.repo / "example"
+        example.write_text("token = done.stdout.strip()\npassword: str\nauthorization: map each item\n")
+        (self.repo / "link").symlink_to("example")
+        (self.repo / "excluded").write_bytes(b"\0")
+        git("-C", str(self.repo), "add", ".")
+        git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
+            "commit", "-q", "-m", "fixture")
+        example.write_bytes(b"\0")
+        self.run_codex(target=["tree", "HEAD"], excludes=["excluded"])
+        with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
+            self.run_codex(target=["working-tree"])
+
     def test_repository_reread(self):
         git("-C", str(self.repo), "init", "-q")
         git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
@@ -101,7 +115,7 @@ class HandoffTests(FakeCliCase):
         with patch.object(cr, "_require_cli") as launch:
             with self.assertRaisesRegex(cr.CrossReviewError, "review gap: binary"):
                 self.run_codex(target=["working-tree"])
-            with self.assertRaisesRegex(cr.CrossReviewError, "review gap: binary"):
+            with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
                 cr.resume_review(run, "why?", self.env)
             self.assertFalse(launch.called)
 

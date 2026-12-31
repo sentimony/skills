@@ -33,6 +33,9 @@
    ordinary defects in a mixed patch. Report omissions and the reduced scope.
    Without that boundary, send nothing. For ordinary clean targets retain the full
    procedure. Repeat these checks before reading results, followup and resume.
+   A moved file or missing revision on resume stops the run with a gap (exit 2).
+   Excluded paths are outside the runner scan for every target kind. Check that
+   they cannot expose originals before granting repository access.
 
 How the host launches the runner, what the runner executes, and how to read its exit
 codes. Everything here was observed with `codex-cli 0.160.0` and Claude Code `2.1.288`,

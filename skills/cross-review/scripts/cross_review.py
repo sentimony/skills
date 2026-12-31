@@ -555,19 +555,48 @@ def _host_context(repo, previous, supplied):
 
 
 def _screen_target(repo, info):
-    if info["kind"] != "tree":
-        refs = ([info["base"], info["head"]] if info["kind"] == "range"
-                else [info.get("base", info["head"])])
-        _screen(_git_bytes(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
-                           *refs, "--"))
-    for name in info["files"]:
-        if info["kind"] == "tree":
-            _screen(_git_bytes(repo, "cat-file", "blob", info["commit"] + ":" + name))
-        path = repo / name
-        if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: indirect or special file")
-        if path.is_file():
-            _screen(path.read_bytes())
+    """Inspect selected snapshots, without substituting checkout bytes for a revision."""
+    repo = repo.resolve()
+    names = set(info["files"])
+    kind = info["kind"]
+    if kind == "tree":
+        revisions = [info["commit"]]
+    else:
+        revisions = [info.get("base", info["head"])]
+        if kind == "range":
+            revisions.append(info["head"])
+        # Include old paths of renames as well as the displayed destination.
+        changed = _paths(_git_bytes(repo, "diff", "--no-renames", "--name-only", "-z",
+                                    *revisions, "--"))
+        names.update(name for name in changed if not is_standard_exclusion(name)
+                     and not is_host_exclusion(name, info.get("host_excludes", ())))
+    for revision in revisions:
+        entries = {}
+        for item in _git_bytes(repo, "ls-tree", "-rz", revision).split(b"\0"):
+            if item:
+                meta, name = item.split(b"\t", 1)
+                entries[os.fsdecode(name)] = meta.split()
+        for name in names.intersection(entries):
+            mode, kind_name, oid = entries[name]
+            if kind_name != b"blob":
+                raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unsupported Git object")
+            data = _git_bytes(repo, "cat-file", "blob", oid.decode())
+            _screen(data)
+            if mode == b"120000":
+                dest = os.path.normpath(os.path.join(os.path.dirname(name), os.fsdecode(data)))
+                if dest not in names or dest not in entries or entries[dest][0] == b"120000":
+                    raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unverified link")
+    if kind == "working-tree":
+        for name in names:
+            path = repo / name
+            if not path.exists() and not path.is_symlink():
+                continue
+            resolved = path.resolve()
+            if (not resolved.is_file() or repo not in resolved.parents
+                    or is_standard_exclusion(resolved.name)
+                    or is_host_exclusion(str(resolved.relative_to(repo)), info.get("host_excludes", ()))):
+                raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: indirect or special file")
+            _screen(resolved.read_bytes())
 
 
 def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> dict:
@@ -2333,6 +2362,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         if not review.strip():
             raise CrossReviewError(EXIT_EMPTY_RESULT, "%s returned an empty review" % reviewer,
                                    run_dir)
+        _screen(review.encode("utf-8"))
         finished = True
         return run_dir
     except (KeyboardInterrupt, _Terminated):
@@ -2481,7 +2511,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     try:
         material_list = compute_materials(material_paths)
     except CrossReviewError as exc:
-        if not inherited:
+        if not inherited or "review gap" in exc.message:
             raise
         raise CrossReviewError(exc.code, "%s (inherited from the previous round: pass --material "
                                          "FILE for a new one or --no-material to drop it)"
@@ -2614,12 +2644,15 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
             _screen(_read_private_file(previous / artifact, 1 << 24))
         except (OSError, ValueError):
             raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot screen prior artifact")
-    compute_documents(_previous_documents(meta))
-    compute_materials(_previous_materials(meta))
-    target = meta.get("target")
-    if target:
-        _screen_target(Path(meta["repo"]), compute_target(
-            Path(meta["repo"]), target["kind"], target.get("ref"), meta.get("excludes", ())))
+    try:
+        compute_documents(_previous_documents(meta))
+        compute_materials(_previous_materials(meta))
+        target = meta.get("target")
+        if target:
+            _screen_target(Path(meta["repo"]), compute_target(
+                Path(meta["repo"]), target["kind"], target.get("ref"), meta.get("excludes", ())))
+    except (CrossReviewError, OSError) as exc:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot recheck prior inputs") from exc
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])
     fast = meta.get("speed") == "fast"
@@ -2641,7 +2674,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
                          untrusted=untrusted, fast=fast)
     # A followup round may start from this run, so it keeps what such a round takes over.
     kept = {key: meta[key] for key in ("value_source", "excludes", "review_skill", "review_method",
-                                             "documents", "materials", "target")
+                                            "documents", "materials", "target")
             if meta.get(key)}
     if context:
         kept["host_context"] = context

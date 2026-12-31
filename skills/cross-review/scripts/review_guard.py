@@ -8,7 +8,8 @@ from pathlib import Path
 
 BINARY = re.compile(rb"(?m)^(?:GIT binary patch|Binary files .* differ)\r?$")
 SHAPE = re.compile(
-    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY|(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[\w-]{12,}"
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\s+[A-Za-z0-9+/]{8,}"
+    r"|(?:gh[pousr]_|github_pat_|glpat-|\bsk-)[\w-]{12,}"
     r"|(?:AKIA|ASIA)[A-Z2-7]{16}|AIza[\w-]{35}|npm_[A-Za-z0-9]{36}"
     r"|xox[bp]-\d+-\d+-[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}")
 FIELD = re.compile(
@@ -16,11 +17,13 @@ FIELD = re.compile(
     (?:token|secret|password|passwd|passphrase|credentials?|pwd|api[_-]?key|access[_-]?key|
        authorization|cookie)(?:\\?["'])?[ \t]*(?:=[ \t]*|:\s*)
     |--(?:password|token|secret|api-key|access-token)\s+
-    |\bbearer\s+(?!tokens?\b)
+    |\b(?:bearer|basic)\s+(?!tokens?\b)
     |(?:^|\s)(?:-u\s+|--user[= ])["']?[^\s:'"]*:
-    |://[^\s/@:]*:[^\s/@]+@
-    |[?&](?:amp;)?(?:t|code|sig|signature|X-Amz-Signature|X-Amz-Credential)=(?!\d{1,3}(?:[&#\s]|$))
-    )(?!(?:null|None)(?:\s|$))\S""")
+    |://[^\s/@:]*:(?=[^\s/@]+@)
+    |[?&](?:amp;)?(?:t|code|sig|signature|X-Amz-Signature|X-Amz-Credential)=
+    )
+    (?![\w.]+\s*\()
+    (?:\\?["'](?=[^\r\n"']{0,32}[^\s"'{}(),;]{8,})|[^\s"'{}(),;]{8,}(?<![=:]))""")
 
 
 def gap(data):
@@ -32,7 +35,8 @@ def gap(data):
     except UnicodeError:
         return "binary"
     # Diff markers must not break multi-line assignments.
-    if SHAPE.search(text) or FIELD.search(text) or FIELD.search(re.sub(r"(?m)^[+-]", "", text)):
+    stripped = re.sub(r"(?m)^[+-]", "", text)
+    if SHAPE.search(text) or FIELD.search(text) or SHAPE.search(stripped) or FIELD.search(stripped):
         return "possible secret"
     return None
 
