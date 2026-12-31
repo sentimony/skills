@@ -109,10 +109,11 @@ secret_key: SecretStr
         git("-C", str(self.repo), "add", ".")
         git("-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t",
             "commit", "-q", "-m", "fixture")
-        example.write_bytes(b"\0")
         self.run_codex(target=["tree", "HEAD"], excludes=["excluded"])
-        with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
-            self.run_codex(target=["working-tree"])
+        example.write_bytes(b"\0")
+        for target in (["tree", "HEAD"], ["working-tree"]):
+            with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
+                self.run_codex(target=target, excludes=["excluded"])
 
     def test_repository_reread(self):
         git("-C", str(self.repo), "init", "-q")

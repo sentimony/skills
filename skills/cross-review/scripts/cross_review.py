@@ -586,17 +586,18 @@ def _screen_target(repo, info):
                 dest = os.path.normpath(os.path.join(os.path.dirname(name), os.fsdecode(data)))
                 if dest not in names or dest not in entries or entries[dest][0] == b"120000":
                     raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unverified link")
-    if kind == "working-tree":
-        for name in names:
-            path = repo / name
-            if not path.exists() and not path.is_symlink():
-                continue
-            resolved = path.resolve()
-            if (not resolved.is_file() or repo not in resolved.parents
-                    or is_standard_exclusion(resolved.name)
-                    or is_host_exclusion(str(resolved.relative_to(repo)), info.get("host_excludes", ()))):
-                raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: indirect or special file")
-            _screen(resolved.read_bytes())
+    # Reviewers can also reopen selected files directly in their checkout.
+    # This is a separate access check, never a substitute for the snapshot.
+    for name in names:
+        path = repo / name
+        if not path.exists() and not path.is_symlink():
+            continue
+        resolved = path.resolve()
+        if (not resolved.is_file() or repo not in resolved.parents
+                or is_standard_exclusion(resolved.name)
+                or is_host_exclusion(str(resolved.relative_to(repo)), info.get("host_excludes", ()))):
+            raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: indirect or special file")
+        _screen(resolved.read_bytes())
 
 
 def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> dict:

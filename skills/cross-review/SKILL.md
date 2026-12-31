@@ -53,6 +53,8 @@ this contract.
 
 A cross-review never blocks a plan handoff. An automatic call that cannot run returns
 `unavailable` with its reason, and the caller applies its own fallback.
+For every trigger, a handoff gap or required MCP isolation overrides all fallback
+and retry instructions. Return the gap to the caller without launching a substitute.
 
 ## Choose the reviewer, model, and effort
 
