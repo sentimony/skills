@@ -697,7 +697,7 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
         self.set_acc("octo-home")
-        result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "probe", "-R", "c/d")
+        result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "pr", "view", "-R", "c/d")
         self.assertEqual(result.returncode, 2)
         self.assertIn("differs", result.stderr)
 
@@ -870,8 +870,16 @@ class GhSwitchTest(unittest.TestCase):
         ("api", "repos/{}//forks", "-f", "a=b"), ("api", "//repos/{}", "-f", "a=b"),
         ("api", "repos/{}/pulls/7/codespaces", "-f", "a=b"), ("api", "-X", "PATCH", "repos/{}/issues/%252e"), ("issue", "edit", "7", "--add-project", "Roadmap"),
         ("pr", "edit", "7", "--remove-project=Roadmap"), ("issue", "create", "-t", "x", "-pRoadmap"),
-        ("pr", "create", "--project", "Roadmap"), ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"),
-        ("pr", "future-verb", "7"), ("pr", "--unknown", "view", "merge", "7"), ("auth", "logout"),
+        ("pr", "create", "--project", "Roadmap"), ("auth", "logout"),
+    )
+    # No built-in command: an alias or an extension can stand behind it, also inside a built-in group.
+    NOT_BUILT_IN = (
+        ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"), ("copilot",), ("extension", "exec", "x"),
+        ("reference", "mine"),
+        ("pr", "future-verb", "7"), ("issue", "mine"), ("search", "mine"), ("repo", "autolink", "mine"),
+        ("issue", "-R", "sentimony/demo-app", "mine"), ("repo", "autolink", "-R", "sentimony/demo-app", "mine"),
+        ("pr", "--unknown", "view", "merge", "7"), ("pr", "--", "mine"), ("issue", "", "mine"), ("--help", "mine"),
+        ("--version", "mine"), ("repo autolink", "list"),
     )
 
     def exec_probe(self, gh_args, *options, env=None):
@@ -909,6 +917,40 @@ class GhSwitchTest(unittest.TestCase):
                 self.assertIn("--account <login>", err)
                 code, seen, err = self.exec_probe(gh_args, "--account", "octo-work")
                 self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-work"), err)
+
+    def test_only_a_built_in_command_runs(self):
+        self.set_acc("octo-home")
+        for gh_args in self.NOT_BUILT_IN:
+            for options in ((), ("--account", "octo-home")):
+                with self.subTest(gh_args, options=options):
+                    code, seen, err = self.exec_probe(gh_args, *options)
+                    self.assertEqual((code, seen), (2, None))
+                    self.assertIn("no built-in command", err)
+        for gh_args in (("repo", "autolink", "list"), ("repo", "deploy-key", "ls"), ("codespace", "ports", "-c", "x"),
+                        ("gist", "create", "f"), ("extension", "install", "o/gh-x"), ("search", "issues", "mine"),
+                        ("alias", "list"), ("api", "-X", "POST", "x"), ("issue",)):
+            with self.subTest(gh_args):
+                self.assertEqual(self.exec_probe(gh_args, "--account", "octo-home")[0], 0)
+
+    def test_newer_command_needs_the_gh_version_that_has_it(self):
+        self.set_acc("octo-home")
+        accounts = {"octo-work": "success", "octo-home": "success"}
+        for version, expected in (("2.81.0", 2), ("2.106.0", 2), ("2.106.1", 0), ("2.200.0", 0)):
+            self.set_state(active="octo-work", accounts=accounts, version=version)
+            for gh_args in (("repo", "read-file", "README.md"), ("pr", "revert", "7"), ("skill", "publish")):
+                for options in ((), ("--account", "octo-home")):
+                    if gh_args[0] == "skill" and not options:
+                        continue  # a write whose repository is not told needs --account in any version
+                    with self.subTest(gh_args, version=version, options=options):
+                        self.assertEqual(self.exec_probe(gh_args, *options)[0], expected)
+            self.assertEqual(self.exec_probe(("pr", "view", "7"))[0], 0)
+
+    def test_every_listed_read_and_write_is_a_built_in_command(self):
+        for table in (gh_switch.READS, gh_switch.WRITES):
+            for group, names in table.items():
+                for name in ("",) if names == "*" else names.split():
+                    with self.subTest(group, name=name):
+                        self.assertTrue(gh_switch.is_built_in([group, name] if name else [group], (2, 106, 1)))
 
     def test_saved_default_repository_counts_for_a_write(self):
         self.set_acc("octo-home")

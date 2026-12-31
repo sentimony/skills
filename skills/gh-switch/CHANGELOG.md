@@ -15,7 +15,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Added
 
-- `--account LOGIN` uses the account that the user or the instructions in effect named for one command whose repository the helper does not check: another repository, `gh repo`, GraphQL, an alias, an extension.
+- `--account LOGIN` uses the account that the user or the instructions in effect named for one command whose repository the helper does not check: another repository, `gh repo`, GraphQL.
 - `scripts/gitlab_api.py` sends project-scoped GitLab API calls: `GET`, `POST`, `PUT`, `DELETE`, a strict UTF-8 JSON body from a file or stdin, and `--all-pages`. It takes no header, follows no redirect or link, retries nothing, and says when the result of a write is unknown.
 
 ### Changed
@@ -27,6 +27,7 @@ Each heading ends with the repository release that shipped the version.
 - **Breaking:** a write through `--exec` runs with `GH_PROMPT_DISABLED=1`, because an answer to a question of `gh` can lead to another target. A command that used to ask, such as `gh pr create` without `--title`, now needs its values as flags.
 - Built-in `ls` aliases count as reads. Ordinary titles, bodies and release notes can contain URLs without changing the target.
 - `--exec` refuses the `gh auth` commands that print a stored token: `token`, `status --show-token`, `git-credential`.
+- **Breaking:** `--exec` runs only built-in commands of `gh`, also with `--account`. An alias, an extension, `extension exec` and `copilot` stop with exit 2, because they could print the token; run the built-in command an alias stands for. Commands newer than `gh` 2.81.0 need the version that was checked to have them (2.106.1).
 - `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
 - The account of one named repository serves that command and is no longer added as the row of the checkout. `--target` cannot hide another `GH_REPO`.
 - **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.

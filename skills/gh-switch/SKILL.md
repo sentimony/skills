@@ -76,8 +76,8 @@ Tokens stay out of this workflow. Do not run `gh auth token` except as the comma
 substitution that `--no-switch` prints, inside the same `gh` command (or through `--exec`, which
 keeps the token inside the helper), and never assign its
 output to a shell variable, a list, or a loop item; do not pass
-`--show-token` (`--exec` refuses both, but it does not see what an alias or an extension prints: never run
-one that prints a token), and do not print the environment or the contents of `.env/.env`. The helper reads
+`--show-token` (`--exec` refuses both, and every alias and extension, which could print a token too),
+and do not print the environment or the contents of `.env/.env`. The helper reads
 GITLAB_TOKEN itself: never put it on a command line, in your session's environment, or in
 your output.
 
@@ -118,7 +118,14 @@ options before `--`; everything after it is `gh`'s.
 `--exec` runs `gh` in the `--cwd` directory, so relative file arguments are read from there.
 A command counts as a read only when the helper knows that it changes nothing on GitHub (`list`, its built-in alias `ls`,
 `view`, `status`, `diff`, `checks`, `download`, `search`, `gh api` with GET, and the like). Everything
-else counts as a write, including unknown subcommands, extensions and custom aliases.
+else counts as a write.
+
+`--exec` runs only built-in commands of `gh`, by a closed list; `--account` does not lift this. An alias (`co`
+and one inside a group, such as `gh issue mine`, included), an extension, `extension exec` and `copilot` stop
+with exit 2, because they could print the token. Instead of an alias run the built-in command it stands
+for. An extension is run by the user, or by you without the helper and only on the user's word for that
+command. A command newer than `gh` 2.81.0 runs from the version that was checked to have it (2.106.1:
+`pr revert`, `repo read-file`, `skill`, `discussion` and others); one the list does not know yet stops.
 
 With `--exec` a write runs only when the helper can tell which repository it changes, that repository
 is a remote of the project, and the account of the project is clear. It can tell for the usual writes
@@ -138,7 +145,7 @@ ambiguous text. All other writes stop with exit 2, among
 them another repository, `gh api -X DELETE repos/<owner>/<repo>`, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
 can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API, the project
 flags of `pr` and `issue`,
-secrets of an organization, GraphQL, aliases, and extensions. A `gh api` write with its own `Authorization`
+secrets of an organization, and GraphQL. A `gh api` write with its own `Authorization`
 header stops too, also with `--account`: `gh` would use that header instead of the checked account.
 
 For such a write name the account: `--no-switch --exec --account <login> -- gh ...`. The helper checks

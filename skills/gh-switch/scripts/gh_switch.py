@@ -52,7 +52,7 @@ NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab:
 # Only these gh commands count as reads: they change nothing on GitHub. "*" stands for every subcommand.
 # Anything else, a new or an extension command included, is treated as a write, so a gap here stops a
 # read and never lets a write pass.
-# Every name is a built-in command of MIN_GH, so no alias and no extension can stand behind it.
+# is_built_in() keeps an alias or an extension from standing behind a name.
 READS = {
     "pr": "list status checkout checks diff view",
     "issue": "list status view",
@@ -99,6 +99,58 @@ API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--
               "-t": "--template", "-p": "--preview"}
 API_LONG = (*API_VALUES.values(), "--input", "--cache", "--hostname")
 PLACEHOLDER = re.compile(r"\{(?:owner|repo)\}|:(?:owner|repo)\b")
+# The built-in commands of gh by the version that was checked to have them. gh lets no alias take the name of
+# a built-in command, but an alias can sit inside a built-in group ("issue mine") or carry the name of a
+# command that a newer gh has. Left out because they run another program with the token: "extension exec",
+# "copilot". A command that runs by itself, such as "codespace ports", can hold no alias; "reference" can.
+LEAVES = "*"
+BUILT_IN = {
+    MIN_GH: {
+        **dict.fromkeys(("api", "browse", "completion", "help", "status", "version"), LEAVES),
+        "agent-task": "create list view",
+        "alias": "delete import list set",
+        "attestation": "download trusted-root verify",
+        "auth": "login logout refresh setup-git status switch token",
+        "cache": "delete list",
+        "codespace": "code cp create delete edit jupyter list logs ports rebuild ssh stop view",
+        "config": "clear-cache get list set",
+        "extension": "browse create install list remove search upgrade",
+        "gist": "clone create delete edit list new rename view",
+        "gpg-key": "add delete list",
+        "issue": "close comment create delete develop edit list lock new pin reopen status transfer unlock unpin view",
+        "label": "clone create delete edit list",
+        "org": "list",
+        "pr": "checkout checks close co comment create diff edit list lock merge new ready reopen review status unlock "
+              "update-branch view",
+        "project": "close copy create delete edit field-create field-delete field-list item-add item-archive item-create "
+                   "item-delete item-edit item-list link list mark-template unlink view",
+        "release": "create delete delete-asset download edit list new upload verify verify-asset view",
+        "repo": "archive autolink clone create delete deploy-key edit fork gitignore license list new rename set-default "
+                "sync unarchive view",
+        "repo autolink": "create delete list new view",
+        "repo deploy-key": "add delete list",
+        "repo gitignore": "list view",
+        "repo license": "list view",
+        "ruleset": "check list view",
+        "run": "cancel delete download list rerun view watch",
+        "search": "code commits issues prs repos",
+        "secret": "delete list remove set",
+        "ssh-key": "add delete list",
+        "variable": "delete get list remove set",
+        "workflow": "disable enable list run view",
+    },
+    (2, 106, 1): {
+        "licenses": LEAVES,
+        "discussion": "comment create edit list view",
+        "event": "listen subscription",
+        "event subscription": "create delete list view",
+        "issue": "artifact",
+        "issue artifact": "create delete download edit list view",
+        "pr": "revert",
+        "repo": "read-dir read-file",
+        "skill": "install list preview publish search update",
+    },
+}
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
 
@@ -161,7 +213,26 @@ def api_fills_repo(gh_args):
     return any(PLACEHOLDER.search(text) for text in (*paths, *(value for name, value in options if name == "--field")))
 
 
-def command_words(gh_args):
+def is_built_in(gh_args, version):
+    """True when gh of this version runs a built-in command for the arguments, never an alias or an extension."""
+    known = {}
+    for since, table in BUILT_IN.items():
+        for path, names in table.items() if version >= since else ():
+            known.setdefault(path, set()).update(names.split())
+    if not gh_args or gh_args in (["--help"], ["-h"], ["--version"]):
+        return True
+    if known.get(gh_args[0]) == {LEAVES}:
+        return True
+    words = command_words(gh_args) or [""]
+    if any(" " in word for word in words):
+        return False  # "issue artifact" as one argument is no group
+    if len(words) == 2 and " ".join(words) in known:
+        words = command_words(gh_args, 3) or [""]
+    names = known.get(" ".join(words[:-1])) if len(words) > 1 else known
+    return names is not None and (words[-1] in names or (words[-1] == "ls" and "list" in names))
+
+
+def command_words(gh_args, depth=2):
     """The group and the subcommand of a gh command; None when a flag before them hides which they are."""
     words, rest = [], iter(gh_args)
     for arg in rest:
@@ -169,7 +240,7 @@ def command_words(gh_args):
             next(rest, None)
         elif not arg.startswith("-"):
             words.append(arg)
-            if len(words) == 2:
+            if len(words) == depth:
                 break
         elif not arg.startswith(("-R", "--repo=", "--hostname=")):
             return None  # an unknown flag may take the next word as its value
@@ -582,6 +653,7 @@ def has_legacy(root, var):
 
 
 def check_gh_version():
+    """Return the version of gh as a tuple; one that is too old or unreadable stops."""
     try:
         done = run(["gh", "--version"])
     except OSError:
@@ -591,8 +663,10 @@ def check_gh_version():
     match = re.search(r"gh version (\d+)\.(\d+)\.(\d+)", done.stdout)
     if done.returncode != 0 or not match:
         raise Stop(STATE, "cannot read the gh version")
-    if tuple(int(part) for part in match.groups()) < MIN_GH:
+    version = tuple(int(part) for part in match.groups())
+    if version < MIN_GH:
         raise Stop(STATE, "gh 2.81.0 or newer is required")
+    return version
 
 
 def accounts():
@@ -1085,6 +1159,9 @@ def main(argv=None):
         elif args.exec_gh:
             if prints_token(gh_args):
                 raise Stop(CONFIG, "the command prints a stored token; gh not run")
+            if not is_built_in(gh_args, check_gh_version()):
+                raise Stop(CONFIG, "this is no built-in command that the helper knows for this version of gh. An alias "
+                                   "or an extension could print the token: use the built-in command; gh not run")
             write = args.write or is_write_command(gh_args)
             inspected = routing_args(gh_args)
             hosts = [value for name, value in api_options(inspected)[0] if name == "--hostname"]
