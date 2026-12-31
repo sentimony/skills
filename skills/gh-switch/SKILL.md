@@ -2,14 +2,14 @@
 name: gh-switch
 description: Keep the active github.com account matching the project before gh runs. Use before any project-scoped gh command on github.com (every one in the session), when checking or switching the project account, before any project-scoped GitLab API call, and after gh or GitLab access failures. Not for plain git, SSH, gh help or version, auth setup or other GitHub hosts.
 metadata:
-  version: "0.0.20"
+  version: "0.0.21"
 license: MIT
 ---
 
 # gh-switch
 
 Before a project-scoped GitHub CLI operation, ensure that the active github.com account
-matches the project's GH_ACC row in `accounts.md`, and report a confirmed switch in one line.
+matches the project's GH_ACC row in `accounts.md`, and report each confirmed switch and its shared effect.
 For a GitLab project, send API calls through the bundled module, which uses the project's token
 only at the address the user confirmed and only when it belongs to the GL_ACC row.
 
@@ -111,10 +111,10 @@ through unparsed (no shell, no second quoting), with the token in the environmen
 `python3 <skill>/scripts/gh_switch.py --no-switch --exec --cwd <dir> -- gh pr edit 7 --title "Any title"`.
 Its checks and exit codes are those of `--no-switch` (a failed check runs no `gh`); without a
 GH_ACC row that it cannot add by itself it runs a `gh` command that reads as is, and stops one that
-writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh`
-in the same call, so the table's "tell the user" step for the no-row and no-project-config
-lines does not happen before the run. Put `--exec`
-options before `--`; everything after it is `gh`'s.
+writes with exit 2, nothing run. `--exec` prints the helper's line and runs `gh` in the same
+call, so the table's "tell the user" step for the no-row and no-project-config lines does not
+happen before the run. `--exec` requires `--no-switch`, so it never switches and needs no
+shared-effect notice. Put `--exec` options before `--`; everything after it is `gh`'s.
 `--exec` runs `gh` in the `--cwd` directory, so relative file arguments are read from there.
 A command counts as a read only when the helper knows that it changes nothing on GitHub (`list`, its built-in alias `ls`,
 `view`, `status`, `diff`, `checks`, `download`, `search`, `gh api` with GET, and the like). Everything
@@ -249,9 +249,9 @@ again before it ("before every later one" above).
 | Exit | Output | What you do |
 | --- | --- | --- |
 | 0 | nothing | Nothing to switch: the account already matches, the GitLab token belongs to GL_ACC, or no Git project, github.com remote, or GitLab remote applies. Run the command |
-| 0 | `gh-switch: <from> -> <to>` | Show this line to the user unchanged, then run the `gh` command |
+| 0 | `gh-switch: <from> -> <to>` | Show this line unchanged, say once per confirmed switch that it affects every session sharing this `gh` configuration, then run the `gh` command |
 | 0 | stdout `GH_TOKEN="$(...)"`, stderr `gh-switch: prefix the command with ...; account unchanged` | `--no-switch` only: run the `gh` command with exactly the stdout line as its prefix |
-| 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above |
+| 0 | `gh-switch: added to accounts.md: <row>; <rest>` | The helper added the missing row; no approval needed. Show the line unchanged and act on `<rest>` as on the rows above. When `<rest>` is a switch, give the shared-effect notice once for that switch |
 | 0 | `gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand. ...` | The helper found no unambiguous account. Go on with commands that only read. Before one that writes, ask the user for the account and add the row `<main checkout>/ \| GH_ACC=<login>` to `accounts.md`; never pick an account yourself. Only that write waits, the rest of the task goes on |
 | 0 | `gh-switch: would add: <row>` (one per line) | `--migrate` without `--yes`: show the rows to the user and ask for confirmation; nothing was written |
 | 0 | `gh-switch: added to accounts.md: <row>` or `gh-switch: already in accounts.md: <row>` (one per line, no `;`) | `--migrate --yes` result: show it to the user. Nothing else to do |
@@ -267,12 +267,13 @@ again before it ("before every later one" above).
 | 8 | GitLab returned an HTTP error (its body is left out when it was cut), a redirect, or an unusable reply; the line has the status or says what is unusable | Report it; for a 403 or 404 do not try another account |
 | 9 | GitLab could not be reached, its certificate is not trusted, or the reply to an accepted call was cut | Report it; after a write the result may be unknown |
 
-The helper's line is the whole report: do not repeat what `gh auth switch` printed.
-Switching is this skill's authority, not a side effect to apologize for: do not warn the
-user that the account changed for other sessions, and do not offer, suggest, or run a
-switch back to the previous account, for the user or for yourself, after this command or
-at the end of the task. A session in another project switches again through its own
-helper. This holds everywhere in this workflow, not only after a failed command.
+After each confirmed switch, including one reported in the `added to accounts.md` line,
+say once per switch that it affects every session sharing this `gh` configuration; repeat
+the notice for each later switch. When no switch occurred, add no such message. Do not
+repeat what `gh auth switch` printed or ask for confirmation about the switch. Do not offer,
+suggest, or run a switch back to the previous account, for the user or for yourself, after
+this command or at the end of the task. A session in another project switches again through
+its own helper. This holds everywhere in this workflow, not only after a failed command.
 
 ## After a failed or interrupted gh or GitLab command
 
@@ -346,13 +347,14 @@ run of the helper fixes neither a rejected token nor a 403.
   the output in memory, passes it as `GH_TOKEN` to the single `gh <args>` child it then runs
   with the arguments untouched, and never prints it. A switch changes the active account
   for every session that shares this `gh` configuration, and the helper does not switch
-  back. This is expected; do not report it beyond the helper's line or offer to switch
-  back. It never logs in and never touches Git or SSH credentials. It writes only inside
-  `~/.sentimony/skills/gh-switch/` (`accounts.md`, its lock file, and a temporary file for
-  the atomic replace) and reads `accounts.md` as well: a missing `GH_ACC` row is appended
-  without asking, only for a login that is logged in and unambiguous, never under a
-  `GH_TOKEN` or `GITHUB_TOKEN` override; automatic adding never writes `GL_ACC`, and
-  `--migrate --yes` writes the rows the user confirmed. The directories are created 0700 and the files 0600, every component is opened
+  back. Report this shared effect once after each confirmed switch as described in Run the
+  helper; do not offer to switch back. It never logs in and never touches Git or SSH
+  credentials. It writes only inside `~/.sentimony/skills/gh-switch/` (`accounts.md`, its
+  lock file, and a temporary file for the atomic replace) and reads `accounts.md` as well:
+  a missing `GH_ACC` row is appended without asking, only for a login that is logged in and
+  unambiguous, never under a `GH_TOKEN` or `GITHUB_TOKEN` override; automatic adding never
+  writes `GL_ACC`, and `--migrate --yes` writes the rows the user confirmed. The directories
+  are created 0700 and the files 0600, every component is opened
   without following symlinks and must belong to the current user, the write is atomic
   under an exclusive `flock`, and an unusable `HOME` stops the helper with no fallback
   path. `.env/.env` is read only for a GitLab call and for `--migrate`, never for a `gh` command, and is
