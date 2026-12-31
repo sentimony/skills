@@ -925,6 +925,27 @@ class GhSwitchTest(unittest.TestCase):
             code, seen, err = self.exec_probe(gh_args)
             self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
 
+    def test_unreadable_saved_default_stops_a_write(self):
+        for code, expected in ((0, []), (1, []), (128, None)):
+            done = subprocess.CompletedProcess(["git"], code, "", "")
+            with self.subTest(code), mock.patch.object(gh_switch, "run", return_value=done):
+                if expected is None:
+                    with self.assertRaises(gh_switch.Stop) as caught:
+                        gh_switch.default_repos(self.project)
+                    self.assertEqual(caught.exception.code, gh_switch.STATE)
+                else:
+                    self.assertEqual(gh_switch.default_repos(self.project), expected)
+
+    def test_command_that_prints_a_token_never_runs(self):
+        self.set_acc("octo-home")
+        for gh_args in (("auth", "token"), ("auth", "status", "--show-token"), ("auth", "status", "-t"),
+                        ("auth", "status", "-at"), ("auth", "status", "--show-token=true"),
+                        ("auth", "git-credential", "get")):
+            for options in ((), ("--account", "octo-home")):
+                with self.subTest(gh_args, options=options):
+                    self.assertEqual(self.exec_probe(gh_args, *options)[:2], (2, None))
+        self.assertEqual(self.exec_probe(("auth", "status", "--active", "--hostname", "github.com"))[0], 0)
+
     def test_reads_go_on_whatever_they_name(self):
         for gh_args in (("pr", "view", "https://github.com/other/repo/pull/7"), ("repo", "view", "other/repo"),
                         ("issue", "list", "-R", "other/repo"), ("api", "repos/other/repo"), ("api", "orgs/acme"),

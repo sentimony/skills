@@ -170,6 +170,14 @@ def command_words(gh_args):
     return words
 
 
+def prints_token(gh_args):
+    """True for the gh auth commands whose output holds a stored token."""
+    if gh_args[:1] != ["auth"]:
+        return False
+    return any(arg in ("token", "git-credential") or re.fullmatch(r"(?:--show-token|-[at]*t[at]*)(?:=.*)?", arg)
+               for arg in gh_args[1:])
+
+
 def is_write_command(gh_args):
     """True unless the arguments are a gh command known to change nothing on GitHub.
 
@@ -883,6 +891,8 @@ def ensure(cwd, target, environ, switch=True, write=False, possible=(), pinned=F
 def default_repos(root):
     """The repositories that "gh repo set-default" or an earlier question of gh saved for this clone."""
     done = read_git(["git", "-C", str(root), "config", "--get-regexp", r"^remote\..*\.gh-resolved$"])
+    if done.returncode not in (0, 1):  # 1: nothing saved
+        raise Stop(STATE, "could not read the saved default repository of gh")
     values = [line.partition(" ")[2] for line in done.stdout.splitlines()]
     return [value for value in values if value and value != "base"]
 
@@ -1069,6 +1079,8 @@ def main(argv=None):
             import gitlab_api
             gitlab_api.check(args.cwd, os.environ)
         elif args.exec_gh:
+            if prints_token(gh_args):
+                raise Stop(CONFIG, "the command prints a stored token; gh not run")
             write = args.write or is_write_command(gh_args)
             inspected = routing_args(gh_args)
             hosts = [value for name, value in api_options(inspected)[0] if name == "--hostname"]
