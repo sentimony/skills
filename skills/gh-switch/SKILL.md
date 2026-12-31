@@ -257,7 +257,7 @@ again before it ("before every later one" above).
 | 5 | `gh` missing or too old, unreadable state or Git remotes (also in the github.com check, which no longer stays silent), or invalid stored credentials | Report the message; do not run the command |
 | 6 | Switch failed or not confirmed | Report it without claiming a switch; do not run the command |
 | 7 | `GITLAB_TOKEN belongs to <user>, expected <username>`, or GitLab rejected the token (401) | Report it; make no GitLab call until the user fixes the token or GL_ACC |
-| 8 | GitLab returned an HTTP error (its body is left out when it was cut), a redirect, or an unusable reply; the line has the status | Report it; for a 403 or 404 do not try another account |
+| 8 | GitLab returned an HTTP error (its body is left out when it was cut), a redirect, or an unusable reply; the line has the status or says what is unusable | Report it; for a 403 or 404 do not try another account |
 | 9 | GitLab could not be reached, its certificate is not trusted, or the reply to an accepted call was cut | Report it; after a write the result may be unknown |
 
 The helper's line is the whole report: do not repeat what `gh auth switch` printed.

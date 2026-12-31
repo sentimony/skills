@@ -1107,7 +1107,10 @@ def main(argv=None):
                 named, sure = targets
                 # Only what gh itself will use picks the account: a name that is not sure does not, and
                 # --target does not reach gh. Both still have to be repositories of the project.
-                message = ensure(args.cwd, (sure or [""])[-1], os.environ, switch=False, write=True,
+                # A literal API path names the repository itself: gh api takes GH_REPO only for placeholders.
+                literal = gh_args[:1] == ["api"] and sure
+                environ = {name: value for name, value in os.environ.items() if not (literal and name == "GH_REPO")}
+                message = ensure(args.cwd, (sure or [""])[-1], environ, switch=False, write=True,
                                  possible=[*named, args.target or ""], pinned=bool(sure))
             else:
                 message = ensure(args.cwd, args.target or (sure or named or [""])[-1], os.environ, switch=False)

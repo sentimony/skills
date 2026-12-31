@@ -946,6 +946,14 @@ class GhSwitchTest(unittest.TestCase):
                     self.assertEqual(self.exec_probe(gh_args, *options)[:2], (2, None))
         self.assertEqual(self.exec_probe(("auth", "status", "--active", "--hostname", "github.com"))[0], 0)
 
+    def test_literal_api_path_does_not_depend_on_gh_repo(self):
+        self.set_acc("octo-home")
+        for repo in ("other/repo", "ghe.test/acme/app"):
+            for path, expected in (("repos/sentimony/demo-app/issues", 0), ("repos/{owner}/{repo}/issues", 2),
+                                   ("repos/other/repo/issues", 2)):
+                with self.subTest(path, repo=repo):
+                    self.assertEqual(self.exec_probe(("api", path, "-f", "title=x"), env={"GH_REPO": repo})[0], expected)
+
     def test_write_with_its_own_credentials_never_runs(self):
         self.set_acc("octo-home")
         write = ("api", "repos/sentimony/demo-app/issues", "-f", "title=x")
