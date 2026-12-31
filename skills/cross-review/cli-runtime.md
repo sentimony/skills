@@ -353,7 +353,7 @@ output tokens and the cost of this run; the session and target totals stay in
 ## Production commands
 
 The runner builds these argv lists and runs them without a shell. Values in angle brackets
-are filled from the run. Each argument is shown as one argument. The double quotes in the
+are filled from the run. Each argument is shown as one argv token. The double quotes in the
 Codex `-c` values are part of the token, because they make the value a TOML string. Typed
 into a shell, those quotes would be stripped, which is one reason to call the runner rather
 than these commands.
