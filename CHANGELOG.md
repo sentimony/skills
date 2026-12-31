@@ -6,6 +6,40 @@ has its own `CHANGELOG.md` and `metadata.version`. Numbering restarted at
 no tag and is part of `0.0.51`), and each skill's versions count its own
 `CHANGELOG` entries from `0.0.1`.
 
+## [0.0.127] - 2027-01-01
+
+### Security
+
+1. `gh-switch` 0.0.20 sends the project's GitLab token only to the HTTPS address the user confirmed in `~/.sentimony/skills/gh-switch/gitlab-hosts.md`; before, the token went to whatever host the remote named. `--exec` runs only built-in `gh` commands and refuses those that print a stored token (skills-aiassist#488).
+2. `branch-finish` 0.0.28 updates merge requests through `gitlab_api.py` of `gh-switch` instead of its own call with the token (skills-aiassist#488).
+3. `agent-browser-debug` 0.0.16, `playwright-debug` 0.0.25 and `debug` 0.0.27 protect credentials and captured evidence: the user signs in by hand, output is sanitized or omitted, and server logs are not kept (sentimony/skills#189).
+4. `session-learnings` 0.0.28 masks credentials before it shortens transcript excerpts (sentimony/skills#191).
+5. `verify-gate` 0.0.20 scans scope changes locally, shows sanitized output and reports what it could not analyze as a coverage gap (sentimony/skills#190).
+6. `cross-review` 0.0.32 screens the selected inputs before a review leaves the machine and keeps a flagged reviewer answer local (sentimony/skills#194).
+
+### Added
+
+1. `gh-switch` 0.0.20 adds `scripts/gitlab_api.py` for project-scoped GitLab API calls and `--account` for one command in a repository the helper does not check (skills-aiassist#488).
+2. `cross-review` 0.0.31 names the reviewer, model, effort and round before it starts and, with the Chytanka hook connected to Codex, speaks short statuses beside the review (skills-aiassist#397, #483).
+3. `session-learnings` 0.0.27 marks typed messages the user withdrew (skills-aiassist#442).
+
+### Changed
+
+1. **Breaking:** `gh-switch` 0.0.20 stops GitLab calls until the user adds the project's `API` row to `gitlab-hosts.md`. GitLab failures have their own exit codes 7, 8 and 9 (skills-aiassist#488).
+2. **Breaking:** `gh-switch` 0.0.20 runs a write through `--exec` only when its repository is a remote of the project and the account is clear, turns off the prompts of `gh` for it, and refuses aliases and extensions (skills-aiassist#488).
+3. **Breaking:** `session-learnings` 0.0.29 keeps new notes as private drafts; setup and each activation need explicit approval (sentimony/skills#192).
+4. **Breaking:** `playwright-debug` 0.0.25: `LOGIN` in `console_audit.py` takes only a path and the sign-in is manual; `with_server.py` no longer writes server log files (sentimony/skills#189).
+5. **Breaking:** `cross-review` 0.0.32 needs the Git worktree root in `--repo` when `--target` is given, and does not resume a review that lacks a record of its inputs (sentimony/skills#194).
+6. `branch-finish` 0.0.29 passes the squash title as data, limits it to 72 characters, and forces the deletion of a local branch only with permission for that branch and equal trees (sentimony/skills#196).
+7. `gh-switch` 0.0.21 says once after each switch that it affects every session sharing the `gh` configuration (sentimony/skills#193).
+8. `transfer-context` 0.0.19 names the checkout with `--repo` and hands over a checkpoint when the new session lacks the skill (skills-aiassist#449).
+9. `maintain-agents-md` 0.0.33 and `gh-switch` 0.0.19 use made-up names in tests (sentimony/skills#187).
+
+### Fixed
+
+1. `cross-review` 0.0.31: the spoken paragraph of the Chytanka hook no longer lands in `review.md` of a Codex review (skills-aiassist#397, #482).
+2. README: the Antigravity install command names `v0.0.127`.
+
 ## [0.0.126] - 2026-12-28
 
 ### Added
