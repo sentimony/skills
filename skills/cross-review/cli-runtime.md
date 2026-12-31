@@ -68,7 +68,7 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
       [--pass-env <NAME>]...
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
-      --prompt "<follow-up>" [--pass-env <NAME>]...
+      [--host-context <trusted-host-json>] --prompt "<follow-up>" [--pass-env <NAME>]...
 
     python3 <skill-dir>/scripts/cross_review.py voice --run-dir <run-dir> \
       [--host claude-code|codex|pi] [--accepted <n>] [--rejected <n>] [--fixed <n>]
@@ -173,7 +173,7 @@ finding needs its ID and severity; one without an ID is `?` in `summary.md`), an
 is best effort and never changes the exit code. On that line finish the round with `resume`, not a new `run`:
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <run-dir> \
-      --prompt "Your previous answer lacks <fields>. Do not review again and do not change
+      [--host-context <trusted-host-json>] --prompt "Your previous answer lacks <fields>. Do not review again and do not change
       or add findings. Return the complete result in the Required result format: the
       Independence line, the four verdicts, and every finding with its ID, Severity
       (Critical, Important or Minor; map your own labels and say how), and Location."

@@ -394,7 +394,7 @@ To ask the reviewer a clarifying question about the same target:
 
 ```text
 python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
-  --prompt "<follow-up>"
+  [--host-context <trusted-host-json>] --prompt "<follow-up>"
 ```
 
 The runner reuses the reviewer, repository, model, effort, and session of the previous run,

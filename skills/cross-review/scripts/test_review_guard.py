@@ -95,7 +95,15 @@ class HandoffTests(FakeCliCase):
     def test_clean_code_and_revision_scope(self):
         git("-C", str(self.repo), "init", "-q")
         example = self.repo / "example"
-        example.write_text("token = done.stdout.strip()\npassword: str\nauthorization: map each item\n")
+        example.write_text("""token = done.stdout.strip()
+password: str
+authorization: map each item
+token = os.environ["GITHUB_TOKEN"]
+token = process.env.GITHUB_TOKEN
+password = settings.DATABASE_PASSWORD
+token: Optional[str] = None
+secret_key: SecretStr
+""")
         (self.repo / "link").symlink_to("example")
         (self.repo / "excluded").write_bytes(b"\0")
         git("-C", str(self.repo), "add", ".")
