@@ -98,6 +98,7 @@ class HandoffTests(FakeCliCase):
         example.write_text("""token = done.stdout.strip()
 password: str
 authorization: map each item
+basic understanding and basic functionality
 token = os.environ["GITHUB_TOKEN"]
 token = process.env.GITHUB_TOKEN
 password = settings.DATABASE_PASSWORD
@@ -177,6 +178,15 @@ secret_key: SecretStr
             self.assertIsNone(review_guard.gap((name + " = settings.config.value").encode()))
         with self.assertRaisesRegex(cr.CrossReviewError, "reviewer output retained locally"):
             cr._screen(b"\0", "reviewer output retained locally")
+
+    def test_invalid_resume_inputs(self):
+        first, _ = self.run_codex()
+        meta, session = cr._load_previous_run(first)
+        for fields in ({"target": []}, {"target": {}}, {"excludes": "*"},
+                       {"target": {"kind": "range", "ref": None}}):
+            with patch.object(cr, "_load_previous_run", return_value=(dict(meta, **fields), session)):
+                with self.assertRaisesRegex(cr.CrossReviewError, "review gap"):
+                    cr.resume_review(first, "why?", self.env)
 
     def test_repository_reread(self):
         git("-C", str(self.repo), "init", "-q")

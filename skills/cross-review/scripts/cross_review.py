@@ -2655,11 +2655,19 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     try:
         compute_documents(_previous_documents(meta))
         compute_materials(_previous_materials(meta))
-        target = meta.get("target")
-        if target:
-            _screen_target(Path(meta["repo"]), compute_target(
-                Path(meta["repo"]), target["kind"], target.get("ref"), meta.get("excludes", ())))
-    except (CrossReviewError, OSError, RuntimeError) as exc:
+        excludes = _previous_excludes(meta)
+        if "target" in meta:
+            target = meta["target"]
+            if (not isinstance(target, dict) or target.get("kind") not in TARGET_KINDS
+                    or "ref" not in target or (target["ref"] is not None
+                                              and not isinstance(target["ref"], str))):
+                raise ValueError("invalid target")
+            tokens = [target["kind"]]
+            if target["ref"] is not None:
+                tokens.append(target["ref"])
+            kind, ref = parse_target(tokens)
+            _screen_target(Path(meta["repo"]), compute_target(Path(meta["repo"]), kind, ref, excludes))
+    except (CrossReviewError, OSError, RuntimeError, ValueError) as exc:
         raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot recheck prior inputs") from exc
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])

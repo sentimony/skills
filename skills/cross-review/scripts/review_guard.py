@@ -18,7 +18,8 @@ FIELD = re.compile(
        credentials?|pwd|api[_-]?key|access[_-]?key|
        authorization|cookie)(?:\\?["'])?[ \t]*(?:=[ \t]*|:\s*)
     |--(?:password|token|secret|api-key|access-token)\s+
-    |\b(?:bearer|basic)\s+(?!tokens?\b)
+    |\bauthorization(?:\\?["'])?[ \t]*[:=]\s*["']?(?:bearer|basic)\s+
+    |\b(?:bearer|basic)\s+(?=[a-z0-9_+/=.-]{20,})
     |(?:^|\s)(?:-u\s+|--user[= ])["']?[^\s:'"]*:
     |://[^\s/@:]*:(?=[^\s/@]+@)
     |[?&](?:amp;)?(?:t|code|sig|signature|X-Amz-Signature|X-Amz-Credential)=

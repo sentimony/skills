@@ -1,5 +1,22 @@
 # CLI Runtime
 
+How the host launches the runner, what the runner executes, and how to read its exit
+codes. Everything here was observed with `codex-cli 0.160.0` and Claude Code `2.1.288`,
+the environment allowlist with `codex-cli 0.160.1` and Claude Code `2.1.296`, and the
+agy reviewer with `agy 1.3.3`; the Pi and OpenCode reviewers and the fast tier with `pi 1.11.0`,
+`opencode v2.5.1`, and `codex-cli 0.180.0`; items marked UNASSESSED were not observed.
+
+Contents:
+
+- [Handoff checks](#handoff-checks)
+- [Runner interface](#runner-interface): reviewer table, models, environment allowlist,
+  `--target`, follow-up rounds;
+- [Artifacts](#artifacts): run directory files and usage parsing per reviewer;
+- [Production commands](#production-commands): the exact argv per reviewer and its flags;
+- [Spoken statuses](#spoken-statuses): what Chytanka reads aloud and when;
+- [Launch from the host](#launch-from-the-host): background launch per host and reviewer;
+- [Exit codes](#exit-codes).
+
 ## Handoff checks
 
 A screening refusal starts with `review gap:` (exit 2). Target item numbers
@@ -43,22 +60,6 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
    A moved file or missing revision on resume stops the run with a gap (exit 2).
    Excluded paths are outside the runner scan for every target kind. Check that
    they cannot expose originals before granting repository access.
-
-How the host launches the runner, what the runner executes, and how to read its exit
-codes. Everything here was observed with `codex-cli 0.160.0` and Claude Code `2.1.288`,
-the environment allowlist with `codex-cli 0.160.1` and Claude Code `2.1.296`, and the
-agy reviewer with `agy 1.3.3`; the Pi and OpenCode reviewers and the fast tier with `pi 1.11.0`,
-`opencode v2.5.1`, and `codex-cli 0.180.0`; items marked UNASSESSED were not observed.
-
-Contents:
-
-- [Runner interface](#runner-interface): reviewer table, models, environment allowlist,
-  `--target`, follow-up rounds;
-- [Artifacts](#artifacts): run directory files and usage parsing per reviewer;
-- [Production commands](#production-commands): the exact argv per reviewer and its flags;
-- [Spoken statuses](#spoken-statuses): what Chytanka reads aloud and when;
-- [Launch from the host](#launch-from-the-host): background launch per host and reviewer;
-- [Exit codes](#exit-codes).
 
 ## Runner interface
 
