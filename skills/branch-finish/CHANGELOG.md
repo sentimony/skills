@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.28] - 2026-12-29 - [0.0.127]
+
+### Changed
+
+1. Updating a merge request goes through `scripts/gitlab_api.py` of `gh-switch`, which sends the project's GitLab token only to the confirmed address, instead of an API call with `GITLAB_TOKEN`; without it the update is reported as not done (ihororlovskyi/skills-aiassist#488).
+
 ## [0.0.27] - 2026-12-08 - [0.0.122]
 
 ### Changed

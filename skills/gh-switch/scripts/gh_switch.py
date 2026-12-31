@@ -5,18 +5,20 @@ and check that the project's GitLab token belongs to the account it names.
 
 Usage:
     python3 scripts/gh_switch.py [--cwd PATH] [--target OWNER/REPO] [--no-switch [--write]]
-    python3 scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO] -- gh ARGS...
+    python3 scripts/gh_switch.py --no-switch --exec [--cwd PATH] [--target OWNER/REPO | --account LOGIN]
+                                 -- gh ARGS...
     python3 scripts/gh_switch.py --gitlab [--cwd PATH]
     python3 scripts/gh_switch.py --migrate [--yes] [--cwd PATH]
 
 The mapping lives in ~/.sentimony/skills/gh-switch/accounts.md, one row per project and
 variable: "<main checkout>/ | GH_ACC=<login>" or "... | GL_ACC=<user>". Without a GH_ACC row
-the helper appends one (atomically, under a lock) when the account is unambiguous: the one
-remote owner that is a logged-in login, or the GH_ACC every sibling clone of the same owner
-has in the table. GITLAB_TOKEN stays in the project's .env/.env. --migrate lists (and with
+the helper appends one atomically under a lock only when evidence for every remote owner
+agrees on one valid login. If .env/.env exists, a sibling row must confirm each owner.
+GITLAB_TOKEN stays in the project's .env/.env. --migrate lists (and with
 --yes writes) the old GH_ACC and GL_ACC lines of .env/.env as rows. Exit codes: 0 proceed,
-2 configuration error, 3 login needed, 4 token override, 5 gh, auth state, or GitLab API
-problem, 6 switch not confirmed, 7 GitLab token of another account. Prints one
+2 configuration error, 3 login needed, 4 token override, 5 gh, auth or Git state problem,
+6 switch not confirmed, 7 GitLab token rejected or of another account, 8 GitLab HTTP error,
+9 GitLab not reached. --gitlab and all GitLab requests live in gitlab_api.py. Prints one
 "gh-switch: <from> -> <to>" line after a confirmed switch. With --no-switch it checks GH_ACC
 the same way but never switches, and prints the per-command token prefix alone on stdout (the
 explanation goes to stderr). With --no-switch --exec the helper runs gh itself with the arguments after
@@ -25,9 +27,7 @@ process only; it exits with gh's own exit code and never prints the token.
 """
 
 import argparse
-import base64
 import fcntl
-import http.client
 import json
 import os
 import re
@@ -35,99 +35,333 @@ import shlex
 import stat
 import subprocess
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 HOST = "github.com"
 MIN_GH = (2, 81, 0)
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 GITLAB_USER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,254}")
-REMOTE = re.compile(r"^((?:(?:https|ssh|git)://)?)(?:[^@/\s]+@)?([^:/\s]+)[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
-URL_REMOTE = re.compile(r"^[a-z][a-z0-9+.-]*://(?:[^@/\s]+@)?([^:/\s]+)", re.IGNORECASE)
-SCP_REMOTE = re.compile(r"^(?:[^@/:\s]+@)?([^:/\s]+):")
-TOKEN_VALUE = re.compile(r"[^\s'\"]+")
 OVERRIDES = ("GH_TOKEN", "GITHUB_TOKEN")
 CONFIG, LOGIN_NEEDED, OVERRIDE, STATE, UNCONFIRMED, MISMATCH = 2, 3, 4, 5, 6, 7
 TIMEOUT = 60
 PREFIX = re.compile(r'GH_TOKEN="\$\(gh auth token [^)"]*\)"')
-NO_ACC = "gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand"
-NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: run with --gitlab)"
-WRITE_METHODS = ("PATCH", "POST", "PUT", "DELETE")
-WRITE_PR = ("create", "edit", "ready", "merge", "close", "reopen", "comment", "review",
-            "update-branch", "lock", "unlock")
-WRITE_ISSUE = ("create", "edit", "close", "reopen", "comment", "delete", "transfer", "lock", "unlock",
-               "pin", "unpin", "develop")
-WRITE_RELEASE = ("create", "edit", "delete", "upload")
+NO_ACC = ("gh-switch: no GH_ACC for this project in accounts.md; account unchanged, do not switch by hand. "
+          "A command that only reads may run; run none that writes before the row exists")
+NO_REMOTE = "gh-switch: no github.com remote in {cwd}; nothing to check (GitLab: use gitlab_api.py)"
+# Only these gh commands count as reads: they change nothing on GitHub. "*" stands for every subcommand.
+# Anything else, a new or an extension command included, is treated as a write, so a gap here stops a
+# read and never lets a write pass.
+# is_built_in() keeps an alias or an extension from standing behind a name.
+READS = {
+    "pr": "list status checkout checks diff view",
+    "issue": "list status view",
+    "release": "list download verify verify-asset view",
+    "repo": "list view clone read-dir read-file gitignore license",
+    "run": "list view watch download",
+    "workflow": "list view",
+    "project": "list view field-list item-list",
+    "gist": "list view clone",
+    "ruleset": "list view check",
+    "attestation": "verify download trusted-root",
+    "variable": "list get",
+    **dict.fromkeys(("cache", "label", "secret", "org", "ssh-key", "gpg-key"), "list"),
+    "auth": "status",
+    **dict.fromkeys(("search", "status", "browse", "help", "version", "completion"), "*"),
+}
+# The writes whose repository can be told from the arguments: -R, GH_REPO, an address of a pull request
+# or an issue, or else a remote of the project. Every other write needs --account, "pr update-branch"
+# too: it changes the head branch, which can be in a fork.
+WRITES = {
+    "pr": "create new close comment edit lock merge ready reopen revert review unlock",
+    "issue": "create new close comment delete edit lock pin reopen unlock unpin",
+    "release": "create new delete delete-asset edit upload",
+    "label": "create delete edit",
+    "workflow": "disable enable run",
+    "run": "cancel delete rerun",
+    "cache": "delete",
+    "secret": "set delete remove",
+    "variable": "set delete remove",
+}
+# The same for "gh api repos/OWNER/REPO/<name><rest>": these paths change that repository only, unlike
+# forks, transfer or generate. The empty name is the repository itself. The rest is a pattern where some
+# of its paths reach another repository: sub_issues and dependencies of an issue, update-branch.
+NUMBERED_PATH = "(?:/(?:[0-9]+|comments/[0-9]+)(?:/(?:%s)(?:/[^/]+)*)?)?/?"
+API_WRITES = {
+    "": "",
+    **dict.fromkeys(("actions", "branches", "check-runs", "check-suites", "comments", "contents", "git",
+                     "labels", "milestones", "releases", "rulesets", "statuses", "topics"), ".*"),
+    "issues": NUMBERED_PATH % "comments|labels|assignees|lock|reactions",
+    "pulls": NUMBERED_PATH % "comments|reviews|merge|requested_reviewers|reactions|replies",
+}
+# Flags of gh api that take a value; the letter is the short form.
+API_VALUES = {"-X": "--method", "-H": "--header", "-f": "--raw-field", "-F": "--field", "-q": "--jq",
+              "-t": "--template", "-p": "--preview"}
+API_LONG = (*API_VALUES.values(), "--input", "--cache", "--hostname")
+PLACEHOLDER = re.compile(r"\{(?:owner|repo)\}|:(?:owner|repo)\b")
+# The built-in commands of gh by the version that was checked to have them. gh lets no alias take the name of
+# a built-in command, but an alias can sit inside a built-in group ("issue mine") or carry the name of a
+# command that a newer gh has. Left out because they run another program with the token: "extension exec",
+# "copilot". A command that runs by itself, such as "codespace ports", can hold no alias; "reference" can.
+LEAVES = "*"
+BUILT_IN = {
+    MIN_GH: {
+        **dict.fromkeys(("api", "browse", "completion", "help", "status", "version"), LEAVES),
+        "agent-task": "create list view",
+        "alias": "delete import list set",
+        "attestation": "download trusted-root verify",
+        "auth": "login logout refresh setup-git status switch token",
+        "cache": "delete list",
+        "codespace": "code cp create delete edit jupyter list logs ports rebuild ssh stop view",
+        "config": "clear-cache get list set",
+        "extension": "browse create install list remove search upgrade",
+        "gist": "clone create delete edit list new rename view",
+        "gpg-key": "add delete list",
+        "issue": "close comment create delete develop edit list lock new pin reopen status transfer unlock unpin view",
+        "label": "clone create delete edit list",
+        "org": "list",
+        "pr": "checkout checks close co comment create diff edit list lock merge new ready reopen review status unlock "
+              "update-branch view",
+        "project": "close copy create delete edit field-create field-delete field-list item-add item-archive item-create "
+                   "item-delete item-edit item-list link list mark-template unlink view",
+        "release": "create delete delete-asset download edit list new upload verify verify-asset view",
+        "repo": "archive autolink clone create delete deploy-key edit fork gitignore license list new rename set-default "
+                "sync unarchive view",
+        "repo autolink": "create delete list new view",
+        "repo deploy-key": "add delete list",
+        "repo gitignore": "list view",
+        "repo license": "list view",
+        "ruleset": "check list view",
+        "run": "cancel delete download list rerun view watch",
+        "search": "code commits issues prs repos",
+        "secret": "delete list remove set",
+        "ssh-key": "add delete list",
+        "variable": "delete get list remove set",
+        "workflow": "disable enable list run view",
+    },
+    (2, 106, 1): {
+        "licenses": LEAVES,
+        "discussion": "comment create edit list view",
+        "event": "listen subscription",
+        "event subscription": "create delete list view",
+        "issue": "artifact",
+        "issue artifact": "create delete download edit list view",
+        "pr": "revert",
+        "repo": "read-dir read-file",
+        "skill": "install list preview publish search update",
+    },
+}
 # Flags that take a separate value before or after the subcommand: the value is no subcommand word.
 REPO_FLAGS = ("-R", "--repo", "--hostname")
-# Flags whose separate value may look like anything, including "-R x/y": it is no repository.
-VALUE_FLAGS = ("-b", "--body", "-t", "--title", "-f", "-F", "--field", "--raw-field", "--input", "-q", "--jq",
-               "--template", "-m", "--message", "-a", "--assignee", "-l", "--label", "-B", "--base", "-H",
-               "--head", "--milestone", "-p", "--project", "-r", "--reviewer", "--body-file")
-BODY_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
-BODY_PREFIXES = ("--field=", "--raw-field=", "--input=")
 
 
-def repo_from_args(gh_args):
-    """The OWNER/REPO named by -R, --repo or --repo=... in the gh arguments, else an empty string."""
-    skip = False
+def repos_from_args(gh_args):
+    """Return (named, sure): every repository an argument could name with -R or --repo, and the sure ones.
+
+    Which flags take a value depends on the command, so nothing is skipped as the value of another flag:
+    each argument that looks like -R counts, wherever it stands. gh refuses a value without a slash itself.
+    A name is sure when the flag stands on its own ("-bRx/y" can be a text), the argument before it is no
+    flag, and no "--" came earlier.
+    """
+    named, sure = [], []
     for index, arg in enumerate(gh_args):
-        if skip:
-            skip = False
+        following = gh_args[index + 1] if index + 1 < len(gh_args) else ""
+        joined = re.match("-[A-Za-z]*?R=?", arg)
+        if arg == "--repo":
+            value = following
+        elif arg.startswith("--repo="):
+            value = arg[len("--repo="):]
+        elif joined:
+            value = arg[joined.end():] or following
+        else:
             continue
-        if arg in VALUE_FLAGS:
-            skip = True
+        if "/" not in value:
             continue
-        if arg in ("-R", "--repo"):
-            return gh_args[index + 1] if index + 1 < len(gh_args) else ""
-        if arg.startswith("--repo="):
-            return arg[len("--repo="):]
-        # The attached form -ROWNER/REPO needs a slash, so a value such as "-Rough draft" is no repo.
-        if arg.startswith("-R") and len(arg) > 2 and not arg.startswith("--") and "/" in arg[2:]:
-            return arg[2:]
-    return ""
+        named.append(value)
+        before = gh_args[index - 1] if index else ""
+        if arg.startswith(("-R", "--repo")) and (not before.startswith("-") or "=" in before) \
+                and "--" not in gh_args[:index]:
+            sure.append(value)
+    return named, sure
+
+
+def api_options(args):
+    """Return (options, paths) of gh api, read the way gh reads them: (long name, value) pairs and the rest."""
+    found, paths, rest = [], [], iter(args)
+    for arg in rest:
+        if arg == "--":
+            paths += rest
+        elif arg.startswith("--"):
+            name, separator, value = arg.partition("=")
+            if name in API_LONG:
+                found.append((name, value if separator else next(rest, "")))
+        elif arg.startswith("-") and arg != "-":
+            # Short flags can be joined ("-iXPATCH"): the first one that takes a value ends the group.
+            for index, letter in enumerate(arg[1:], 2):
+                if "-" + letter in API_VALUES:
+                    value = arg[index:] or next(rest, "")
+                    found.append((API_VALUES["-" + letter], value[1:] if value.startswith("=") else value))
+                    break
+        else:
+            paths.append(arg)
+    return found, paths
+
+
+def api_fills_repo(gh_args):
+    """True when gh api fills a placeholder, in the path or a --field, from GH_REPO or the remotes."""
+    options, paths = api_options(gh_args[1:])
+    return any(PLACEHOLDER.search(text) for text in (*paths, *(value for name, value in options if name == "--field")))
+
+
+def is_built_in(gh_args, version):
+    """True when gh of this version runs a built-in command for the arguments, never an alias or an extension."""
+    known = {}
+    for since, table in BUILT_IN.items():
+        for path, names in table.items() if version >= since else ():
+            known.setdefault(path, set()).update(names.split())
+    if not gh_args or gh_args in (["--help"], ["-h"], ["--version"]):
+        return True
+    if known.get(gh_args[0]) == {LEAVES}:
+        return True
+    words = command_words(gh_args) or [""]
+    if any(" " in word for word in words):
+        return False  # "issue artifact" as one argument is no group
+    if len(words) == 2 and " ".join(words) in known:
+        words = command_words(gh_args, 3) or [""]
+    names = known.get(" ".join(words[:-1])) if len(words) > 1 else known
+    return names is not None and (words[-1] in names or (words[-1] == "ls" and "list" in names))
+
+
+def command_words(gh_args, depth=2):
+    """The group and the subcommand of a gh command; None when a flag before them hides which they are."""
+    words, rest = [], iter(gh_args)
+    for arg in rest:
+        if arg in REPO_FLAGS:
+            next(rest, None)
+        elif not arg.startswith("-"):
+            words.append(arg)
+            if len(words) == depth:
+                break
+        elif not arg.startswith(("-R", "--repo=", "--hostname=")):
+            return None  # an unknown flag may take the next word as its value
+    return words
+
+
+def prints_token(gh_args):
+    """True for the gh auth commands whose output holds a stored token."""
+    if gh_args[:1] != ["auth"]:
+        return False
+    return any(arg in ("token", "git-credential") or re.fullmatch(r"--show-token(?:=.*)?|-[^-h]*t.*", arg)
+               for arg in gh_args[1:])
 
 
 def is_write_command(gh_args):
-    """True for the gh calls that change state: the `pr`, `issue` and `release` writes above and api -X PATCH|POST|PUT|DELETE.
+    """True unless the arguments are a gh command known to change nothing on GitHub.
 
-    `gh api` with a body flag (-f, -F, --field, --raw-field, --input) and no explicit method
-    defaults to POST, so it counts as a write unless -X/--method GET (or another read) is given.
+    `gh api` reads with GET or HEAD; without a method it reads unless a body flag makes gh send POST.
     """
-    words = []
-    skip = False
-    for arg in gh_args:
-        if skip:
-            skip = False
-        elif arg in REPO_FLAGS:
-            skip = True
-        elif not arg.startswith("-"):
-            words.append(arg)
-    for group, writes in (("pr", WRITE_PR), ("issue", WRITE_ISSUE), ("release", WRITE_RELEASE)):
-        if words[:1] == [group] and words[1:2] and words[1] in writes:
-            return True
-    if words[:1] != ["api"]:
+    if not gh_args or gh_args[0] in ("--help", "-h", "--version"):
         return False
-    explicit = False
-    has_body = False
-    for index, arg in enumerate(gh_args):
-        if arg in ("-X", "--method"):
-            method = gh_args[index + 1] if index + 1 < len(gh_args) else ""
-        elif arg.startswith("--method="):
-            method = arg[len("--method="):]
-        elif arg.startswith("-X") and len(arg) > 2:
-            method = arg[2:]
+    if gh_args[0] == "api":
+        options, _ = api_options(gh_args[1:])
+        methods = [value for name, value in options if name == "--method"]
+        if methods:
+            return methods[-1].upper() not in ("GET", "HEAD")
+        return any(name in ("--field", "--raw-field", "--input") for name, _ in options)
+    words = command_words(gh_args)
+    reads = READS.get(words[0]) if words else None
+    if reads is None:
+        return True
+    if len(words) == 2 and words[1] == "ls" and "list" in reads.split():
+        return False
+    return len(words) == 2 and reads != "*" and words[1] not in reads.split()
+
+
+ADDRESS = re.compile(r"(?:(?:https?|ssh|git)://|git@|(?:www\.)?github\.com/)", re.IGNORECASE)
+GITHUB_PREFIX = re.compile(r"^(?:(?:https?|ssh|git)://)?(?:[^@/]*@)?(?:www\.)?github\.com[:/]", re.IGNORECASE)
+NUMBERED = re.compile(r"([\w.-]+/[\w.-]+)#[0-9]+")
+
+
+def addressed_repos(gh_args):
+    """Every repository that an argument names by an address or as OWNER/REPO#NUMBER, wherever it stands.
+
+    An address that is not of a github.com repository is returned whole, so it matches no project.
+    """
+    found = []
+    for arg in gh_args:
+        # A flag can list several, such as "--add-sub-issue=7,other/app#8".
+        value = arg.partition("=")[2] if arg.startswith("--") else ""
+        for text in {arg, value, *arg.split(","), *value.split(",")}:
+            text = text.strip()
+            numbered = NUMBERED.fullmatch(text)
+            if numbered:
+                found.append(numbered.group(1))
+            elif ADDRESS.match(text):
+                path = GITHUB_PREFIX.sub("", text)
+                parts = re.split(r"[/?#]", path)
+                found.append("/".join(parts[:2]) if path != text and len(parts) > 1 else text)
+    return found
+
+
+def routing_args(args):
+    """Mask only proven text values for inspection. Stop interpreting flags at the first unknown form."""
+    if len(args) < 2 or args[0] not in ("pr", "issue", "release") or args[1] not in ("create", "edit", "comment"):
+        return args
+    flags = {"--notes", "-n", "--notes-file", "-F"} if args[0] == "release" else {"--body", "-b", "--body-file", "-F"}
+    if args[1] != "comment":
+        flags.update(("--title", "-t"))
+    result = list(args)
+    index = 2
+    while index < len(args):
+        arg = args[index]
+        if arg in flags and index + 1 < len(args):
+            result[index + 1] = "text"
+            index += 2
+        elif arg.startswith("--") and "=" in arg and arg.partition("=")[0] in flags:
+            result[index] = arg.partition("=")[0] + "=text"
+            index += 1
+        elif not arg.startswith("--") and arg[:2] in flags and len(arg) > 2:
+            result[index] = arg[:2] + "text"
+            index += 1
+        elif arg in ("-R", "--repo"):
+            index += 2
+        elif arg.startswith(("--repo=", "-R")) or not arg.startswith("-"):
+            index += 1
         else:
-            if arg in BODY_FLAGS or arg.startswith(BODY_PREFIXES) or (
-                    arg[:2] in ("-f", "-F") and len(arg) > 2 and not arg.startswith("--")):
-                has_body = True
-            continue
-        explicit = True
-        if method.upper() in WRITE_METHODS:
-            return True
-    return has_body and not explicit
+            break
+    return result
+
+
+def write_targets(gh_args):
+    """Return (named, sure) as repos_from_args does, for a write whose repository can be told, else None."""
+    if gh_args[:1] == ["api"]:
+        options, paths = api_options(gh_args[1:])
+        path = re.sub(r"^(?:https://api\.github\.com)?/?", "", paths[0]).partition("?")[0] if len(paths) == 1 else ""
+        match = re.fullmatch(r"repos/(\{owner\}/\{repo\}|:owner/:repo|[\w.-]+/[\w.-]+)(?:/([^/#\\]*)([^#\\]*))?", path)
+        # An escape of a plain character, "%" or "\\" only hides what the path is; "%2F" and the like are needed.
+        if not match or ".." in path or "//" in path or any(re.match(r"[\w.~%\\-]", chr(int(code, 16)), re.ASCII)
+                                                             for code in re.findall("%([0-9A-Fa-f]{2})", path)):
+            return None
+        methods = [value.upper() for name, value in options if name == "--method"]
+        if not match.group(2) and methods[-1:] == ["DELETE"]:
+            return None  # deletes the repository itself: the same rule as for "gh repo delete"
+        allowed = API_WRITES.get(match.group(2) or "")
+        if allowed is None or not re.fullmatch(allowed, match.group(3) or ""):
+            return None
+        return ([], []) if match.group(1)[0] in "{:" else ([match.group(1)], [match.group(1)])
+    words = command_words(gh_args)
+    if not words or len(words) != 2 or words[1] not in WRITES.get(words[0], "").split():
+        return None
+    # Secrets and variables of an organization or a user belong to no repository.
+    # -R consumes the rest of its short option group as a repository name.
+    flags = [arg.partition("R")[0] if re.match("-[A-Za-z]", arg) else arg for arg in gh_args]
+    if words[0] in ("secret", "variable") and any(re.match("--org|--user|-[A-Za-z]*[ou]", arg) for arg in flags):
+        return None
+    # A project belongs to an owner of its own.
+    if words[0] in ("pr", "issue") and any(re.match("--(?:add-|remove-)?project|-[A-Za-z]*p", arg) for arg in flags):
+        return None
+    named, sure = repos_from_args(gh_args)
+    return named + addressed_repos(gh_args), sure
 
 
 class Stop(Exception):
@@ -137,7 +371,16 @@ class Stop(Exception):
 
 
 def run(argv):
-    return subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT)
+    # A path or a remote can hold bytes that are no text; the checks then see and refuse them.
+    return subprocess.run(argv, capture_output=True, text=True, errors="surrogateescape", timeout=TIMEOUT)
+
+
+def read_git(argv):
+    """Run Git for a state that the check cannot do without."""
+    try:
+        return run(argv)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Stop(STATE, "could not run Git") from None
 
 
 def project_root(cwd):
@@ -180,8 +423,40 @@ def is_github_host(scheme, host):
     return resolve_ssh_host(host) == HOST
 
 
-def project_repos(root, strict=False):
+def parse_remote(url):
+    """Follow gh's git.ParseURL and ghrepo.FromURL for GitHub remotes."""
+    if url.startswith(("git+https://", "git+ssh://")):
+        url = url[4:]
+    if not re.match(r"^[\w+.-]+://", url) and re.match(r"^[^/:]+:", url):
+        url = "ssh://" + url.replace(":", "/", 1)
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        if parsed.scheme not in ("http", "https", "ssh", "git") or not host:
+            return None
+        if parsed.port == 0:
+            return None
+    except ValueError:
+        return None
+    parts = unquote(parsed.path).strip("/").split("/")
+    if len(parts) != 2 or not all(parts):
+        return None
+    return parsed.scheme + "://", host, parts[0], parts[1].removesuffix(".git")
+
+
+def github_remote(scheme, host):
+    """GitHub CLI also accepts GitHub's alternative SSH endpoint."""
+    if host == "www.github.com":
+        return True
+    if scheme == "ssh://" and host.lower() != HOST:
+        return host.lower() == "ssh.github.com" or resolve_ssh_host(host) in (HOST, "ssh.github.com")
+    return is_github_host(scheme, host)
+
+
+def remote_inventory(root, strict=False):
+    """Return known repositories and whether an unparsed GitHub host makes inference unsafe."""
     repos = set()
+    ambiguous = False
     try:
         done = run(["git", "-C", str(root), "remote", "-v"])
     except (OSError, subprocess.TimeoutExpired):
@@ -191,14 +466,25 @@ def project_repos(root, strict=False):
         # project's own check must stop instead (a sibling that cannot be read is just skipped).
         if strict:
             raise Stop(STATE, "could not read the Git remotes")
-        return repos
+        return repos, False
     lines = done.stdout.splitlines()
     for line in lines:
         parts = line.split()
-        match = REMOTE.match(parts[1]) if len(parts) > 1 else None
-        if match and is_github_host(match.group(1), match.group(2)):
-            repos.add(f"{match.group(3)}/{match.group(4)}".lower())
-    return repos
+        match = parse_remote(parts[1]) if len(parts) > 1 else None
+        if match and github_remote(match[0], match[1]):
+            repos.add(f"{match[2]}/{match[3]}".lower())
+        elif not match and len(parts) > 1:
+            address = re.sub(r"^(?:https?|git|git\+https|ssh|git\+ssh|ftp|ftps|file)://", "", parts[1], flags=re.I)
+            authority = address.split("/", 1)[0].rsplit("@", 1)[-1]
+            if authority.partition(":")[0].lower() in (HOST, "www.github.com", "ssh.github.com"):
+                ambiguous = True
+    return repos, ambiguous
+
+
+def project_repos(root):
+    """A sibling with an incomplete inventory cannot supply account evidence."""
+    repos, ambiguous = remote_inventory(root)
+    return set() if ambiguous else repos
 
 
 ALIAS_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -218,10 +504,10 @@ def unresolved_aliases(root):
         return []
     for line in lines:
         parts = line.split()
-        match = REMOTE.match(parts[1]) if len(parts) > 1 else None
-        if not match or match.group(1).startswith(("http://", "https://")):
+        match = parse_remote(parts[1]) if len(parts) > 1 else None
+        if not match or match[0] in ("http://", "https://"):
             continue
-        host = match.group(2)
+        host = match[1]
         if "." in host or not ALIAS_NAME.fullmatch(host):
             continue
         if resolve_ssh_host(host) in (None, host.lower()):
@@ -230,10 +516,7 @@ def unresolved_aliases(root):
 
 
 def normalize_target(value):
-    target = value.strip().lower()
-    for prefix in ("https://github.com/", "github.com/"):
-        if target.startswith(prefix):
-            target = target[len(prefix):]
+    target = GITHUB_PREFIX.sub("", value.strip().lower())
     if target.endswith(".git"):
         target = target[:-4]
     return target.strip("/")
@@ -242,7 +525,9 @@ def normalize_target(value):
 def read_env(root):
     path = root / ".env" / ".env"
     try:
-        return path.read_text(encoding="utf-8")
+        # Without newline translation, so a lone CR stays inside its value and fails the value check.
+        with path.open(encoding="utf-8", newline="") as source:
+            return source.read()
     except (FileNotFoundError, NotADirectoryError):
         return None
     except (OSError, UnicodeDecodeError):
@@ -253,8 +538,7 @@ def read_key(text, key, placeholder):
     line_of_key = re.compile(rf"\s*(?:export\s+)?{key}\s*=")
     values = []
     # Lines are data: only the named key's line is inspected, nothing is expanded or executed.
-    for line in text.split("\n"):
-        line = line.rstrip("\r")
+    for line in text.replace("\r\n", "\n").split("\n"):
         if not line_of_key.match(line):
             continue
         if not line.startswith(f"{key}="):
@@ -277,9 +561,11 @@ def accounts_path(environ):
 
 
 def main_checkout(root):
-    done = run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    done = read_git(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"])
     if done.returncode != 0:
         raise Stop(STATE, "could not read the Git common directory")
+    if any("\ud800" <= char <= "\udfff" for char in done.stdout):
+        raise Stop(STATE, "the path of the checkout is no text, so no row can name it")
     common = Path(os.path.realpath(done.stdout.rstrip("\n")))
     return common.parent if common.name == ".git" else common
 
@@ -349,6 +635,10 @@ LEGACY_HINT = ("gh-switch: {var} is in .env/.env but not in accounts.md; account
                "confirm the import, then run: gh_switch.py --migrate --yes --cwd {cwd}")
 
 
+def legacy_hint(var, cwd):
+    return LEGACY_HINT.format(var=var, cwd=shlex.quote(str(cwd)))[len("gh-switch: "):]
+
+
 def legacy_acc(root, var):
     text = read_env(main_checkout(root))
     return None if text is None else read_key(text, var, "<login>")
@@ -363,6 +653,7 @@ def has_legacy(root, var):
 
 
 def check_gh_version():
+    """Return the version of gh as a tuple; one that is too old or unreadable stops."""
     try:
         done = run(["gh", "--version"])
     except OSError:
@@ -372,8 +663,10 @@ def check_gh_version():
     match = re.search(r"gh version (\d+)\.(\d+)\.(\d+)", done.stdout)
     if done.returncode != 0 or not match:
         raise Stop(STATE, "cannot read the gh version")
-    if tuple(int(part) for part in match.groups()) < MIN_GH:
+    version = tuple(int(part) for part in match.groups())
+    if version < MIN_GH:
         raise Stop(STATE, "gh 2.81.0 or newer is required")
+    return version
 
 
 def accounts():
@@ -396,69 +689,45 @@ def find(entries, login):
     return next((entry for entry in entries if str(entry.get("login", "")).lower() == login.lower()), None)
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def fetch_user(url, token):
-    request = urllib.request.Request(url, headers={"PRIVATE-TOKEN": token, "Accept": "application/json"})
-    try:
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=TIMEOUT) as response:
-            if response.status != 200:
-                raise Stop(STATE, f"GitLab API returned {response.status}")
-            body = response.read(65536)
-    except urllib.error.HTTPError as error:
-        error.close()
-        if 300 <= error.code < 400:
-            raise Stop(STATE, f"GitLab API redirected ({error.code}); the token was not sent further")
-        if error.code == 401:
-            raise Stop(STATE, "GitLab API rejected GITLAB_TOKEN (401); check or renew the token")
-        raise Stop(STATE, f"GitLab API returned {error.code}")
-    except (OSError, ValueError, http.client.HTTPException):
-        raise Stop(STATE, "GitLab API could not be reached")
-    try:
-        user = json.loads(body).get("username")
-    except (ValueError, AttributeError):
-        user = None
-    if not isinstance(user, str) or not GITLAB_USER.fullmatch(user):
-        raise Stop(STATE, "GitLab API returned an unreadable user")
-    return user
-
-
 def owners_of(repos):
     return {repo.split("/")[0] for repo in repos}
 
 
-def sibling_logins(root, owners, environ):
-    logins = set()
+def sibling_rows(root, environ):
+    """(owners, login) of every other clone in the parent directory that has a GH_ACC row."""
+    found = []
     rows = read_table(environ)
     try:
         siblings = [path for path in root.parent.iterdir() if path != root and (path / ".git").exists()]
     except OSError:
-        return logins
+        return found
     for sibling in siblings:
-        if not owners & owners_of(project_repos(sibling)):
-            continue
         try:
             login = lookup(rows, main_checkout(sibling), "GH_ACC")
         except Stop:
             continue
         if login:
-            logins.add(login.lower())
-    return logins
+            found.append((owners_of(project_repos(sibling)), login.lower()))
+    return found
 
 
-def infer_login(root, owners, entries, environ):
-    usable = {str(entry.get("login", "")).lower(): entry["login"] for entry in entries
-              if entry.get("state") == "success" and entry.get("login")}
-    found = owners & usable.keys()
-    if not found:
-        # Organization repositories: only an account every sibling clone of the owner agrees on.
-        found = sibling_logins(root, owners, environ)
-        if not found <= usable.keys():
+def infer_login(owners, entries, siblings, need_row=False):
+    """The one login that the evidence for every owner points to, or None.
+
+    The evidence for an owner is a gh account of that name and the rows of sibling clones of that owner.
+    An owner without any, two logins, or a login that is not usable leave the account unclear. With
+    need_row a sibling row has to confirm each owner.
+    """
+    known = {str(entry["login"]).lower(): entry for entry in entries if entry.get("login")}
+    found = set()
+    for owner in owners:
+        confirmed = {login for clone_owners, login in siblings if owner in clone_owners}
+        evidence = confirmed | ({owner} & known.keys())
+        if not evidence or (need_row and not confirmed):
             return None
-    return usable[found.pop()] if len(found) == 1 else None
+        found |= evidence
+    entry = known.get(found.pop()) if len(found) == 1 else None
+    return entry["login"] if entry and entry.get("state") == "success" else None
 
 
 def format_row(main, var, value):
@@ -614,56 +883,120 @@ def append_row(environ, main, var, value):
     return append_rows(environ, main, [(var, value)])[0]
 
 
-def adopt_login(root, main, owners, environ):
+def adopt_login(root, main, repos, target, environ):
+    """Return (login, recorded) for a project without a GH_ACC row; login is None when it is not clear."""
     if any(environ.get(name) for name in OVERRIDES):
-        return None
+        return None, False
+    # An old .env/.env can name another account. It is not opened, so its mere presence asks for more proof.
+    need_row = os.path.lexists(main / ".env" / ".env")
     try:
         check_gh_version()
-        login = infer_login(root, owners, accounts(), environ)
+        entries, siblings = accounts(), sibling_rows(root, environ)
     except Stop:
-        return None
+        return None, False
+    login = infer_login(owners_of(repos), entries, siblings, need_row)
     if login:
         append_row(environ, main, "GH_ACC", login)
-    return login or None
+        return login, True
+    if target:
+        # The account of the one named repository serves this command only.
+        return infer_login(owners_of({normalize_target(target)}), entries, siblings, need_row), False
+    return None, False
 
 
-def ensure(cwd, target, environ, switch=True, write=False):
+def unchecked(write, message, why):
+    """Return the message for a command that reads; stop one that writes, since no account was checked."""
+    if write:
+        raise Stop(CONFIG, f"a write command was not run: {why}. Commands that only read are not affected")
+    return message
+
+
+ASK = "ask the user for the account and pass --account <login>"
+
+
+def ensure(cwd, target, environ, switch=True, write=False, possible=(), pinned=False):
+    """Check the account for target; a write also has to be safe for every possible repository."""
     root = project_root(cwd)
     if root is None:
-        return None
+        return unchecked(write, None, f"{cwd} is not in a Git project; run it with --cwd of a clone, or {ASK}")
     host = environ.get("GH_HOST", "")
     if host and host.lower() != HOST:
-        return None
-    repos = project_repos(root, strict=True)
+        return unchecked(write, None, f"GH_HOST names another host than {HOST}, which this helper does not check")
+    repos, ambiguous = remote_inventory(root, strict=True)
     target = target or environ.get("GH_REPO", "")
-    if target and normalize_target(target) not in repos:
+    if ambiguous and not pinned:
+        why = f"unrecognized GitHub remote; {ASK}"
+        if not write:
+            login = read_login(root, environ)
+            if login and (not target or normalize_target(target) in repos):
+                return select(login, environ, switch)
+        return unchecked(write, "gh-switch: unrecognized GitHub remote; account unchanged", why)
+    # Without a named repository gh writes to its saved default, which need not be a remote.
+    others = (*possible, environ.get("GH_REPO", ""), *(() if target else default_repos(root))) if write else ()
+    targets = {normalize_target(name) for name in (target, *others) if name}
+    if not targets <= repos:
         message = "gh-switch: no project config for this target; account unchanged"
         aliases = unresolved_aliases(root)
         if aliases:
             message += (f" (SSH alias {', '.join(aliases)} did not resolve to a host: run `ssh -G <alias>` "
                         "and check the Include and Match entries of the SSH config)")
-        return message
+        return unchecked(write, message, "the arguments name a repository that is not a remote of this project; run it "
+                                         f"with --cwd of a clone of that repository, or {ASK}. When it is only text, "
+                                         "pass the text in a file")
     login = read_login(root, environ)
     if login is not None:
         return select(login, environ, switch)
+    main = main_checkout(root)
+    row = (f"ask the user for the account and add the row '{format_row(main, 'GH_ACC', '<login>')}' to "
+           f"~/{'/'.join(TABLE_DIR)}/accounts.md")
     if not repos:
         # With --no-switch an empty stdout would look like a failed read, so say it once on stderr.
-        return None if switch else NO_REMOTE.format(cwd=shlex.quote(str(cwd)))
-    if has_legacy(root, "GH_ACC"):
-        hint = LEGACY_HINT.format(var="GH_ACC", cwd=shlex.quote(str(cwd)))
-        if write and not switch:
-            # No prefix would be printed, so a write command would run under the active account.
-            raise Stop(CONFIG, "a write command was not run because it would use the active account; "
-                               + hint[len("gh-switch: "):])
-        return hint
-    main = main_checkout(root)
-    login = adopt_login(root, main, owners_of({normalize_target(target)} if target else repos), environ)
+        return unchecked(write, None if switch else NO_REMOTE.format(cwd=shlex.quote(str(cwd))),
+                         f"this project has no github.com remote and no GH_ACC row; {row}")
+    # .env/.env may hold secrets, so an old GH_ACC line in it is never looked up here: only the
+    # user's --migrate reads it.
+    # A partial inventory can justify one explicit target but never a persistent project row.
+    login, recorded = adopt_login(root, main, set() if ambiguous else repos,
+                                  target if len(targets) == 1 else "", environ)
     if login is None:
         # Silence here used to read as "account matches", and agents then switched by hand.
-        return NO_ACC
+        return unchecked(write, NO_ACC, f"the account of this project is not clear; {row}")
     message = select(login, environ, switch)
+    if not recorded:
+        return message
     tail = message[len("gh-switch: "):] if message else "account already active"
     return f"gh-switch: added to accounts.md: {format_row(main, 'GH_ACC', login)}; {tail}"
+
+
+def default_repos(root):
+    """The repositories that "gh repo set-default" or an earlier question of gh saved for this clone."""
+    done = read_git(["git", "-C", str(root), "config", "--get-regexp", r"^remote\..*\.gh-resolved$"])
+    if done.returncode not in (0, 1):  # 1: nothing saved
+        raise Stop(STATE, "could not read the saved default repository of gh")
+    values = [line.partition(" ")[2] for line in done.stdout.splitlines()]
+    return [value for value in values if value and value != "base"]
+
+
+def ensure_named(account, gh_args, environ):
+    """Check the account the user named for one command; the repository is then the user's decision."""
+    if not LOGIN.fullmatch(account):
+        raise Stop(CONFIG, "--account is not a GitHub login")
+    foreign = []
+    if gh_args[:1] == ["api"]:
+        foreign = [path for path in api_options(gh_args[1:])[1]
+                   if "://" in path.partition("?")[0] and not path.startswith("https://api.github.com/")]
+        # gh drops the host of GH_REPO: github.com would get the request for a namesake.
+        named = [environ.get("GH_REPO", "")] if api_fills_repo(gh_args) else []
+    else:
+        named = [environ.get("GH_REPO", ""), *repos_from_args(gh_args)[0], *addressed_repos(gh_args),
+                 *(arg for arg in gh_args if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg))]
+        if gh_args[:1] in (["repo"], ["label"]):
+            named += [arg for arg in gh_args if not arg.startswith(("./", "../"))
+                      and re.fullmatch(r"[\w.-]+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg)]
+    foreign += [name for name in named if name and not re.fullmatch(r"[^/:]+/[^/:]+", normalize_target(name))]
+    if environ.get("GH_HOST", HOST).lower() not in ("", HOST) or foreign:
+        raise Stop(CONFIG, f"the command names another host than {HOST}, which this helper does not check; gh not run")
+    return select(account, environ, switch=False)
 
 
 def select(login, environ, switch):
@@ -703,71 +1036,15 @@ def select(login, environ, switch):
     return f"gh-switch: {previous or 'none'} -> {wanted['login']}"
 
 
-def gitlab_hosts(root):
-    hosts = set()
-    # Unlike the gh branch, a failed read must not look like "no GitLab remote": that would
-    # skip the token check silently.
-    try:
-        done = run(["git", "-C", str(root), "remote", "-v"])
-    except (OSError, subprocess.TimeoutExpired):
-        done = None
-    if done is None or done.returncode != 0:
-        raise Stop(STATE, "could not read the Git remotes")
-    for line in done.stdout.splitlines():
-        parts = line.split()
-        url = parts[1] if len(parts) > 1 else ""
-        # Git reads "host:path" as SCP-like only when no slash precedes the colon; anything else
-        # without a scheme is a local path. A host without a dot is an SSH alias or a local name.
-        match = URL_REMOTE.match(url) or SCP_REMOTE.match(url)
-        host = match.group(1).lower() if match else ""
-        if "." in host and host != HOST:
-            hosts.add(host)
-    return hosts
-
-
-def mask(text, token):
-    forms = {token, urllib.parse.quote(token, safe="")}
-    for encode in (base64.b64encode, base64.urlsafe_b64encode):
-        encoded = encode(token.encode("utf-8")).decode("ascii")
-        forms |= {encoded, encoded.rstrip("=")}
-    for form in sorted(forms, key=len, reverse=True):
-        text = text.replace(form, "***")
-    return text
-
-
-def ensure_gitlab(cwd, environ):
-    root = project_root(cwd)
-    if root is None:
-        return None
-    hosts = gitlab_hosts(root)
-    if not hosts:
-        return None
-    login = lookup(read_table(environ), main_checkout(root), "GL_ACC")
-    if login is None:
-        message = "no GL_ACC row for this project in accounts.md; the helper does not write GL_ACC itself"
-        if has_legacy(root, "GL_ACC"):
-            message += ". " + LEGACY_HINT.format(var="GL_ACC", cwd=shlex.quote(str(cwd)))[len("gh-switch: "):]
-        raise Stop(CONFIG, message)
-    text = read_env(root)
-    if len(hosts) > 1:
-        raise Stop(CONFIG, "remotes point to more than one non-GitHub host; GL_ACC cannot pick one")
-    token = None if text is None else read_key(text, "GITLAB_TOKEN", "<token>")
-    if not token or not TOKEN_VALUE.fullmatch(token):
-        raise Stop(CONFIG, "GITLAB_TOKEN in .env/.env is missing, empty, or malformed")
-    try:
-        user = fetch_user(f"https://{hosts.pop()}/api/v4/user", token)
-    except Stop as stop:
-        raise Stop(stop.code, mask(str(stop), token)) from None
-    if user.lower() != login.lower():
-        raise Stop(MISMATCH, mask(f"GITLAB_TOKEN belongs to {user}, expected {login}", token))
-    return None
-
-
 def migrate(cwd, environ, confirmed):
     root = project_root(cwd)
     if root is None:
         raise Stop(CONFIG, "not a Git project; nothing to migrate")
     main = main_checkout(root)
+    import gitlab_api
+    if gitlab_api.remotes(root):
+        # .env/.env also holds the GitLab token: read nothing of it before the address is confirmed.
+        gitlab_api.confirmed_api(root, environ)
     found = []
     for var in ACC_VARS:
         value = legacy_acc(root, var)
@@ -793,10 +1070,13 @@ def migrate(cwd, environ, confirmed):
             for (var, value), new in zip(found, written)]
 
 
-def exec_gh(message, gh_args, environ):
-    """Run gh with the arguments untouched and GH_TOKEN set for that one process only."""
+def exec_gh(message, gh_args, environ, cwd, write=False):
+    """Run gh in cwd, the checked project, with the arguments untouched and GH_TOKEN for that process only."""
     prefix = PREFIX.search(message) if message else None
     env = dict(environ)
+    if write:
+        # A question of gh can lead to another target: "pr create" offers a fork and a push.
+        env["GH_PROMPT_DISABLED"] = "1"
     if prefix:
         login = re.search(r"--user (\S+?)\)", prefix.group(0)).group(1)
         try:
@@ -807,6 +1087,8 @@ def exec_gh(message, gh_args, environ):
         if not token:
             raise Stop(STATE, f"could not read the stored credentials for {login}; gh not run")
         env["GH_TOKEN"] = token
+        # The token is of this host; gh must not turn to another one that a remote or its settings name.
+        env["GH_HOST"] = HOST
     if message and message.startswith("gh-switch: added to accounts.md:"):
         # The caller must still see the row the helper added, as with the other modes.
         print(message.split("; ", 1)[0], file=sys.stderr)
@@ -820,7 +1102,7 @@ def exec_gh(message, gh_args, environ):
     sys.stdout.flush()
     sys.stderr.flush()
     try:
-        return subprocess.run(["gh", *gh_args], env=env).returncode
+        return subprocess.run(["gh", *gh_args], env=env, cwd=cwd).returncode
     except OSError:
         raise Stop(STATE, "gh could not be started")
 
@@ -833,13 +1115,17 @@ def main(argv=None):
     parser.add_argument("--no-switch", action="store_true",
                         help="check GH_ACC without gh auth switch and print the per-command token prefix")
     parser.add_argument("--gitlab", action="store_true",
-                        help="check that GITLAB_TOKEN belongs to GL_ACC instead of selecting the gh account")
+                        help="check that every remote matches the confirmed GitLab address and that GITLAB_TOKEN "
+                             "belongs to GL_ACC, instead of selecting the gh account")
     parser.add_argument("--migrate", action="store_true",
                         help="import GH_ACC and GL_ACC from .env/.env into accounts.md (lists unless --yes)")
     parser.add_argument("--yes", action="store_true", help="with --migrate: write the rows after the user confirmed")
     parser.add_argument("--write", action="store_true",
-                        help="with --no-switch: the next gh command writes (pr/issue/release writes, "
-                             "api -X PATCH|POST|PUT|DELETE); --exec detects this itself")
+                        help="with --no-switch: the next gh command writes, so stop when no account was checked "
+                             "for it; --exec detects this itself")
+    parser.add_argument("--account", metavar="LOGIN",
+                        help="with --no-switch: use this account for the one command, as the user or the instructions "
+                             "in effect named it; the repository is not checked")
     parser.add_argument("--exec", action="store_true", dest="exec_gh",
                         help="with --no-switch: run 'gh ARGS...' (given after --) with the token in its environment")
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -857,6 +1143,8 @@ def main(argv=None):
     gh_args = gh_args[1:]
     if args.write and (not args.no_switch or args.gitlab or args.migrate):
         parser.error("--write needs --no-switch and cannot be combined with --gitlab or --migrate")
+    if args.account is not None and (not args.no_switch or args.gitlab or args.migrate or args.target):
+        parser.error("--account needs --no-switch and cannot be combined with --target, --gitlab or --migrate")
     if args.yes and not args.migrate:
         parser.error("--yes needs --migrate")
     if args.migrate and (args.gitlab or args.target or args.no_switch):
@@ -866,17 +1154,51 @@ def main(argv=None):
             for line in migrate(args.cwd, os.environ, args.yes):
                 print(line)
         elif args.gitlab:
-            ensure_gitlab(args.cwd, os.environ)
+            import gitlab_api
+            gitlab_api.check(args.cwd, os.environ)
         elif args.exec_gh:
-            named = repo_from_args(gh_args)
-            if args.target and named and normalize_target(args.target) != normalize_target(named):
-                raise Stop(CONFIG, "--target %s differs from the repository %s named in the gh arguments; gh not run"
-                           % (args.target, named))
-            message = ensure(args.cwd, args.target or named, os.environ, switch=False,
-                             write=args.write or is_write_command(gh_args))
-            return exec_gh(message, gh_args, os.environ)
+            if prints_token(gh_args):
+                raise Stop(CONFIG, "the command prints a stored token; gh not run")
+            if not is_built_in(gh_args, check_gh_version()):
+                raise Stop(CONFIG, "this is no built-in command that the helper knows for this version of gh. An alias "
+                                   "or an extension could print the token: use the built-in command; gh not run")
+            write = args.write or is_write_command(gh_args)
+            inspected = routing_args(gh_args)
+            hosts = [value for name, value in api_options(inspected)[0] if name == "--hostname"]
+            if (write or args.account is not None) and any(host.lower() != HOST for host in hosts):
+                raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
+                                   "gh not run")
+            headers = [value for name, value in api_options(gh_args)[0] if name == "--header"]
+            if (write or args.account is not None) and gh_args[:1] == ["api"] \
+                    and any(header.partition(":")[0].strip().lower() == "authorization" for header in headers):
+                # gh keeps such a header, so the command would not run under the checked account.
+                raise Stop(CONFIG, "the command brings its own Authorization header; gh not run")
+            named, sure = repos_from_args(inspected)
+            for repo in sure:
+                if args.target and normalize_target(args.target) != normalize_target(repo):
+                    raise Stop(CONFIG, f"--target {args.target} differs from the repository {repo} named in the gh "
+                                       "arguments; gh not run")
+            if args.account is not None:
+                message = ensure_named(args.account, inspected, os.environ)
+            elif write:
+                targets = write_targets(inspected)
+                if targets is None:
+                    unchecked(True, None, "the helper cannot tell which repository or owner this command changes, or it "
+                                          "deletes the repository; " + ASK)
+                named, sure = targets
+                # Only what gh itself will use picks the account: a name that is not sure does not, and
+                # --target does not reach gh. Both still have to be repositories of the project.
+                # A literal API path names the repository itself: gh api takes GH_REPO only for placeholders.
+                literal = gh_args[:1] == ["api"] and sure and not api_fills_repo(gh_args)
+                environ = {name: value for name, value in os.environ.items() if not (literal and name == "GH_REPO")}
+                message = ensure(args.cwd, (sure or [""])[-1], environ, switch=False, write=True,
+                                 possible=[*named, args.target or ""], pinned=bool(sure))
+            else:
+                message = ensure(args.cwd, args.target or (sure or named or [""])[-1], os.environ, switch=False)
+            return exec_gh(message, gh_args, os.environ, args.cwd, write)
         else:
-            message = ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write)
+            message = (ensure_named(args.account, [], os.environ) if args.account is not None else
+                       ensure(args.cwd, args.target, os.environ, switch=not args.no_switch, write=args.write))
             prefix = PREFIX.search(message) if message and args.no_switch else None
             if prefix:
                 # stdout is the paste-ready prefix alone; the sentence goes to stderr.
@@ -894,4 +1216,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # gitlab_api imports this file by name; without the alias it would get a second Stop class.
+    sys.modules["gh_switch"] = sys.modules[__name__]
     sys.exit(main())

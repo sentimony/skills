@@ -1,19 +1,13 @@
 #!/usr/bin/env python3
 """Tests for gh_switch.py against a generated fake gh."""
 
-import base64
-import contextlib
-import http.server
-import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
-import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -23,40 +17,7 @@ import gh_switch  # noqa: E402
 SCRIPT = Path(__file__).resolve().parent / "gh_switch.py"
 # No real-token prefix: this file ships in the public package that skills.sh scans.
 SYNTH = "SYNTHETIC-NOT-A-TOKEN-7d2a9c4e"
-# URL-encoding, standard and URL-safe Base64, and padding all give distinct strings for it.
-GL_SYNTH = "SYNTH/GL+NOT?A~TOKEN-7d2a9c4e"
 
-
-def secret_forms(token):
-    standard = base64.b64encode(token.encode("utf-8")).decode("ascii")
-    urlsafe = base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii")
-    return {token, urllib.parse.quote(token, safe=""), standard, standard.rstrip("="),
-            urlsafe, urlsafe.rstrip("=")}
-
-
-class FakeGitLab(http.server.BaseHTTPRequestHandler):
-    reply = (200, {"username": "octo-lab"})
-    seen = []
-
-    def do_GET(self):
-        type(self).seen.append((self.path, self.headers.get("PRIVATE-TOKEN")))
-        code, body = type(self).reply
-        if body == "truncated":
-            self.send_response(code)
-            self.send_header("Transfer-Encoding", "chunked")
-            self.end_headers()
-            self.wfile.write(b'40\r\n{"username": "octo-')
-            return
-        payload = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
-        self.send_response(code)
-        if 300 <= code < 400:
-            self.send_header("Location", "http://127.0.0.1:9/elsewhere")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-    def log_message(self, *args):
-        pass
 GIT_ENV = {
     **os.environ,
     "GIT_AUTHOR_NAME": "Probe",
@@ -73,7 +34,7 @@ assert args[0] == "-G" and len(args) == 2, args
 host = args[1]
 if host == "broken-alias":
     sys.exit(255)
-names = {"github-alias": "github.com", "gitlab-alias": "gitlab.example.com"}
+names = {"github-alias": "github.com", "github-443": "ssh.github.com", "gitlab-alias": "gitlab.example.com"}
 print("user git")
 print("hostname " + names.get(host, host))
 '''
@@ -117,9 +78,10 @@ if args[:2] == ["auth", "switch"]:
 if args[:2] == ["auth", "token"]:
     print("FAKE-GH-TOKEN-" + args[args.index("--user") + 1])
     sys.exit(0)
-if args[:1] == ["probe"]:
+if os.environ.get("FAKE_GH_PROBE"):
     with open(os.environ["FAKE_GH_PROBE"], "w") as probe:
-        json.dump({"args": args[1:], "token": os.environ.get("GH_TOKEN")}, probe)
+        json.dump({"args": args[1:] if args[:1] == ["probe"] else args, "token": os.environ.get("GH_TOKEN"),
+                   "host": os.environ.get("GH_HOST"), "prompt": os.environ.get("GH_PROMPT_DISABLED"), "cwd": os.getcwd()}, probe)
     print("probe-out")
     sys.exit(int(os.environ.get("FAKE_GH_PROBE_RC", "0")))
 print("unexpected: " + " ".join(args), file=sys.stderr)
@@ -408,13 +370,30 @@ class GhSwitchTest(unittest.TestCase):
         git(self.project, "worktree", "add", "-q", str(worktree))
         self.assert_switched(self.run_helper(cwd=worktree))
 
-    def test_env_gh_acc_alone_is_not_used_and_hints_at_migration(self):
-        self.write_env("GH_ACC=octo-home\n")
-        result = self.run_helper()
+    def lock_env(self):
+        """Put a directory in place of .env/.env: any attempt to read it stops the helper."""
+        (self.project / ".env" / ".env").mkdir(parents=True)
+        with self.assertRaises(gh_switch.Stop):
+            gh_switch.read_env(self.project)
+
+    def test_no_github_mode_opens_the_env_file(self):
+        self.lock_env()
+        self.assert_no_acc(self.run_helper())
+        self.assert_no_acc(self.run_helper("--no-switch"), "stderr")
+        self.assertEqual(self.run_exec("pr", "view", "7").returncode, 0)
+        git(self.project, "remote", "add", "gitlab", "git@gitlab.example.test:acme/notes.git")
+        self.assert_no_acc(self.run_helper())
+        self.set_acc("octo-home")
+        self.assert_switched(self.run_helper())
+
+    def test_clear_account_is_added_without_the_env_file_and_the_write_runs(self):
+        self.lock_env()
+        git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/demo-app.git")
+        self.sibling("site", "git@github.com:octo-home/site.git", acc="octo-home")
+        result = self.run_exec("pr", "edit", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("is in .env/.env but not in accounts.md", result.stdout)
-        self.assertIn(f"--migrate --yes --cwd {self.project}", result.stdout)
-        self.assertEqual(self.switch_calls(), [])
+        self.assertIn(self.row("octo-home"), result.stderr)
+        self.assertEqual(json.loads(self.probe.read_text(encoding="utf-8"))["token"], "FAKE-GH-TOKEN-octo-home")
 
     def test_unreadable_remotes_stop_the_github_check(self):
         real_run = gh_switch.run
@@ -472,6 +451,65 @@ class GhSwitchTest(unittest.TestCase):
     def test_matching_gh_repo_with_host_prefix_switches(self):
         self.set_acc("octo-home")
         self.assert_switched(self.run_helper(env={"GH_REPO": "github.com/sentimony/demo-app"}))
+
+    def test_remote_transports(self):
+        for url in ("http://github.com/team/app", "ssh://git@github.com:22/team/app.git",
+                    "ssh://git@ssh.github.com:443/team/app", "https://github.com:443/team/app",
+                    "git@ssh.github.com:team/app.git", "git+ssh://git@github.com/team/app.git",
+                    "git+https://github.com/team/app.git", "git@github.com:/team/app.git",
+                    "ssh://git@github.com//team/app.git", "https://www.github.com/team/app.git",
+                    "git@github.com://team/app", "ssh://git@github.com///team/app.git///",
+                    "https://github.com/%74eam/app.git?x=1#ref"):
+            with self.subTest(url=url):
+                git(self.project, "remote", "set-url", "origin", url)
+                self.assertEqual(gh_switch.project_repos(self.project), {"team/app"})
+
+    def test_ambiguous_github_remote_blocks_writes_and_inference(self):
+        git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/app.git")
+        git(self.project, "remote", "add", "upstream", "file://github.com/team/app")
+        read = ("pr", "list")
+        write = ("pr", "merge", "7")
+        self.assertEqual(self.exec_probe(read)[0], 0)
+        self.assertFalse(self.table().exists())
+        code, seen, err = self.exec_probe((*write, "-R", "octo-home/app"))
+        self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+        self.assertFalse(self.table().exists())
+        self.set_acc("octo-home")
+        for url in ("file://github.com/team/app", "ftp://github.com/team/app",
+                    "github.com/team:app", "github.com://team/app"):
+            with self.subTest(url=url):
+                git(self.project, "remote", "set-url", "upstream", url)
+                self.assertEqual(self.exec_probe(write)[:2], (2, None))
+        self.assertEqual(self.exec_probe(write, "--account", "octo-home")[0], 0)
+        self.assertEqual(self.exec_probe(read)[0], 0)
+        code, seen, err = self.exec_probe((*read, "-R", "octo-home/app"))
+        self.assertEqual((code, seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+        self.assertIn("unrecognized GitHub remote", self.exec_probe((*read, "-R", "other/app"))[2])
+        git(self.project, "remote", "set-url", "upstream", "git@git.example.com:mirrors/github.com/acme/app.git")
+        self.assertEqual(self.exec_probe(write)[0], 0)
+
+    def test_ssh_endpoint_alias(self):
+        git(self.project, "remote", "set-url", "origin", "git@github-443:sentimony/demo-app.git")
+        self.set_acc("octo-home")
+        self.assert_switched(self.run_helper("--target", "sentimony/demo-app"))
+
+    def test_address_whitespace(self):
+        self.set_acc("octo-home")
+        for args in (("pr", "merge", "7", "-R", "https://github.com/other/repo?x= y"),
+                     ("pr", "merge", "https://github.com/other/repo/pull/7?x= y")):
+            with self.subTest(args=args):
+                self.assertEqual(self.exec_probe(args)[:2], (2, None))
+
+    def test_option_values(self):
+        self.set_acc("octo-home")
+        for args in (("pr", "merge", "7", "-Rsentimony/demo-app"),
+                     ("secret", "set", "X", "-Rsentimony/demo-app")):
+            self.assertEqual(self.exec_probe(args)[0], 0)
+        self.assertIsNotNone(gh_switch.write_targets(["pr", "merge", "7", "-Rpallets/flask"]))
+        self.assertIsNone(gh_switch.write_targets(["secret", "set", "X", "-oRED"]))
+        self.assertIsNone(gh_switch.write_targets(["issue", "create", "-pRoadmap"]))
+        self.assertEqual(self.exec_probe(("repo", "create", "app", "--source", "./a/b"),
+                                         "--account", "octo-home")[0], 0)
 
     def test_https_remote_matches(self):
         git(self.project, "remote", "set-url", "origin", "https://github.com/sentimony/demo-app.git")
@@ -594,7 +632,7 @@ class GhSwitchTest(unittest.TestCase):
         self.set_acc("octo-home")
         awkward = ["pr", "edit", "7", "--title", "Fix 'quoted' title with spaces", "--jq",
                    '.[] | select(.a == "$HOME") | $(echo pwned); echo pwned', "*", ""]
-        result = self.run_exec("probe", *awkward)
+        result = self.run_exec(*awkward)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "probe-out\n")
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
@@ -605,7 +643,8 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_exec_takes_the_repository_from_the_gh_arguments(self):
         self.set_acc("octo-home")
-        for gh_args in (("probe", "-R", "other/repo"), ("probe", "--repo=other/repo"), ("probe", "-Rother/repo")):
+        for gh_args in (("pr", "view", "-R", "other/repo"), ("pr", "view", "--repo=other/repo"),
+                        ("pr", "-Rother/repo", "view", "7")):
             with self.subTest(gh_args):
                 result = self.run_exec(*gh_args)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -615,43 +654,70 @@ class GhSwitchTest(unittest.TestCase):
 
     def test_exec_ignores_a_body_value_that_starts_with_r(self):
         self.set_acc("octo-home")
-        result = self.run_exec("probe", "pr", "comment", "5", "--body", "-Rough draft")
+        result = self.run_exec("pr", "comment", "5", "--body", "-Rough draft")
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
         self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home")
 
-    def test_exec_ignores_a_flag_value_that_looks_like_a_repository(self):
+    def test_text_values_are_not_write_targets(self):
         self.set_acc("octo-home")
-        result = self.run_exec("probe", "pr", "edit", "7", "--body", "-R see docs/x")
-        seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
-        result = self.run_exec("probe", "pr", "edit", "7", "--title", "-Rx/y")
-        seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen["token"], "FAKE-GH-TOKEN-octo-home", result.stderr)
+        for args in (("pr", "edit", "7", "--body", "-R see docs/x"),
+                     ("pr", "edit", "7", "--title", "-Rx/y"),
+                     ("issue", "comment", "7", "-b", "CI failed, https://ci.example.test/run/1 has the log"),
+                     ("pr", "comment", "7", "--body=-wip"),
+                     ("pr", "comment", "7", "--body", "--hostname=ghe.test"),
+                     ("release", "create", "v1", "--notes", "https://example.test/changelog"),
+                     ("release", "edit", "v1", "-n", "https://example.test/changelog", "-tRx/y"),
+                     ("pr", "comment", "7", "-bRx/y"), ("issue", "create", "-tRx/y", "-b=-Rx/y"),
+                     ("issue", "create", "--title", "Fix", "--body", "https://github.com/other/repo/issues/1")):
+            with self.subTest(args=args):
+                code, seen, err = self.exec_probe(args)
+                self.assertEqual((code, seen and seen["args"]), (0, list(args)), err)
+                self.assertEqual(self.exec_probe((*args, "-R", "other/repo"))[:2], (2, None))
+
+    def test_list_alias_reads_do_not_require_an_account(self):
+        self.lock_env()
+        for group in ("pr", "issue", "repo", "run", "release", "label", "secret", "workflow"):
+            with self.subTest(group=group):
+                self.assertEqual(self.exec_probe((group, "ls"))[0], 0)
+        self.assertFalse(self.table().exists())
+        self.assertEqual(self.exec_probe(("pr", "unknown"))[:2], (2, None))
+
+    def test_known_write_target_does_not_depend_on_an_unrelated_remote(self):
+        self.lock_env()
+        git(self.project, "remote", "add", "upstream", "file://github.com/team/app")
+        self.set_acc("octo-home")
+        args = ("pr", "merge", "7")
+        for selector in (("-R", "sentimony/demo-app"), ("--repo=sentimony/demo-app",)):
+            code, seen, err = self.exec_probe((*args, *selector))
+            self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+        self.assertEqual(self.exec_probe(args)[:2], (2, None))
+        self.assertEqual(self.exec_probe((*args, "-R", "team/app"))[:2], (2, None))
+        self.assertEqual(self.exec_probe(("pr", "edit", "7", "-b", "-Rsentimony/demo-app"))[:2], (2, None))
 
     def test_exec_rejects_a_target_that_differs_from_the_named_repository(self):
         self.set_acc("octo-home")
-        result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "probe", "-R", "c/d")
+        result = self.run_helper("--no-switch", "--target", "a/b", "--exec", "--", "gh", "pr", "view", "-R", "c/d")
         self.assertEqual(result.returncode, 2)
         self.assertIn("differs", result.stderr)
 
     def test_exec_returns_the_exit_code_of_gh(self):
         self.set_acc("octo-home")
-        result = self.run_exec("probe", rc="4")
+        result = self.run_exec("pr", "edit", "7", rc="4")
         self.assertEqual(result.returncode, 4)
         self.assertIn("gh-switch: running gh as octo-home", result.stderr)
         self.assertNotIn("prefix the command", result.stderr)
 
     def test_exec_without_a_row_runs_gh_as_is_without_a_token(self):
-        result = self.run_exec("probe", "x")
+        result = self.run_exec("pr", "view", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(self.probe.read_text(encoding="utf-8"))
-        self.assertEqual(seen, {"args": ["x"], "token": None})
+        self.assertEqual((seen["args"], seen["token"]), (["pr", "view", "7"], None))
         self.assertIn("no GH_ACC", result.stderr)
 
     def test_exec_stops_before_gh_when_the_check_fails(self):
         self.set_acc("octo-missing")
-        result = self.run_exec("probe", "x")
+        result = self.run_exec("pr", "view", "7")
         self.assertEqual(result.returncode, 3)
         self.assertFalse(self.probe.exists())
 
@@ -661,7 +727,7 @@ class GhSwitchTest(unittest.TestCase):
         gh.write_text(gh.read_text(encoding="utf-8").replace(
             'if args[:2] == ["auth", "token"]:', 'if args[:2] == ["auth", "token"]:\n    sys.exit(1)'),
             encoding="utf-8")
-        result = self.run_exec("probe", "x")
+        result = self.run_exec("pr", "view", "7")
         self.assertEqual(result.returncode, 5)
         self.assertFalse(self.probe.exists())
 
@@ -671,7 +737,7 @@ class GhSwitchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, f"gh-switch: no github.com remote in {self.project}; nothing to check "
-                                        "(GitLab: run with --gitlab)\n")
+                                        "(GitLab: use gitlab_api.py)\n")
         self.assertEqual(self.calls(), [])
         # Without --no-switch the helper stays silent, as before.
         self.assert_silent_noop(self.run_helper())
@@ -688,42 +754,422 @@ class GhSwitchTest(unittest.TestCase):
                      ["pr", "create", "--title", "t"], ["pr", "close", "7"], ["pr", "comment", "7", "-b", "x"],
                      ["pr", "review", "7", "--approve"], ["issue", "create", "-R", "o/r"], ["issue", "edit", "1"],
                      ["issue", "comment", "1"], ["pr", "update-branch", "7"], ["pr", "lock", "7"], ["issue", "pin", "1"],
-                     ["issue", "develop", "1"], ["issue", "unpin", "1"], ["pr", "unlock", "7"], ["release", "create", "v1"], ["release", "upload", "v1", "f"]):
+                     ["issue", "develop", "1"], ["issue", "unpin", "1"], ["pr", "unlock", "7"], ["release", "create", "v1"],
+                     ["release", "upload", "v1", "f"], ["release", "delete-asset", "v1", "f"], ["pr", "new"],
+                     ["pr", "revert", "7"], ["repo", "delete", "o/r"], ["label", "create", "x"], ["secret", "set", "X"],
+                     ["workflow", "run", "x"], ["run", "rerun", "1"], ["auth", "token"], ["some-extension", "view"],
+                     ["co", "7"], ["event", "listen"],
+                     ["pr", "--body", "view", "merge", "7"], ["api", "x", "--input", "--method=GET"],
+                     ["api", "x", "-iXPATCH"], ["api", "x", "-H", "-XGET", "-f", "a=b"], ["api", "-X", "x"]):
             with self.subTest(args):
                 self.assertTrue(gh_switch.is_write_command(args))
         for args in (["pr", "view", "7"], ["api", "repos/o/r"], ["api", "-X", "GET", "x"], ["issue", "view", "1"], ["release", "list"], ["pr", "list"],
                      ["api", "x", "-X", "GET", "-f", "q=1"], ["api", "x", "--method=get", "--field=q=1"],
                      ["api", "x", "--jq", ".id"], ["api", "-XGET", "x", "--input", "q.json"],
+                     ["api", "x", "-q", "-XPOST"], ["api", "-X", "HEAD", "x"], ["search", "issues", "x"], ["status"],
+                     ["run", "view", "1"], ["repo", "view", "o/r"], ["--version"], ["pr", "-R", "o/r", "view", "7"],
                      ["pr"], []):
             with self.subTest(args):
                 self.assertFalse(gh_switch.is_write_command(args))
 
-    def test_no_row_with_env_gh_acc_stops_a_write_command(self):
-        # Fixture directory only; the key's value is never printed.
-        self.write_env("GH_ACC=octo-home\n")
-        for extra in (("--write",), ("--exec", "--", "gh", "pr", "edit", "7"),
-                      ("--exec", "--", "gh", "pr", "ready", "7"), ("--exec", "--", "gh", "pr", "merge", "7"),
-                      ("--exec", "--", "gh", "api", "-X", "PATCH", "repos/o/r")):
+    def test_unclear_account_stops_only_a_write_command(self):
+        self.lock_env()
+        for extra in (("--no-switch", "--write"), ("--no-switch", "--exec", "--", "gh", "pr", "edit", "7"),
+                      ("--no-switch", "--exec", "--", "gh", "label", "create", "x"),
+                      ("--no-switch", "--exec", "--", "gh", "pr", "merge", "7"),
+                      ("--no-switch", "--exec", "--", "gh", "api", "-X", "PATCH", "repos/sentimony/demo-app"),
+                      ("--no-switch", "--exec", "--", "gh", "api", "-X", "PATCH", "repos/{owner}/{repo}")):
             with self.subTest(extra):
-                result = self.run_helper("--no-switch", *extra)
+                result = self.run_helper(*extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(result.stdout, "")
-                self.assertIn("--migrate --yes", result.stderr)
-                self.assertNotIn("octo-home", result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_no_row_with_env_gh_acc_still_allows_reads(self):
-        self.write_env("GH_ACC=octo-home\n")
-        result = self.run_helper("--no-switch")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("--migrate --yes", result.stderr)
-        result = self.run_exec("probe", "pr", "view", "7")
+                self.assertIn(self.row("<login>"), result.stderr)
+        self.assertEqual([call for call in self.calls() if call[0] in ("pr", "api") or call[:2] == ["auth", "switch"]], [])
+        self.assertFalse(self.table().exists())
+        result = self.run_exec("pr", "view", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.probe.exists())
 
+    def test_write_that_no_account_was_checked_for_never_runs(self):
+        self.set_acc("octo-home")
+        plain = self.tmp / "plain"
+        plain.mkdir()
+        bare = self.sibling("lab", "git@gitlab.example.test:acme/lab.git")
+        cases = (("target", self.project, ("pr", "merge", "7", "-R", "other/repo"), {}),
+                 ("target after a short flag", self.project, ("pr", "merge", "7", "-m", "-R", "other/repo"), {}),
+                 ("joined target", self.project, ("pr", "merge", "7", "-sR", "other/repo"), {}),
+                 ("value of a short flag", self.project,
+                  ("issue", "comment", "7", "-R", "other/repo", "-b", "-Rsentimony/demo-app"), {}),
+                 ("value of an unknown flag", self.project,
+                  ("release", "create", "v1", "-R", "other/repo", "-n", "-Rsentimony/demo-app"), {}),
+                 ("terminator as a value", self.project,
+                  ("issue", "comment", "7", "-b", "--", "-R", "other/repo"), {}),
+                 ("long flag as a value", self.project,
+                  ("issue", "comment", "7", "-b", "--body", "-R", "other/repo"), {}),
+                 ("flag as a value of -R", self.project, ("issue", "comment", "7", "-b", "-R", "-Rother/repo"), {}),
+                 ("ssh address", self.project, ("pr", "merge", "7", "-R", "git@github.com:other/repo.git"), {}),
+                 ("capital R in the owner", self.project, ("pr", "merge", "7", "-RfooRsentimony/demo-app"), {}),
+                 ("first target", self.project, ("pr", "merge", "7", "-R", "other/repo", "-R", "sentimony/demo-app"), {}),
+                 ("last target", self.project, ("pr", "merge", "7", "-R", "sentimony/demo-app", "-R", "other/repo"), {}),
+                 ("other host in the target", self.project, ("pr", "merge", "7", "-R", "ghe.test/sentimony/demo-app"), {}),
+                 ("GH_REPO", self.project, ("pr", "merge", "7"), {"GH_REPO": "other/repo"}),
+                 ("GH_HOST", self.project, ("pr", "merge", "7"), {"GH_HOST": "ghe.example.test"}),
+                 ("--hostname", self.project, ("api", "-X", "PATCH", "x", "--hostname", "ghe.example.test"), {}),
+                 ("no github remote", bare, ("pr", "merge", "7"), {}),
+                 ("no project", plain, ("pr", "merge", "7"), {}))
+        for name, cwd, gh_args, extra in cases:
+            for token in ({}, {"GH_TOKEN": SYNTH}):
+                with self.subTest(case=name, override=bool(token)):
+                    probe = self.tmp / "never.json"
+                    result = self.run_helper("--no-switch", "--exec", "--", "gh", *gh_args, cwd=cwd,
+                                             env={"FAKE_GH_PROBE": str(probe), **extra, **token})
+                    self.assertIn(result.returncode, (2, 4) if token else (2,), result.stderr)
+                    self.assertFalse(probe.exists())
+                    self.assertNotIn(SYNTH, result.stderr)
+        for cwd, args in ((self.project, ("--target", "other/repo")), (bare, ()), (plain, ())):
+            self.assertEqual(self.run_helper("--no-switch", "--write", *args, cwd=cwd).returncode, 2)
+            self.assertEqual(self.run_helper("--no-switch", *args, cwd=cwd).returncode, 0)
+
+    # Writes: each names its repository in another way. "own" is a remote of the project, "other" is not.
+    REPOSITORY_FORMS = (
+        ("pr", "merge", "7", "-R", "{}"), ("pr", "-R", "{}", "merge", "7"), ("pr", "merge", "7", "--repo={}"),
+        ("issue", "comment", "https://github.com/{}/issues/7", "-b", "x"), ("pr", "merge", "https://github.com/{}/pull/7"),
+        ("pr", "close", "HTTPS://WWW.GitHub.com/{}/pull/7/files?a=b#c"), ("issue", "close", "{}#7"),
+        ("issue", "edit", "1", "https://github.com/{}/issues/2", "--title", "x"),
+        ("issue", "edit", "1", "--parent=https://github.com/{}/issues/2"), ("issue", "edit", "1", "--add-sub-issue", "2,{}#3"),
+        ("issue", "edit", "1", "--add-sub-issue=2,https://github.com/{}/issues/3"), ("pr", "merge", "7", "-R", "git@github.com:{}.git"),
+        ("api", "-X", "PATCH", "repos/{}"), ("api", "/repos/{}/issues/7/comments", "-f", "body=x"),
+        ("api", "-XDELETE", "https://api.github.com/repos/{}/git/refs/heads%2Fx"), ("api", "repos/{}/labels?a=b", "--input", "f"),
+        ("api", "repos/{}/issues", "-f", "title=x"), ("api", "-X", "PATCH", "repos/{}/issues/7"),
+        ("api", "-X", "DELETE", "repos/{}/issues/7/labels/a%20b"), ("api", "-X", "PATCH", "repos/{}/issues/comments/9"),
+        ("api", "-X", "PUT", "repos/{}/pulls/7/merge"), ("api", "repos/{}/pulls/7/comments/9/replies", "-f", "body=x"),
+        ("api", "-X", "PUT", "repos/{}/contents/docs/a.md", "--input", "f"), ("api", "repos/{}/releases", "-f", "tag_name=x"),
+        ("label", "create", "x", "-R", "{}"), ("workflow", "run", "ci.yml", "-R", "{}"), ("run", "rerun", "1", "-R", "{}"),
+        ("release", "delete-asset", "v1", "f", "-R", "{}"), ("cache", "delete", "1", "-R", "{}"),
+        ("secret", "set", "X", "-R", "{}"), ("variable", "delete", "X", "-R", "{}"),
+    )
+    # Writes whose repository or owner the arguments do not tell the helper.
+    UNTOLD = (
+        ("repo", "delete", "{}", "--yes"), ("repo", "archive", "{}"), ("repo", "edit"), ("repo", "rename", "x"),
+        ("api", "-X", "DELETE", "repos/{}"), ("api", "/repos/{}/", "-XPATCH", "--method=delete"),
+        ("api", "-X", "DELETE", "repos/{owner}/{repo}"),
+        ("repo", "create", "x"), ("repo", "fork", "{}"), ("repo", "sync", "{}"), ("repo", "set-default", "{}"),
+        ("issue", "transfer", "7", "{}"), ("issue", "develop", "7", "--branch-repo", "{}"), ("label", "clone", "{}"),
+        ("secret", "set", "X", "--org", "acme"), ("secret", "set", "X", "-uf", "x"), ("variable", "set", "X", "-oacme"),
+        ("project", "item-add", "1", "--owner", "acme"), ("gist", "create", "f"), ("gist", "delete", "1"),
+        ("api", "graphql", "-f", "query=x"), ("api", "orgs/acme/repos", "-f", "name=x"), ("api", "user/repos", "-f", "name=x"),
+        ("api", "-X", "PATCH", "repos/{}/../../other/x"), ("api", "-X", "PATCH", "repos/{}/%2e%2e/x"),
+        ("api", "-X", "PATCH", "repos/{}", "repos/other/x"),
+        ("api", "repos/{}/forks", "-f", "organization=acme"), ("api", "repos/{}/transfer", "-f", "new_owner=acme"),
+        ("api", "repos/{}/generate", "-f", "owner=acme"), ("api", "-X", "PUT", "repos/{}/pulls/7/update-branch"),
+        ("pr", "update-branch", "7"), ("api", "-X", "DELETE", "repositories/1"),
+        ("api", "-X", "PUT", "repos/{}/pulls/7/update%2Dbranch"), ("api", "-X", "POST", "repos/{}/%66orks"),
+        ("api", "repos/{}/issues/7/sub_issues", "-F", "sub_issue_id=1"), ("api", "-XDELETE", "repos/{}/issues/7/sub_issue"),
+        ("api", "-X", "PATCH", "repos/{}/issues/7/sub_issues/priority"), ("api", "repos/{}/issues/7/new-relation", "-f", "a=b"),
+        ("api", "repos/{}/issues/7/dependencies/blocked_by", "-F", "issue_id=1"), ("api", "repos/{}//issues", "-f", "a=b"),
+        ("api", "repos/{}//forks", "-f", "a=b"), ("api", "//repos/{}", "-f", "a=b"),
+        ("api", "repos/{}/pulls/7/codespaces", "-f", "a=b"), ("api", "-X", "PATCH", "repos/{}/issues/%252e"), ("issue", "edit", "7", "--add-project", "Roadmap"),
+        ("pr", "edit", "7", "--remove-project=Roadmap"), ("issue", "create", "-t", "x", "-pRoadmap"),
+        ("pr", "create", "--project", "Roadmap"), ("auth", "logout"),
+    )
+    # No built-in command: an alias or an extension can stand behind it, also inside a built-in group.
+    NOT_BUILT_IN = (
+        ("some-alias", "7"), ("some-extension", "pr", "merge"), ("co", "7"), ("copilot",), ("extension", "exec", "x"),
+        ("reference", "mine"),
+        ("pr", "future-verb", "7"), ("issue", "mine"), ("search", "mine"), ("repo", "autolink", "mine"),
+        ("issue", "-R", "sentimony/demo-app", "mine"), ("repo", "autolink", "-R", "sentimony/demo-app", "mine"),
+        ("pr", "--unknown", "view", "merge", "7"), ("pr", "--", "mine"), ("issue", "", "mine"), ("--help", "mine"),
+        ("--version", "mine"), ("repo autolink", "list"),
+    )
+
+    def exec_probe(self, gh_args, *options, env=None):
+        """Run --exec; return (exit code, what the fake gh saw or None, stderr)."""
+        self.allow_token = True
+        probe = self.tmp / "form.json"
+        probe.unlink(missing_ok=True)
+        result = self.run_helper("--no-switch", *options, "--exec", "--", "gh", *gh_args,
+                                 env={"FAKE_GH_PROBE": str(probe), **(env or {})})
+        seen = json.loads(probe.read_text(encoding="utf-8")) if probe.exists() else None
+        return result.returncode, seen, result.stderr
+
+    @staticmethod
+    def form(gh_args, repo):
+        return tuple(arg.replace("{}", repo) for arg in gh_args)
+
+    def test_write_runs_only_for_a_repository_of_the_project(self):
+        self.set_acc("octo-home")
+        for gh_args in self.REPOSITORY_FORMS:
+            with self.subTest(gh_args):
+                code, seen, err = self.exec_probe(self.form(gh_args, "Sentimony/demo-app"))
+                self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+                self.assertEqual(seen["prompt"], "1")
+                code, seen, err = self.exec_probe(self.form(gh_args, "other/repo"))
+                self.assertEqual((code, seen), (2, None))
+                self.assertIn("--account <login>", err)
+
+    def test_write_with_an_untold_target_needs_the_named_account(self):
+        self.set_acc("octo-home")
+        for gh_args in self.UNTOLD:
+            with self.subTest(gh_args):
+                gh_args = self.form(gh_args, "sentimony/demo-app")
+                code, seen, err = self.exec_probe(gh_args)
+                self.assertEqual((code, seen), (2, None))
+                self.assertIn("--account <login>", err)
+                code, seen, err = self.exec_probe(gh_args, "--account", "octo-work")
+                self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-work"), err)
+
+    def test_only_a_built_in_command_runs(self):
+        self.set_acc("octo-home")
+        for gh_args in self.NOT_BUILT_IN:
+            for options in ((), ("--account", "octo-home")):
+                with self.subTest(gh_args, options=options):
+                    code, seen, err = self.exec_probe(gh_args, *options)
+                    self.assertEqual((code, seen), (2, None))
+                    self.assertIn("no built-in command", err)
+        for gh_args in (("repo", "autolink", "list"), ("repo", "deploy-key", "ls"), ("codespace", "ports", "-c", "x"),
+                        ("gist", "create", "f"), ("extension", "install", "o/gh-x"), ("search", "issues", "mine"),
+                        ("alias", "list"), ("api", "-X", "POST", "x"), ("issue",)):
+            with self.subTest(gh_args):
+                self.assertEqual(self.exec_probe(gh_args, "--account", "octo-home")[0], 0)
+
+    def test_newer_command_needs_the_gh_version_that_has_it(self):
+        self.set_acc("octo-home")
+        accounts = {"octo-work": "success", "octo-home": "success"}
+        for version, expected in (("2.81.0", 2), ("2.106.0", 2), ("2.106.1", 0), ("2.200.0", 0)):
+            self.set_state(active="octo-work", accounts=accounts, version=version)
+            for gh_args in (("repo", "read-file", "README.md"), ("pr", "revert", "7"), ("skill", "publish")):
+                for options in ((), ("--account", "octo-home")):
+                    if gh_args[0] == "skill" and not options:
+                        continue  # a write whose repository is not told needs --account in any version
+                    with self.subTest(gh_args, version=version, options=options):
+                        self.assertEqual(self.exec_probe(gh_args, *options)[0], expected)
+            self.assertEqual(self.exec_probe(("pr", "view", "7"))[0], 0)
+
+    def test_every_listed_read_and_write_is_a_built_in_command(self):
+        for table in (gh_switch.READS, gh_switch.WRITES):
+            for group, names in table.items():
+                for name in ("",) if names == "*" else names.split():
+                    with self.subTest(group, name=name):
+                        self.assertTrue(gh_switch.is_built_in([group, name] if name else [group], (2, 106, 1)))
+
+    def test_saved_default_repository_counts_for_a_write(self):
+        self.set_acc("octo-home")
+        for value, expected in (("base", 0), ("sentimony/demo-app", 0), ("upstream/demo-app", 2)):
+            with self.subTest(value):
+                git(self.project, "config", "remote.origin.gh-resolved", value)
+                self.assertEqual(self.exec_probe(("pr", "create", "--title", "x"))[0], expected)
+                self.assertEqual(self.exec_probe(("pr", "create", "-R", "sentimony/demo-app"))[0], 0)
+                self.assertEqual(self.exec_probe(("pr", "list"))[0], 0)
+
+    def test_remote_with_undecodable_bytes_does_not_break_the_check(self):
+        self.set_acc("octo-home")
+        with open(self.project / ".git" / "config", "ab") as config:
+            config.write(b'[remote "odd"]\n\turl = https://gitlab.example.test/acme/\xff.git\n')
+        for gh_args in (("pr", "view", "7"), ("pr", "merge", "7")):
+            code, seen, err = self.exec_probe(gh_args)
+            self.assertEqual((code, seen and seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"), err)
+
+    def test_unreadable_saved_default_stops_a_write(self):
+        for code, expected in ((0, []), (1, []), (128, None)):
+            done = subprocess.CompletedProcess(["git"], code, "", "")
+            with self.subTest(code), mock.patch.object(gh_switch, "run", return_value=done):
+                if expected is None:
+                    with self.assertRaises(gh_switch.Stop) as caught:
+                        gh_switch.default_repos(self.project)
+                    self.assertEqual(caught.exception.code, gh_switch.STATE)
+                else:
+                    self.assertEqual(gh_switch.default_repos(self.project), expected)
+
+    def test_command_that_prints_a_token_never_runs(self):
+        self.set_acc("octo-home")
+        for gh_args in (("auth", "token"), ("auth", "status", "--show-token"), ("auth", "status", "-t"),
+                        ("auth", "status", "-at"), ("auth", "status", "-th", "github.com"), ("auth", "status", "-athgithub.com"), ("auth", "status", "--show-token=true"),
+                        ("auth", "git-credential", "get")):
+            for options in ((), ("--account", "octo-home")):
+                with self.subTest(gh_args, options=options):
+                    self.assertEqual(self.exec_probe(gh_args, *options)[:2], (2, None))
+        for gh_args in (("auth", "status", "--active", "--hostname", "github.com"), ("auth", "status", "-ahgithub.com")):
+            self.assertEqual(self.exec_probe(gh_args)[0], 0)
+
+    def test_literal_api_path_does_not_depend_on_gh_repo(self):
+        self.set_acc("octo-home")
+        for repo in ("other/repo", "ghe.test/acme/app"):
+            for path, expected in (("repos/sentimony/demo-app/issues", 0), ("repos/{owner}/{repo}/issues", 2),
+                                   ("repos/other/repo/issues", 2)):
+                with self.subTest(path, repo=repo):
+                    self.assertEqual(self.exec_probe(("api", path, "-f", "title=x"), env={"GH_REPO": repo})[0], expected)
+            # A placeholder further on is filled from GH_REPO all the same.
+            for gh_args in (("api", "repos/sentimony/demo-app/actions/workflows/{repo}/dispatches", "-f", "ref=main"),
+                            ("api", "repos/sentimony/demo-app/issues", "-F", "title={owner}")):
+                with self.subTest(gh_args, repo=repo):
+                    self.assertEqual(self.exec_probe(gh_args, env={"GH_REPO": repo})[:2], (2, None))
+
+    def test_write_with_its_own_credentials_never_runs(self):
+        self.set_acc("octo-home")
+        write = ("api", "repos/sentimony/demo-app/issues", "-f", "title=x")
+        for header in (("-H", "Authorization: token made-up"), ("-Hauthorization:made-up",),
+                       ("--header=AUTHORIZATION: made-up",), ("-H", "Accept: x", "-iH", "Authorization: made-up")):
+            for options in ((), ("--account", "octo-home")):
+                with self.subTest(header, options=options):
+                    code, seen, err = self.exec_probe((*write, *header), *options)
+                    self.assertEqual((code, seen), (2, None))
+                    self.assertNotIn("made-up", err)
+        for header in ("Accept: application/json", "X-Note: Authorization: x"):
+            self.assertEqual(self.exec_probe((*write, "-H", header))[0], 0)
+
+    def test_reads_go_on_whatever_they_name(self):
+        for gh_args in (("pr", "view", "https://github.com/other/repo/pull/7"), ("repo", "view", "other/repo"),
+                        ("issue", "list", "-R", "other/repo"), ("api", "repos/other/repo"), ("api", "orgs/acme"),
+                        ("search", "issues", "x"), ("release", "download", "v1", "-R", "other/repo"), ("status",),
+                        ("run", "view", "1"), ("label", "list"), ("secret", "list"), ("pr", "checks", "7")):
+            for row in (False, True):
+                with self.subTest(gh_args, row=row):
+                    if row:
+                        self.set_acc("octo-home")
+                    elif self.table().exists():
+                        self.table().unlink()
+                    code, seen, err = self.exec_probe(gh_args)
+                    self.assertEqual((code, seen and seen["args"]), (0, list(gh_args)), err)
+
+    def test_named_account_is_checked_and_records_nothing(self):
+        foreign = ("issue", "create", "-R", "other/repo", "--title", "x")
+        code, seen, _ = self.exec_probe(foreign, "--account", "octo-home")
+        self.assertEqual((code, seen["token"]), (0, "FAKE-GH-TOKEN-octo-home"))
+        self.assertEqual(self.exec_probe(foreign, "--account", "octo-missing")[:2], (3, None))
+        self.assertEqual(self.exec_probe(foreign, "--account", "bad name")[:2], (2, None))
+        self.assertEqual(self.exec_probe(foreign, "--account", "octo-home", env={"GH_TOKEN": SYNTH})[:2], (4, None))
+        for gh_args in (foreign, ("pr", "list")):
+            code, seen, err = self.exec_probe(gh_args, "--account", "")
+            self.assertEqual((code, seen), (2, None))
+            self.assertIn("--account is not a GitHub login", err)
+        self.assertEqual(self.run_helper("--no-switch", "--account", "").returncode, 2)
+        self.assertEqual(self.exec_probe(foreign, "--account", "octo-home", env={"GH_HOST": "ghe.test"})[:2], (2, None))
+        for other_host in (("pr", "merge", "7", "-R", "ghe.test/o/r"), ("pr", "merge", "https://ghe.test/o/r/pull/7"),
+                           ("api", "-X", "DELETE", "https://ghe.test/repos/sentimony/demo-app"),
+                           ("pr", "merge", "https://github.com@ghe.test/sentimony/demo-app/pull/7"),
+                           ("repo", "edit", "ghe.example.test/acme/app", "--description", "x"),
+                           ("repo", "delete", "ghe.example.test:8443/acme/app"), ("repo", "delete", "ghe/acme/app"),
+                           ("api", "-X", "PATCH", "x", "--hostname", "ghe.test")):
+            self.assertEqual(self.exec_probe(other_host, "--account", "octo-home")[:2], (2, None), other_host)
+        for fine in (("api", "-X", "PATCH", "https://api.github.com/repos/other/app"), ("repo", "edit", "github.com/other/app"),
+                     ("api", "graphql", "-f", "query=https://ghe.test/a/b"), ("repo", "delete", "other/app.js")):
+            code, seen, err = self.exec_probe(fine, "--account", "octo-home")
+            self.assertEqual((code, seen and seen["host"]), (0, "github.com"), err)
+        result = self.run_helper("--no-switch", "--account", "octo-home")
+        self.assertEqual(result.stdout, 'GH_TOKEN="$(gh auth token --hostname github.com --user octo-home)"\n')
+        self.assertFalse(self.table().exists())
+        for args in (("--account", "octo-home"), ("--no-switch", "--gitlab", "--account", "octo-home"),
+                     ("--no-switch", "--target", "o/r", "--account", "octo-home")):
+            self.assertEqual(self.run_helper(*args).returncode, 2)
+
+    def test_api_placeholders_do_not_drop_the_host_of_gh_repo(self):
+        # gh fills them from GH_REPO without its host, so github.com would get a write for a namesake.
+        filled = (("api", "-X", "PATCH", "repos/{owner}/{repo}"), ("api", "repos/:owner/:repo/issues", "-f", "title=x"),
+                  ("api", "graphql", "-F", "owner={owner}", "-f", "query=x"))
+        literal = (("api", "-X", "PATCH", "repos/other/app"), ("api", "graphql", "-f", "query={owner}"))
+        for gh_args in (*filled, *literal):
+            for repo, expected in (("ghe.test/acme/app", 2 if gh_args in filled else 0), ("github.com/acme/app", 0),
+                                   ("acme/app", 0)):
+                with self.subTest(gh_args, repo=repo):
+                    code, seen, err = self.exec_probe(gh_args, "--account", "octo-home", env={"GH_REPO": repo})
+                    self.assertEqual((code, seen is None), (expected, expected == 2), err)
+
+    def test_account_needs_evidence_for_every_owner(self):
+        own = {"login": "octo-home", "state": "success"}
+        work = {"login": "Octo-Work", "state": "success"}
+        broken = {"login": "octo-home", "state": "error"}
+        row = lambda login, *owners: (set(owners), login)
+        cases = (
+            ("own login", {"octo-home"}, [own, work], [], False, "octo-home"),
+            ("organization without a row", {"acme"}, [own], [], False, None),
+            ("fork and organization without a row", {"octo-home", "acme"}, [own], [], False, None),
+            ("fork and organization with a row", {"octo-home", "acme"}, [own], [row("octo-home", "acme")], False, "octo-home"),
+            ("two logins", {"octo-home", "octo-work"}, [own, work], [], False, None),
+            ("contradicting row", {"octo-home"}, [own, work], [row("octo-work", "octo-home")], False, None),
+            ("rows disagree", {"acme"}, [own, work], [row("octo-home", "acme"), row("octo-work", "acme")], False, None),
+            ("row of another owner", {"acme"}, [own], [row("octo-home", "else")], False, None),
+            ("invalid credentials", {"octo-home"}, [broken, work], [], False, None),
+            ("row of an unknown login", {"acme"}, [own], [row("octo-gone", "acme")], False, None),
+            ("env file, no row", {"octo-home"}, [own], [], True, None),
+            ("env file, one owner confirmed", {"octo-home", "acme"}, [own], [row("octo-home", "acme")], True, None),
+            ("env file, confirmed", {"octo-home"}, [own], [row("octo-home", "octo-home")], True, "octo-home"),
+            ("no owner", set(), [own], [], False, None),
+        )
+        for name, owners, entries, siblings, need_row, expected in cases:
+            with self.subTest(name):
+                self.assertEqual(gh_switch.infer_login(owners, entries, siblings, need_row), expected)
+
+    def test_target_does_not_hide_the_repository_gh_uses(self):
+        self.set_acc("octo-home")
+        probe = self.tmp / "never.json"
+        env = {"FAKE_GH_PROBE": str(probe), "GH_REPO": "other/repo"}
+        for gh_args in (("pr", "merge", "7"), ("pr", "merge", "7", "-R", "sentimony/demo-app")):
+            result = self.run_helper("--no-switch", "--target", "sentimony/demo-app", "--exec", "--", "gh", *gh_args, env=env)
+            self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(self.run_helper("--no-switch", "--write", "--target", "sentimony/demo-app",
+                                         env={"GH_REPO": "other/repo"}).returncode, 2)
+        self.assertFalse(probe.exists())
+
+    def test_target_alone_does_not_pick_the_account_of_an_exec_write(self):
+        self.owned_by_octo_home()
+        git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
+        self.allow_token = True
+        probe = self.tmp / "picked.json"
+        run = lambda *gh_args, **env: self.run_helper("--no-switch", "--target", "octo-work/app", "--exec", "--", "gh",
+                                                      *gh_args, env={"FAKE_GH_PROBE": str(probe), **env})
+        self.assertEqual(run("pr", "merge", "7").returncode, 2)
+        self.assertFalse(probe.exists())
+        for result in (run("pr", "merge", "7", "-R", "octo-work/app"), run("pr", "merge", "7", GH_REPO="octo-work/app")):
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(probe.read_text(encoding="utf-8"))["token"], "FAKE-GH-TOKEN-octo-work")
+
+    def test_write_with_the_project_named_in_any_form_runs(self):
+        self.set_acc("octo-home")
+        for gh_args in (("pr", "merge", "7", "--squash", "-R", "sentimony/demo-app"),
+                        ("pr", "merge", "7", "-sR", "sentimony/demo-app"), ("pr", "merge", "7", "-Rsentimony/demo-app"),
+                        ("pr", "merge", "7", "--repo=https://github.com/sentimony/demo-app"),
+                        ("issue", "comment", "7", "-b", "Really bad"), ("issue", "comment", "7", "--body", "-Rough draft"),
+                        ("issue", "comment", "7", "--body", "-Rsentimony/demo-app"), ("pr", "merge", "7", "-R")):
+            with self.subTest(gh_args):
+                result = self.run_exec(*gh_args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                seen = json.loads(self.probe.read_text(encoding="utf-8"))
+                self.assertEqual((seen["args"], seen["token"]), (list(gh_args), "FAKE-GH-TOKEN-octo-home"))
+
+    def test_possible_repository_never_picks_the_account_of_a_write(self):
+        self.owned_by_octo_home()
+        git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
+        for text in (("-b", "-Rocto-work/app"), ("-bRocto-work/app",), ("-bR", "octo-work/app")):
+            with self.subTest(text):
+                self.assertEqual(self.run_exec("issue", "comment", "7", *text).returncode, 2)
+        self.assertEqual(self.run_exec("issue", "comment", "7", "-Rocto-work/app").returncode, 0)
+
+    def test_exec_runs_gh_in_the_checked_project(self):
+        self.set_acc("octo-home")
+        self.allow_token = True
+        probe = self.tmp / "where.json"
+        other = self.sibling("elsewhere", "git@github.com:someone/else.git")
+        done = self.run_helper("--no-switch", "--exec", "--cwd", str(self.project), "--", "gh", "pr", "edit", "7",
+                               cwd=other, env={"FAKE_GH_PROBE": str(probe)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(os.path.realpath(json.loads(probe.read_text(encoding="utf-8"))["cwd"]),
+                         os.path.realpath(self.project))
+
+    def test_two_possible_accounts_stop_a_write_command(self):
+        git(self.project, "remote", "set-url", "origin", "git@github.com:octo-home/demo-app.git")
+        git(self.project, "remote", "add", "fork", "git@github.com:octo-work/demo-app.git")
+        self.assertEqual(self.run_helper("--no-switch", "--write").returncode, 2)
+        self.assertFalse(self.table().exists())
+
+    def test_old_env_line_is_imported_only_by_migrate(self):
+        self.write_env("GH_ACC=octo-home\n")
+        self.assert_no_acc(self.run_helper())
+        self.assertEqual(self.run_helper("--no-switch", "--write").returncode, 2)
+        self.assertEqual(self.run_helper("--migrate", "--yes").returncode, 0)
+        self.assert_switched(self.run_helper())
+
     def test_write_flag_needs_no_switch(self):
-        for args in (("--write",), ("--no-switch", "--write", "--gitlab")):
+        for args in (("--write",), ("--no-switch", "--write", "--gitlab"), ("--write", "--migrate")):
             with self.subTest(args):
                 self.assertEqual(self.run_helper(*args).returncode, 2)
 
@@ -878,7 +1324,7 @@ class GhSwitchTest(unittest.TestCase):
         self.owned_by_octo_home()
         self.allow_token = True
         self.probe = self.tmp / "probe.json"
-        result = self.run_helper("--no-switch", "--exec", "--", "gh", "probe", "x",
+        result = self.run_helper("--no-switch", "--exec", "--", "gh", "pr", "edit", "7",
                                  env={"FAKE_GH_PROBE": str(self.probe), "FAKE_GH_PROBE_RC": "0"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"gh-switch: added to accounts.md: {self.row('octo-home')}\n", result.stderr)
@@ -938,8 +1384,37 @@ class GhSwitchTest(unittest.TestCase):
         self.assert_no_acc(self.run_helper())
         self.assertFalse(self.table().exists())
         result = self.run_helper("--target", "octo-work/app")
-        self.assertEqual(result.stdout,
-                         f"gh-switch: added to accounts.md: {self.row('octo-work')}; account already active\n")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        result = self.run_helper("--no-switch", "--write", "--target", "octo-home/app")
+        self.assertIn("--user octo-home", result.stdout)
+        # The account of one named remote is not the account of the whole checkout.
+        self.assertFalse(self.table().exists())
+
+    def test_sibling_row_that_contradicts_the_owner_login_is_unclear(self):
+        self.owned_by_octo_home()
+        self.sibling("site", "git@github.com:octo-home/site.git", acc="octo-work")
+        self.assert_no_acc(self.run_helper())
+        self.assertEqual(self.run_helper("--no-switch", "--write").returncode, 2)
+        self.assertNotIn(self.row("octo-home"), self.table().read_text(encoding="utf-8"))
+
+    def test_unusable_login_of_an_owner_still_makes_the_account_unclear(self):
+        self.owned_by_octo_home()
+        git(self.project, "remote", "add", "upstream", "git@github.com:octo-work/app.git")
+        self.set_state(active="octo-home", accounts={"octo-home": "success", "octo-work": "error"})
+        self.assert_no_acc(self.run_helper())
+        self.assertFalse(self.table().exists())
+
+    def test_env_file_beside_the_checkout_asks_for_a_confirming_row(self):
+        self.owned_by_octo_home()
+        self.write_env("GH_ACC=octo-work\n")
+        self.assert_no_acc(self.run_helper())
+        self.assertEqual(self.run_exec("pr", "view", "7").returncode, 0)
+        self.assertEqual(self.run_exec("pr", "merge", "7").returncode, 2)
+        self.assertFalse(self.table().exists())
+        self.sibling("site", "git@github.com:octo-home/site.git", acc="octo-home")
+        result = self.run_exec("pr", "merge", "7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(self.row("octo-home"), result.stderr)
 
     def test_token_override_blocks_adding(self):
         self.owned_by_octo_home()
@@ -952,7 +1427,7 @@ class GhSwitchTest(unittest.TestCase):
         self.write_env(f"GITLAB_TOKEN={SYNTH}\n")
         result = self.run_helper("--gitlab")
         self.assertEqual(result.returncode, 2)
-        self.assertIn("no GL_ACC row", result.stderr)
+        self.assertIn("no confirmed GitLab address", result.stderr)
         self.assertFalse(self.table().exists())
 
 
@@ -1333,262 +1808,6 @@ class AppendRowTest(unittest.TestCase):
         self.assertNotIn("/work/q/", self.table().read_text(encoding="utf-8"))
 
 
-class FetchUserTest(unittest.TestCase):
-    def setUp(self):
-        FakeGitLab.seen = []
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeGitLab)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/api/v4/user"
-        proxies = mock.patch.dict(os.environ, {"no_proxy": "*", "NO_PROXY": "*"})
-        proxies.start()
-        self.addCleanup(proxies.stop)
-
-    def fetch(self, code, body):
-        FakeGitLab.reply = (code, body)
-        return gh_switch.fetch_user(self.url, SYNTH)
-
-    def assert_stop(self, code, body):
-        with self.assertRaises(gh_switch.Stop) as caught:
-            self.fetch(code, body)
-        self.assertEqual(caught.exception.code, gh_switch.STATE)
-        self.assertNotIn(SYNTH, str(caught.exception))
-        return str(caught.exception)
-
-    def test_returns_username_and_sends_token_header(self):
-        self.assertEqual(self.fetch(200, {"username": "octo-lab", "id": 7}), "octo-lab")
-        self.assertEqual(FakeGitLab.seen, [("/api/v4/user", SYNTH)])
-
-    def test_rejected_token(self):
-        self.assertIn("401", self.assert_stop(401, {"message": "401 Unauthorized"}))
-
-    def test_other_status_does_not_echo_body(self):
-        self.assertIn("403", self.assert_stop(403, {"message": SYNTH}))
-
-    def test_success_class_status_other_than_200_stops(self):
-        self.assertIn("202", self.assert_stop(202, {"username": "octo-lab"}))
-
-    def test_redirect_is_not_followed(self):
-        self.assertIn("302", self.assert_stop(302, b""))
-        self.assertEqual(len(FakeGitLab.seen), 1)
-
-    def test_unreadable_reply(self):
-        for body in (b"not json", {"username": ""}, {"username": "bad name!"}, [1], {}):
-            with self.subTest(body=body):
-                self.assert_stop(200, body)
-
-    def test_truncated_reply_stops(self):
-        self.assert_stop(200, "truncated")
-
-    def test_unreachable_host(self):
-        self.server.shutdown()
-        self.server.server_close()
-        with self.assertRaises(gh_switch.Stop) as caught:
-            gh_switch.fetch_user(self.url, SYNTH)
-        self.assertEqual(caught.exception.code, gh_switch.STATE)
-
-
-class EnsureGitLabTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="evgs-gl-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.project = self.tmp / "project"
-        self.project.mkdir()
-        git(self.project, "init", "-q")
-        git(self.project, "remote", "add", "origin", "git@gitlab.example.test:acme/notes.git")
-        self.home = self.tmp / "home"
-        (self.home / ".sentimony" / "skills" / "gh-switch").mkdir(parents=True)
-        self.environ = {"HOME": str(self.home)}
-        self.requests = []
-        self.reply = "octo-lab"
-        fake = mock.patch.object(gh_switch, "fetch_user", self.fake_fetch)
-        fake.start()
-        self.addCleanup(fake.stop)
-
-    def fake_fetch(self, url, token):
-        self.requests.append((url, token))
-        if isinstance(self.reply, gh_switch.Stop):
-            raise self.reply
-        return self.reply
-
-    def write_env(self, text):
-        # GH_ACC/GL_ACC lines go to accounts.md as table rows; everything else stays in .env/.env.
-        main = gh_switch.main_checkout(self.project)
-        rows = [line for line in text.split("\n") if line.startswith(("GH_ACC=", "GL_ACC="))]
-        rest = "".join(line + "\n" for line in text.split("\n") if line and line not in rows)
-        table = self.home / ".sentimony" / "skills" / "gh-switch" / "accounts.md"
-        table.write_text("".join(f"{main}/ | {row}\n" for row in rows), encoding="utf-8")
-        directory = self.project / ".env"
-        directory.mkdir(exist_ok=True)
-        (directory / ".env").write_text(rest, encoding="utf-8")
-
-    def ensure(self):
-        return gh_switch.ensure_gitlab(self.project, self.environ)
-
-    def stop(self):
-        with self.assertRaises(gh_switch.Stop) as caught:
-            self.ensure()
-        message = str(caught.exception)
-        for form in secret_forms(GL_SYNTH):
-            self.assertNotIn(form, message)
-        return caught.exception.code, message
-
-    def test_silent_when_token_belongs_to_gl_acc(self):
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        self.assertIsNone(self.ensure())
-        self.assertEqual(self.requests, [("https://gitlab.example.test/api/v4/user", GL_SYNTH)])
-
-    def test_username_case_is_ignored(self):
-        self.write_env(f"GL_ACC=Octo-Lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        self.assertIsNone(self.ensure())
-
-    def test_token_of_another_account_stops(self):
-        self.reply = "someone-else"
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        self.assertEqual(self.stop(), (gh_switch.MISMATCH,
-                                       "GITLAB_TOKEN belongs to someone-else, expected octo-lab"))
-
-    def test_host_comes_from_https_and_ssh_remotes(self):
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        for url in ("https://gitlab.example.test/acme/notes.git", "ssh://git@gitlab.example.test:2222/acme/notes.git"):
-            with self.subTest(url=url):
-                self.requests.clear()
-                git(self.project, "remote", "set-url", "origin", url)
-                self.ensure()
-                self.assertEqual(self.requests[0][0], "https://gitlab.example.test/api/v4/user")
-
-    def test_unreadable_remotes_stop_instead_of_skipping(self):
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        real_run = gh_switch.run
-        failures = (
-            subprocess.TimeoutExpired(["git"], 1),
-            OSError("git missing"),
-            subprocess.CompletedProcess(["git"], 128, "", "fatal"),
-        )
-        for failure in failures:
-            def fake_run(argv, failure=failure):
-                if "remote" not in argv:
-                    return real_run(argv)
-                if isinstance(failure, BaseException):
-                    raise failure
-                return failure
-            with self.subTest(failure=type(failure).__name__), \
-                    mock.patch.object(gh_switch, "run", fake_run):
-                self.assertEqual(self.stop(), (gh_switch.STATE, "could not read the Git remotes"))
-        self.assertEqual(self.requests, [])
-
-    def test_gitlab_remote_without_gl_acc_row_stops(self):
-        self.write_env(f"GITLAB_TOKEN={GL_SYNTH}\n")
-        code, message = self.stop()
-        self.assertEqual(code, gh_switch.CONFIG)
-        self.assertIn("no GL_ACC row", message)
-        self.assertEqual(self.requests, [])
-
-    def test_gitlab_remote_without_row_hints_at_migration_when_env_has_the_line(self):
-        directory = self.project / ".env"
-        directory.mkdir()
-        (directory / ".env").write_text(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n", encoding="utf-8")
-        code, message = self.stop()
-        self.assertEqual(code, gh_switch.CONFIG)
-        self.assertIn(f"--migrate --yes --cwd {self.project}", message)
-
-    def test_duplicate_legacy_line_still_gets_the_migration_hint(self):
-        directory = self.project / ".env"
-        directory.mkdir()
-        (directory / ".env").write_text("GL_ACC=octo-lab\nGL_ACC=octo-other\n", encoding="utf-8")
-        code, message = self.stop()
-        self.assertEqual(code, gh_switch.CONFIG)
-        self.assertIn("no GL_ACC row", message)
-        self.assertIn("--migrate --yes", message)
-
-    def test_github_only_project_is_silent_with_gitlab_flag(self):
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        git(self.project, "remote", "set-url", "origin", "git@github.com:sentimony/demo-app.git")
-        for name, url in (("local", "../other"), ("dotted", "backup.example/repo.git"),
-                          ("file", "file:///tmp/repo.git"), ("alias", "gitlab-other:acme/notes.git")):
-            git(self.project, "remote", "add", name, url)
-        self.assertIsNone(self.ensure())
-        self.assertEqual(self.requests, [])
-
-    def test_gl_acc_row_replaces_env_value(self):
-        self.reply = "octo-other"
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        self.assertEqual(self.stop()[0], gh_switch.MISMATCH)
-
-    def test_configuration_errors_do_not_echo_values(self):
-        cases = {
-            "missing token": "GL_ACC=octo-lab\n",
-            "empty token": "GL_ACC=octo-lab\nGITLAB_TOKEN=\n",
-            "duplicate token": f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\nGITLAB_TOKEN={GL_SYNTH}\n",
-            "exported token": f"GL_ACC=octo-lab\nexport GITLAB_TOKEN={GL_SYNTH}\n",
-            "spaced token": f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH} trailing\n",
-            "single-quoted token": f"GL_ACC=octo-lab\nGITLAB_TOKEN='{GL_SYNTH}'\n",
-            "double-quoted token": f'GL_ACC=octo-lab\nGITLAB_TOKEN="{GL_SYNTH}"\n',
-            "invalid username": f"GL_ACC=bad name!\nGITLAB_TOKEN={GL_SYNTH}\n",
-            "quoted username": f'GL_ACC="octo-lab"\nGITLAB_TOKEN={GL_SYNTH}\n',
-            "duplicate username": f"GL_ACC=octo-lab\nGL_ACC=octo-other\nGITLAB_TOKEN={GL_SYNTH}\n",
-        }
-        for name, text in cases.items():
-            with self.subTest(name):
-                self.write_env(text)
-                code, message = self.stop()
-                self.assertEqual(code, gh_switch.CONFIG)
-                for fragment in ("bad name!", '"octo-lab"', "trailing"):
-                    self.assertNotIn(fragment, message)
-        self.assertEqual(self.requests, [])
-
-    def test_github_remote_next_to_gitlab_is_not_a_second_host(self):
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        git(self.project, "remote", "add", "mirror", "git@github.com:sentimony/demo-app.git")
-        self.assertIsNone(self.ensure())
-        self.assertEqual([url for url, _ in self.requests], ["https://gitlab.example.test/api/v4/user"])
-
-    def test_more_than_one_gitlab_host_stops(self):
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        git(self.project, "remote", "add", "upstream", "git@gitlab.other.test:acme/notes.git")
-        self.assertEqual(self.stop()[0], gh_switch.CONFIG)
-        self.assertEqual(self.requests, [])
-
-    def test_api_failure_is_masked(self):
-        self.assertEqual(len(secret_forms(GL_SYNTH)), 6)
-        self.reply = gh_switch.Stop(gh_switch.STATE, "echo " + " ".join(sorted(secret_forms(GL_SYNTH))))
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        self.assertEqual(self.stop()[0], gh_switch.STATE)
-
-    def test_main_reports_mismatch_line(self):
-        self.reply = "someone-else"
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch.dict(os.environ, {"GH_HOST": "", "GH_REPO": "", "HOME": str(self.home)}):
-            code = gh_switch.main(["--cwd", str(self.project), "--gitlab"])
-        self.assertEqual(code, 7)
-        self.assertEqual(out.getvalue(), "")
-        self.assertEqual(err.getvalue(), "gh-switch: GITLAB_TOKEN belongs to someone-else, expected octo-lab\n")
-
-    def test_gitlab_mode_ignores_github_state(self):
-        self.write_env(f"GH_ACC=octo-home\nGL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        out, err = io.StringIO(), io.StringIO()
-        # GH_TOKEN would stop the GitHub branch with exit 4; GitLab mode must not look at it.
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch.dict(os.environ, {"GH_TOKEN": "x", "HOME": str(self.home)}):
-            code = gh_switch.main(["--cwd", str(self.project), "--gitlab"])
-        self.assertEqual((code, out.getvalue(), err.getvalue()), (0, "", ""))
-        self.assertEqual(len(self.requests), 1)
-
-    def test_default_mode_does_not_read_the_gitlab_token(self):
-        self.reply = "someone-else"
-        self.write_env(f"GL_ACC=octo-lab\nGITLAB_TOKEN={GL_SYNTH}\n")
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch.dict(os.environ, {"GH_HOST": "", "GH_REPO": "", "HOME": str(self.home)}):
-            code = gh_switch.main(["--cwd", str(self.project)])
-        self.assertEqual((code, out.getvalue(), err.getvalue()), (0, "", ""))
-        self.assertEqual(self.requests, [])
-
-
-
 def skill_section(heading):
     """Return the body of one '## ' section of the skill's SKILL.md."""
     text = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
@@ -1627,14 +1846,15 @@ class SwitchReportContractTest(unittest.TestCase):
         self.assertIn("do not silence the helper's stderr", body)
         self.assertIn("--write", skill_section("Run the helper"))
 
-    def test_gitlab_api_section_allows_one_script_process(self):
+    def test_gitlab_api_section_names_the_module_as_the_only_way(self):
         body = skill_section("GitLab API calls")
-        for needle in ("one script file", "inside its own process", "Never `export`", "in argv",
-                       "never print it", "PRIVATE-TOKEN"):
+        for needle in ("scripts/gitlab_api.py", "Never read the token", "gitlab-hosts.md", "glab"):
             self.assertIn(needle, body)
-        security = skill_section("Security Model")
-        self.assertIn("GitLab API calls", security)
-        self.assertIn("except for `--no-switch --exec`", security)
+        text = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("You never write, create, or fix this file", " ".join(text.split()))
+        for stale in ("set -a", "one script file", "later calls need no new check"):
+            self.assertNotIn(stale, text)
+        self.assertIn("except for `--no-switch --exec`", skill_section("Security Model"))
 
     def test_security_model_marks_the_shared_switch_as_expected(self):
         body = skill_section("Security Model")
