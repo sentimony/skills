@@ -535,7 +535,10 @@ def _screen(data, label="brief"):
 
 
 def _host_context(repo, previous, supplied):
+    if previous and "resumed_from" in previous and previous.get("resume_inputs_saved") is not True:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: legacy resume lacks input provenance")
     workspace = Path(repo).resolve()
+    worktree = None
     contexts = []
     try:
         # Match both the requested directory and its nearest worktree. A
@@ -556,13 +559,15 @@ def _host_context(repo, previous, supplied):
                 else:
                     contexts.append((stored, directory))
             if root:
+                worktree = directory
                 break
     except OSError:
         raise CrossReviewError(EXIT_INVALID_INPUT, "UNAVAILABLE: review gap: unreadable host context")
     saved = (previous or {}).get("host_context")
-    for path, expected in [*contexts, (saved, workspace), (supplied, workspace)]:
+    for path, expected in [*contexts, (saved, None), (supplied, None)]:
         if path is not None:
-            if not isinstance(path, (Path, str)) or review_guard.host_gap(path, expected):
+            if not isinstance(path, (Path, str)) or review_guard.host_gap(
+                    path, expected or workspace, worktree if expected is None else None):
                 raise CrossReviewError(EXIT_INVALID_INPUT,
                                        "UNAVAILABLE: review gap: MCP isolation required "
                                        "or invalid host context")
@@ -2723,7 +2728,7 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
                                              untrusted=untrusted, fast=fast, env=env),
-        session, dict({"resumed_from": str(previous)}, **kept),
+        session, dict({"resumed_from": str(previous), "resume_inputs_saved": True}, **kept),
         previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous,
         mode=mode, fast=fast)

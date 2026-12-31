@@ -64,13 +64,18 @@ def stored_context(repo):
             / (name + "-" + digest) / "host.json")
 
 
-def host_gap(path, repo=None):
+def host_gap(path, repo=None, worktree=None):
     try:
         if not Path(path).is_file():
             return "invalid host context"
         doc = json.loads(Path(path).read_text("utf-8"), object_pairs_hook=unique)
         if repo and isinstance(doc, dict) and "workspace" in doc:
-            if not isinstance(doc["workspace"], str) or Path(doc["workspace"]).resolve() != Path(repo).resolve():
+            if not isinstance(doc["workspace"], str) or not doc["workspace"]:
+                return "wrong host workspace"
+            allowed = {Path(repo).resolve()}
+            if worktree is not None:
+                allowed.add(Path(worktree).resolve())
+            if Path(doc["workspace"]).resolve() not in allowed:
                 return "wrong host workspace"
         if isinstance(doc, dict) and doc.get("require_mcp_isolation", False) is False:
             return None

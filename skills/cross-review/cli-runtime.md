@@ -35,7 +35,9 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
    checks saved host.json files for the resolved repository argument and the
    nearest enclosing directory with a `.git` entry (file or directory), even
    without a target. Each saved policy must match its own workspace when
-   specified. Either can stop a run, follow-up or resume. A
+   specified. An explicit policy (including one inherited on continuation)
+   may name the requested directory or that nearest worktree root. All
+   applicable policies must allow a run, follow-up or resume. A
    missing file (including a changed launcher layout) means no saved-policy check.
    Always supply the explicit trusted policy when one applies. Continuations
    recheck the inherited file. The resolved path must stay the same, even when
@@ -76,6 +78,8 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
    Without that boundary, send nothing. For ordinary clean targets retain the full
    procedure. Repeat these checks before reading results, followup and resume.
    A moved file or missing revision on resume stops the run with a gap (exit 2).
+   A resume created before the runner recorded input provenance cannot be
+   resumed or used for follow-up. Start a fresh review with verified inputs.
    Excluded paths are outside the runner scan for every target kind. Check that
    they cannot expose originals before granting repository access.
 

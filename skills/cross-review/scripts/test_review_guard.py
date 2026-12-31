@@ -271,6 +271,19 @@ secret_key: SecretStr
                 cr.resume_review(run, "why?", self.env)
             self.assertFalse(launch.called)
 
+    def test_unmarked_legacy_resume_stops_but_current_empty_input_chain_works(self):
+        first, _ = self.run_codex()
+        second = cr.resume_review(first, "why?", self.env)
+        cr.resume_review(second, "again?", self.env)
+        meta = self.header(second)
+        meta.pop("resume_inputs_saved", None)
+        with patch.object(cr, "_load_run_header", return_value=meta), \
+                patch.object(cr, "_require_cli", side_effect=AssertionError("unexpected launch")):
+            with self.assertRaisesRegex(cr.CrossReviewError, "review gap: legacy resume"):
+                cr.resume_review(second, "why?", self.env)
+            with self.assertRaisesRegex(cr.CrossReviewError, "review gap: legacy resume"):
+                self.run_codex(followup=second)
+
     def test_targetless_subdirectory_checks_both_saved_policies(self):
         root = self.repo
         git("-C", str(root), "init", "-q")
@@ -281,8 +294,13 @@ secret_key: SecretStr
         policies = [(self.host, root), (local, self.repo)]
         for path, workspace in policies:
             path.write_text(json.dumps({"workspace": str(workspace)}))
-        run, _ = self.run_codex()
+        run, _ = self.run_codex(host_context=self.host)
+        cr.resume_review(run, "why?", self.env)
+        outside = self.home / "other.json"
+        outside.write_text(json.dumps({"workspace": str(root.parent)}))
         with patch.object(cr, "_require_cli", side_effect=AssertionError("unexpected launch")):
+            with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
+                self.run_codex(host_context=outside)
             for path, workspace in policies:
                 with self.subTest(workspace=workspace.name):
                     path.write_text(json.dumps({"workspace": str(workspace),
