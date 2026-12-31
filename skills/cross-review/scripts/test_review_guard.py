@@ -271,6 +271,33 @@ secret_key: SecretStr
                 cr.resume_review(run, "why?", self.env)
             self.assertFalse(launch.called)
 
+    def test_targetless_subdirectory_checks_both_saved_policies(self):
+        root = self.repo
+        git("-C", str(root), "init", "-q")
+        self.repo = root / "sub"
+        self.repo.mkdir()
+        local = review_guard.stored_context(self.repo)
+        local.parent.mkdir(parents=True)
+        policies = [(self.host, root), (local, self.repo)]
+        for path, workspace in policies:
+            path.write_text(json.dumps({"workspace": str(workspace)}))
+        run, _ = self.run_codex()
+        with patch.object(cr, "_require_cli", side_effect=AssertionError("unexpected launch")):
+            for path, workspace in policies:
+                with self.subTest(workspace=workspace.name):
+                    path.write_text(json.dumps({"workspace": str(workspace),
+                                                "require_mcp_isolation": True}))
+                    with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
+                        self.run_codex()
+                    with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
+                        self.run_codex(followup=run)
+                    with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
+                        cr.resume_review(run, "why?", self.env)
+                    path.write_text(json.dumps({"workspace": str(workspace)}))
+            self.host.write_text(json.dumps({"workspace": str(self.repo)}))
+            with self.assertRaisesRegex(cr.CrossReviewError, "UNAVAILABLE"):
+                self.run_codex()
+
     def test_host_policy_before_cli_and_on_continuation(self):
         explicit = self.home / "explicit.json"
         explicit.write_text("{}")

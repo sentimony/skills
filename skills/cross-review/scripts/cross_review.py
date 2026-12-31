@@ -535,17 +535,34 @@ def _screen(data, label="brief"):
 
 
 def _host_context(repo, previous, supplied):
-    stored = review_guard.stored_context(repo)
+    workspace = Path(repo).resolve()
+    contexts = []
     try:
-        stored.lstat()
-    except FileNotFoundError:
-        stored = None
+        # Match both the requested directory and its nearest worktree. A
+        # linked worktree has a .git file, so do not require a directory.
+        for directory in (workspace, *workspace.parents):
+            try:
+                (directory / ".git").lstat()
+            except FileNotFoundError:
+                root = False
+            else:
+                root = True
+            if directory == workspace or root:
+                stored = review_guard.stored_context(directory)
+                try:
+                    stored.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    contexts.append((stored, directory))
+            if root:
+                break
     except OSError:
         raise CrossReviewError(EXIT_INVALID_INPUT, "UNAVAILABLE: review gap: unreadable host context")
     saved = (previous or {}).get("host_context")
-    for path in (stored, saved, supplied):
+    for path, expected in [*contexts, (saved, workspace), (supplied, workspace)]:
         if path is not None:
-            if not isinstance(path, (Path, str)) or review_guard.host_gap(path, repo):
+            if not isinstance(path, (Path, str)) or review_guard.host_gap(path, expected):
                 raise CrossReviewError(EXIT_INVALID_INPUT,
                                        "UNAVAILABLE: review gap: MCP isolation required "
                                        "or invalid host context")

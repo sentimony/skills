@@ -32,7 +32,10 @@ blocks reuse. Never retry a screening refusal as a command syntax error.
 
 1. Before printing, copying or writing a brief, check the trusted host policy.
    Pass its explicit JSON with `--host-context FILE` on run or resume. The runner also
-   checks the launcher's saved host.json for this repository when present. A
+   checks saved host.json files for the resolved repository argument and the
+   nearest enclosing directory with a `.git` entry (file or directory), even
+   without a target. Each saved policy must match its own workspace when
+   specified. Either can stop a run, follow-up or resume. A
    missing file (including a changed launcher layout) means no saved-policy check.
    Always supply the explicit trusted policy when one applies. Continuations
    recheck the inherited file. The resolved path must stay the same, even when
