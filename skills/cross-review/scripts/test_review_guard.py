@@ -271,6 +271,15 @@ secret_key: SecretStr
                 cr.resume_review(run, "why?", self.env)
             self.assertFalse(launch.called)
 
+    def test_file_as_repo_is_an_input_error_before_policy_lookup(self):
+        file = self.repo / "file"
+        file.touch()
+        with patch.object(cr, "_require_cli", side_effect=AssertionError("unexpected launch")):
+            for invalid in (file, file / "sub", self.repo / "missing"):
+                with self.subTest(path=invalid.name):
+                    with self.assertRaisesRegex(cr.CrossReviewError, "^repo is not a directory"):
+                        cr.run_review("codex", invalid, self.brief, None, None, self.env)
+
     def test_unmarked_legacy_resume_stops_but_current_empty_input_chain_works(self):
         first, _ = self.run_codex()
         second = cr.resume_review(first, "why?", self.env)

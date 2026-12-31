@@ -537,6 +537,8 @@ def _screen(data, label="brief"):
 def _host_context(repo, previous, supplied):
     if previous and "resumed_from" in previous and previous.get("resume_inputs_saved") is not True:
         raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: legacy resume lacks input provenance")
+    if not Path(repo).is_dir():
+        raise CrossReviewError(EXIT_INVALID_INPUT, "repo is not a directory: %s" % repo)
     workspace = Path(repo).resolve()
     worktree = None
     contexts = []
