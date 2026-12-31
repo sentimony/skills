@@ -273,7 +273,7 @@ Then, for each note:
 
 1. Confirm it still holds (step 3; for a note with a cause, the cause too, and the list item
    shows what it was checked against) and is not already in its target or in
-   `declined.md` (step 6); check legacy `evidence.md` or the digest-linked draft. For a target in another repository, check
+   `declined.md` (step 6); check inline evidence, legacy `evidence.md` or the digest-linked draft. For a target in another repository, check
    `origin/<default>:<path>`, not the clone's working tree (it may sit on an old branch), and
    say in the item that the ref is as fresh as the clone's last fetch.
    A convention aimed at a global file is not offered there: the item proposes the repository
@@ -322,9 +322,9 @@ Then, for each note:
    new requests), give each item one line with its target and the rule, and write the exact
    diffs to a file outside the repository whose path the list names. The approval then covers
    the items by number, with the diffs available to read. A rule line that goes in unchanged
-   needs only its target and place; a merged or rewritten item shows its text. Start the list
-   with one combined item, "move evidence to `evidence.md`", for every old-form note that
-   stays with `Pending:`, instead of one item per note.
+   needs only its target and place; a merged or rewritten item shows its text. For existing imports
+   follow the one-time review in [approval](approval.md). Keep evidence in place
+   for retained notes, including conflicts and pending items.
 5. Compare the notes with the list that was shown. A note that is gone is looked up in
    `declined.md` and the target and named in the report with what was found; when it is
    nowhere, say so and add nothing. A note another session declined after the list stays
@@ -340,10 +340,10 @@ Then, for each note:
    targets is applied only when every one of them is. Until then it stays
    with a line `Pending: <PR link>`; a PR closed without a merge returns it to the
    triage queue. Remove each applied note, each note an applied one supersedes, and each note filed as a request
-   by an exact replacement of its text that matches once, never by rewriting the file, and
-   its legacy entry in `evidence.md` only when uniquely matched by heading and opening
-   words. Retain digest-linked evidence and inactive migration history. A
-   run section left without notes goes with its heading in the same replacement, and the
+   by an exact replacement of its text that matches once, never by rewriting the file.
+   Preserve legacy evidence and digest-linked drafts. Before pruning a note with
+   inline evidence, verify its archived copy under the approved snapshot procedure
+   in [approval](approval.md). Defer pruning if the archive is missing. A run section left without notes goes with its heading in the same replacement, and the
    file ends with one newline. When many notes go, one scripted edit may replace the
    per-note replacements, provided each note block matches exactly once, the file is re-read
    right before the write, notes absent at the start of triage stay, and a blank line stays

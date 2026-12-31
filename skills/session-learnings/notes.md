@@ -52,7 +52,7 @@ a folder into the root.
 <root>/docs/session-learnings/AGENTS.md   active notes only
 <root>/docs/session-learnings/declined.md notes triage declined, never imported
 <root>/docs/session-learnings/evidence.md  legacy evidence only, never imported
-<root>/docs/session-learnings/drafts/<uuid>.json   draft and evidence, never imported
+<root>/docs/session-learnings/drafts/<32-hex>.json   draft and evidence, never imported
 <root>/docs/session-learnings/drafts/history.jsonl   draft decisions, never imported
 <root>/docs/session-learnings/drafts/legacy/<snapshot-sha256>/   archive, never imported
 <root>/docs/session-learnings/.writing/   temporary writer lock, never imported
@@ -181,7 +181,7 @@ evidence entry for a draft. Treat missing or inconsistent roots as unknown.
 
 Older runs stored evidence in `docs/session-learnings/evidence.md`, which
 nothing imports, under the same run heading, one entry per note that starts with the
-note's rule line cut at 60 characters (the key; triage reads and removes both by it):
+note's rule line cut at 60 characters (the legacy lookup key, used only with a unique heading and prefix match):
 
 ```markdown
 ## <YYYY-MM-DD HH:MM> - <host>
@@ -199,9 +199,9 @@ The `Session` line is the local record of the starting root that triage uses to 
 wrongly placed folder from another session's own root. Keep this record for legacy notes. A note written in the old
 form (Rung, Confidence, Quote, and Check inside the imported file) stays valid and is
 read as it is; recording never rewrites it, and a folder with only old-form notes has no
-starting-root record, so its origin stays unknown. Triage removes an applied old-form note
-whole as usual; for an old-form note that stays (a conflict, a `Pending:` line), it
-offers moving the evidence to `evidence.md` as its own approval item, never on its own.
+starting-root record, so its origin stays unknown. Keep inline evidence with retained notes,
+including conflicts and pending items. Treat `evidence.md` as read-only. Use the
+one-time review in [approval](approval.md) to preserve inline evidence before pruning.
 
 Optional lines in the imported file: `Conflict: <file and rule>` when it contradicts an
 existing rule, `Supersedes: <heading and rule of the earlier note>` when it corrects or
