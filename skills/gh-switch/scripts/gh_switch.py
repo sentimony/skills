@@ -1087,6 +1087,11 @@ def main(argv=None):
             if (write or args.account is not None) and any(host.lower() != HOST for host in hosts):
                 raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
                                    "gh not run")
+            headers = [value for name, value in api_options(gh_args)[0] if name == "--header"]
+            if (write or args.account is not None) and gh_args[:1] == ["api"] \
+                    and any(header.partition(":")[0].strip().lower() == "authorization" for header in headers):
+                # gh keeps such a header, so the command would not run under the checked account.
+                raise Stop(CONFIG, "the command brings its own Authorization header; gh not run")
             named, sure = repos_from_args(inspected)
             for repo in sure:
                 if args.target and normalize_target(args.target) != normalize_target(repo):

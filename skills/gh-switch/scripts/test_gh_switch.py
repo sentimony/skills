@@ -946,6 +946,19 @@ class GhSwitchTest(unittest.TestCase):
                     self.assertEqual(self.exec_probe(gh_args, *options)[:2], (2, None))
         self.assertEqual(self.exec_probe(("auth", "status", "--active", "--hostname", "github.com"))[0], 0)
 
+    def test_write_with_its_own_credentials_never_runs(self):
+        self.set_acc("octo-home")
+        write = ("api", "repos/sentimony/demo-app/issues", "-f", "title=x")
+        for header in (("-H", "Authorization: token made-up"), ("-Hauthorization:made-up",),
+                       ("--header=AUTHORIZATION: made-up",), ("-H", "Accept: x", "-iH", "Authorization: made-up")):
+            for options in ((), ("--account", "octo-home")):
+                with self.subTest(header, options=options):
+                    code, seen, err = self.exec_probe((*write, *header), *options)
+                    self.assertEqual((code, seen), (2, None))
+                    self.assertNotIn("made-up", err)
+        for header in ("Accept: application/json", "X-Note: Authorization: x"):
+            self.assertEqual(self.exec_probe((*write, "-H", header))[0], 0)
+
     def test_reads_go_on_whatever_they_name(self):
         for gh_args in (("pr", "view", "https://github.com/other/repo/pull/7"), ("repo", "view", "other/repo"),
                         ("issue", "list", "-R", "other/repo"), ("api", "repos/other/repo"), ("api", "orgs/acme"),

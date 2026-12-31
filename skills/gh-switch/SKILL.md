@@ -138,7 +138,8 @@ ambiguous text. All other writes stop with exit 2, among
 them another repository, `gh api -X DELETE repos/<owner>/<repo>`, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
 can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API, the project
 flags of `pr` and `issue`,
-secrets of an organization, GraphQL, aliases, and extensions.
+secrets of an organization, GraphQL, aliases, and extensions. A `gh api` write with its own `Authorization`
+header stops too, also with `--account`: `gh` would use that header instead of the checked account.
 
 For such a write name the account: `--no-switch --exec --account <login> -- gh ...`. The helper checks
 that the login is stored and valid, uses it for that one command, and records nothing; it does not
