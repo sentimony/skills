@@ -306,11 +306,17 @@ existing one that fails any of these checks, without repairing it.
 
 The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (from the
 `Review mode:` line of the brief, else `unspecified`), absolute `repo`, `model`, `effort`, `speed`, `round`, `pass_env` (names only),
-`cli_version`, and, when present, `value_source`, `review_skill`, `excludes`,
-`target`, `documents`, `materials`, `loop`, `followup_of`, and `resumed_from`. It never
-holds environment values or credentials. Resume trusts only a header and session that pass
-validation; a header written before 0.0.75 with `reviewer: claude` reads as
-`claude-code`.
+`cli_version`, and, when present, `value_source`, `review_skill`, `review_method`,
+`excludes`, `target`, `documents`, `materials`, `loop`, `followup_of`, `resumed_from`,
+`host_context` and `resume_inputs_saved`. It never holds environment values or credentials.
+
+`host_context` records the absolute path of an explicit policy for later follow-ups
+and resumes. The runner checks saved launcher policies separately on each invocation.
+Resume carries forward `documents`, `materials` and `target` when present and sets
+`resume_inputs_saved: true` even when none apply. A header with `resumed_from` but
+without that true marker blocks both resume and follow-up. Start a fresh review.
+Resume trusts only a header and session that pass validation. A header written
+before 0.0.75 with `reviewer: claude` reads as `claude-code`.
 
 Codex runs with `--json`: stdout (JSONL events) and stderr go to `run.log`; the final answer
 comes from `-o`; the session UUID is the `thread_id` of the first `thread.started` event, so
