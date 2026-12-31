@@ -1843,9 +1843,10 @@ class SwitchReportContractTest(unittest.TestCase):
     def test_run_section_reports_shared_effect_without_switching_back(self):
         body = skill_section("Run the helper")
         self.assertIn("say once that the switch affects every session sharing this `gh` configuration", body)
+        self.assertIn("including one reported in the `added to accounts.md` line", body)
         self.assertIn("When no switch occurred, add no such message", body)
-        self.assertIn("ask for confirmation", body)
-        self.assertIn("do not offer, suggest, or run a switch back to the previous account", body)
+        self.assertIn("Do not repeat what `gh auth switch` printed or ask for confirmation", body)
+        self.assertIn("Do not offer, suggest, or run a switch back to the previous account", body)
 
     def test_exec_mode_is_preferred_and_eval_is_limited(self):
         body = skill_section("When to run")

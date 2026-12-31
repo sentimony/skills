@@ -9,7 +9,7 @@ license: MIT
 # gh-switch
 
 Before a project-scoped GitHub CLI operation, ensure that the active github.com account
-matches the project's GH_ACC row in `accounts.md`, and report a confirmed switch in one line.
+matches the project's GH_ACC row in `accounts.md`, and report each confirmed switch and its shared effect.
 For a GitLab project, send API calls through the bundled module, which uses the project's token
 only at the address the user confirmed and only when it belongs to the GL_ACC row.
 
