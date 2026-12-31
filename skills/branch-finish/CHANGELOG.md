@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.29] - 2026-12-31 - [0.0.127]
+
+### Changed
+
+1. Use `scripts/finish_policy.py` to pass squash subjects as data, reject blank titles and bidirectional controls and limit titles to 72 Unicode code points.
+2. Apply the same checks to immediate and later cleanup. The deletion checks refuse the base and default branch. Forced local deletion requires explicit permission for that branch and identical head and merge trees.
+3. The Security Model of `SKILL.md` now lists commands that `finish-options.md` already used in 0.0.28: `gh pr edit`, `gh pr merge` and the GitLab merge request update through `gitlab_api.py` of `gh-switch`.
+
 ## [0.0.28] - 2026-12-29 - [0.0.127]
 
 ### Changed

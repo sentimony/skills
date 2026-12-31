@@ -100,14 +100,35 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
 4. **Merge with the chosen method,** pinned to the verified head:
    `gh pr merge <n> --squash --match-head-commit <full sha>`. Take the method from the user's
    request or the repository's history convention; do not assume squash. For a squash, pass
-   the message explicitly: right before the merge read `gh pr view <n> --json title,body`,
-   write the body to a temporary file, and run
-   `gh pr merge <n> --squash --match-head-commit <full sha> --subject "<title>" --body-file <file>`.
+   the message explicitly. Immediately before merging, recheck the authorized repository,
+   PR number, base, head repository, head branch and full head SHA against fresh forge data.
+   Stop on missing or changed identity. Read the title and body from the same JSON response.
+   Write the body to a private temporary file and remove it afterwards. Use the already
+   authorized account and repository. Every host must apply all `squash_args` checks and
+   construct the same argument vector. Reject titles without a visible character, titles over
+   72 Unicode code points and any title containing Unicode categories Cc, Cs, Zl or Zp or a
+   character with the Unicode `Bidi_Control` property. A visible character is a letter,
+   number, punctuation mark or symbol other than the empty glyphs U+115F, U+1160, U+2800,
+   U+3164 and U+FFA0. The limit applies to the PR title itself, without any `(#<n>)` suffix on
+   the final commit subject. Pass `--subject=<title>` as one argument without a shell,
+   preserving the exact title. Hosts without Python must implement these same checks and
+   arguments or stop.
+   In a Python host load `scripts/finish_policy.py` from this trusted installation as
+   `policy`. With trusted identifiers and a checked body file:
+
+   ```python
+   args = policy.squash_args(repository, number, verified_sha, pr["title"], body_file)
+   subprocess.run(args, shell=False, check=True)
+   ```
+
+   Never paste the title into shell source. Reconcile a nonzero exit before retrying.
    The PR description then becomes the squash commit body whatever the repository's
-   `squash_merge_commit_message` says; keep the subject within 72 characters (GitHub adds the
-   `(#<n>)` suffix). The report says the body came from the PR. The flag takes only
+   `squash_merge_commit_message` says. If the title fails validation, only edit it with
+   permission to update the PR, then recheck the PR before merging. Otherwise stop
+   and report the validation failure.
+   The report says the body came from the PR. `--match-head-commit` takes only
    a full SHA; a short one fails. Leave out `--delete-branch`: it also deletes the local
-   branch before the merged tree is checked; step 7 deletes it instead.
+   branch before the merged tree is checked. Step 7 handles authorized deletion.
    A pull request that changed after verification fails the pin: stop and re-verify.
    `gh pr merge` can print `Base branch <base> is checked out in another worktree ...
    skipping local delete` and exit 1 although the merge happened. That exit code with that
@@ -137,12 +158,8 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
    of that merge commit (`git switch --detach <merge sha>`): confirm `git rev-parse HEAD` equals
    it before running `verify-gate`, never on the old PR branch, and name that SHA in the
    report as the commit verified.
-7. **Delete the branch if the user asked,** after step 6. Delete the remote branch unless the
-   forge already did (`git push <remote> --delete <branch>`), then confirm
-   `git ls-remote --heads <remote> <branch>` is empty. After a squash or rebase merge Git
-   cannot see the branch as merged, so `git branch -d` refuses. Use `git branch -D` only when
-   the user asked to delete this branch and `git diff <branch> <merge sha>` is empty, which
-   proves its content is on the base; otherwise preserve the branch and report why.
+7. **Delete only as authorized** after step 6. Apply the shared deletion gate in
+   `ownership-and-cleanup.md` to each requested deletion. A merge grants no cleanup rights.
 8. **Remove an owned worktree if safe,** by the ownership gate in `ownership-and-cleanup.md`.
 
 A branch built on another branch that was already squash-merged shows false conflicts in its
@@ -182,20 +199,8 @@ present, and the user asked to clean up. No merge runs again.
 2. **Prove the merged tree.** As step 6: compare the tree of the merge commit with the verified
    tree; different trees route to `verify-gate` on the merged base, checked out with
    `git switch --no-overwrite-ignore --detach <merge sha>`.
-3. **Delete the branch if the user asked.** As step 7: preserve local commits not on the remote
-   or the base, and report why when deletion is refused. Before deleting the remote branch,
-   check that `git remote get-url <remote>` and every URL of
-   `git remote get-url --push --all <remote>` name the pull request's head repository (`gh pr view <n> --json
-   headRepositoryOwner,headRepository`); otherwise, as for a fork or a separate push URL,
-   keep the remote branch and report it. Then compare its current tip (`git ls-remote --heads <remote> <branch>`) with the pull
-   request's `headRefOid` (`gh pr view <n> --json headRefOid`): a different tip means commits
-   pushed after the merge, so keep the branch and report it. Delete the local branch only
-   when its tip equals `headRefOid`, since a later local commit can leave the tree equal to
-   the merge; otherwise keep it and name the extra commits
-   (`git log --oneline <headRefOid>..<branch>`). Delete with that tip as the
-   lease, `git push --force-with-lease=refs/heads/<branch>:<headRefOid> <remote> --delete
-   <branch>`, so a push between the check and the delete makes it fail instead of deleting
-   the new tip.
+3. **Delete only as authorized.** Apply the shared deletion gate in
+   `ownership-and-cleanup.md` to each requested deletion, exactly as in step 7.
 4. **Remove an owned worktree if safe,** by the ownership gate in `ownership-and-cleanup.md`.
 
 ## `KEEP`

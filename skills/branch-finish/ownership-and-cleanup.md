@@ -141,6 +141,55 @@ Three conditions, all of which must hold:
 Use the safe deletion, which refuses on unmerged commits. Force-delete discards commits that
 exist nowhere else and requires explicit destructive authorization naming this branch.
 
+## Shared deletion gate after a forge merge
+
+Use this gate for immediate and later cleanup. For each requested operation require
+explicit user authorization in the current conversation. Check the merged PR, its
+base, head repository, branch name and full `headRefOid` against the verified record.
+Preserve on uncertainty or drift. Never delete the base or default branch.
+Before calling either branch deletion helper, the host must independently verify
+the PR base and the destination repository's default branch. Compare the target
+against both using full branch refs. Stop on either match or any unknown value.
+Pass all three as `target_ref`, `base_ref` and `default_ref` (`refs/heads/<name>`).
+The helpers refuse a match or a missing or short ref, but cannot tell whether the
+supplied refs are the real ones.
+
+Use the pure checks in the installed `scripts/finish_policy.py` before each action.
+Call `deletion_allowed` with those refs, the verified SHA, current tip and explicit booleans
+for the destination, operation-specific permission and merged tree verification. The current
+tip is the SHA that `git ls-remote` prints for the remote ref in a remote deletion and
+`git rev-parse --verify refs/heads/<branch>` in a local one. For local force deletion use
+`force_deletion_allowed` instead. It repeats those checks and requires the actual branch, the
+exact branch explicitly authorized for force deletion (`authorized_branch`, otherwise None),
+and the full tree OIDs of the verified head and merge commit. Never substitute verification
+success for tree equality.
+For remote deletion set `destination_matches` only after the URL checks in point 1.
+For either local deletion set it only when the current Git common directory and
+full local branch ref match the repository and branch recorded for the verified
+work. A missing record or ambiguous mapping means false, even for an identical tip.
+For worktree removal call `worktree_removal_allowed` with the handoff ownership, file safety
+and authorization. The host supplies verified facts, never values from PR text.
+If the checks cannot run or return false, preserve the affected resource.
+
+1. For remote deletion verify the fetch URL and every push URL
+   (`git remote get-url <remote>`, `git remote get-url --push --all <remote>`)
+   against the PR's `headRepositoryOwner` and `headRepository`. Preserve on a fork,
+   multiple destinations, separate push target or ambiguous mapping. Require a
+   successful `git ls-remote --heads <remote> refs/heads/<branch>` for that exact ref.
+   Pass the verified full ref and remote as individual arguments without a shell.
+   An absent branch needs no deletion. Otherwise require the verified head and pin it
+   with `git push --force-with-lease=refs/heads/<branch>:<headRefOid> <remote> --delete refs/heads/<branch>`.
+   Confirm absence with the same read. On refusal or unknown outcome stop and report.
+   Never refresh the lease to a new tip or retry without it.
+2. For local deletion immediately recheck `refs/heads/<branch>` against the full
+   `headRefOid`. Preserve any later commit even when the tree matches. Report extra
+   commits with `git log --oneline <headRefOid>..refs/heads/<branch>`. Prefer
+   `git branch -d`. After squash or rebase, `git branch -D` additionally requires
+   explicit permission for force deletion naming this branch and identical trees
+   for the verified head and merge commit. Recheck the tip before that action.
+3. Keep the workspace ownership and file checks above. Refusal leaves the affected
+   resources in place. Report cleanup separately and never repeat the merge.
+
 ## Cleanup failure
 
 A refused or failed cleanup is reported as `CLEANUP INCOMPLETE` alongside the integration
