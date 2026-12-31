@@ -10,7 +10,12 @@ Each heading ends with the repository release that shipped the version.
 
 ### Added
 
-1. Screen selected inputs locally with the new review guard and check explicit host policy with the --host-context option.
+1. Screen selected inputs locally with the new review guard and check explicit host policy with the `--host-context` option.
+
+### Changed
+
+1. With `--target`, pass the Git worktree root to `--repo`. A subdirectory now stops the review with exit code 2. Working-tree targets exclude untracked files inside `.env/` and untracked paths that do not resolve to regular files.
+2. Resuming a review now stops with a coverage gap if a previous requirement document, material file or target revision is no longer available.
 
 ### Fixed
 
