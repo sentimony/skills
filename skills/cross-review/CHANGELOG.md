@@ -31,6 +31,10 @@ Each heading ends with the repository release that shipped the version.
 1. The runner names the reviewer, model, effort, and round on stderr before the reviewer CLI starts, and says which values were given and which are defaults (ihororlovskyi/skills-aiassist#483).
 2. With the Chytanka hook connected to Codex, the runner speaks a short status when a review starts and ends, and `cross_review.py voice` speaks the author's decisions. The status travels beside the review and never enters its artifacts (ihororlovskyi/skills-aiassist#397).
 
+### Changed
+
+1. `resume` refuses a Codex run whose `review.md` ends with a spoken paragraph (exit code 24), because the session goes on imitating it; start a fresh `run` instead.
+
 ### Fixed
 
 1. The spoken paragraph that Chytanka's `UserPromptSubmit` hook asks for no longer lands in `review.md` of a Codex review, on `run` and `resume`: only that hook is off for the reviewer. Every other hook, one that checks prompts or a `PreToolUse` guard included, keeps running (ihororlovskyi/skills-aiassist#397, ihororlovskyi/skills-aiassist#482).
