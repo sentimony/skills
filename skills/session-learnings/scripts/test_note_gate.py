@@ -1,5 +1,6 @@
 """Synthetic host decisions and isolated project files only."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -84,13 +85,43 @@ class Gate(unittest.TestCase):
             calls.append([sys.executable, "-I", "-B", gate.__file__, "activate",
                           str(self.root), self.name, self.check()])
         jobs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for cmd in calls]
-        for job in jobs:
-            job.communicate()
-        for cmd, job in zip(calls, jobs):
+        errors = [job.communicate()[1] for job in jobs]
+        for cmd, job, error in zip(calls, jobs, errors):
             if job.returncode:
+                self.assertEqual(error.strip(), b"Writer busy. Retry after lock release.")
                 subprocess.run(cmd, check=True, capture_output=True)
         for i in range(4):
             self.assertEqual(self.active.read_text().count("Test number %d" % i), 1)
+
+    def test_distinct_target_and_private_replacement(self):
+        before = set(self.folder.iterdir())
+        gate.activate(self.folder, self.name, self.check())
+        self.assertEqual(set(self.folder.iterdir()), before)
+        if os.name == "posix":
+            self.assertEqual(self.active.stat().st_mode & 0o777, 0o600)
+        self.note["target"] = "another target"
+        self.save()
+        self.assertEqual(gate.activate(self.folder, self.name, self.check()), "activated")
+
+    def test_history_after_removal_or_refusal(self):
+        digest = self.check()
+        history = self.folder / "drafts/history.jsonl"
+        for decision in ("activated", "removed", "declined"):
+            history.write_text(json.dumps(dict(digest=digest, source=self.note["source"],
+                                               date="2026-12-31", decision=decision)) + "\n")
+            self.assertEqual(gate.activate(self.folder, self.name, digest), "already decided")
+        history.write_text("broken")
+        with self.assertRaises(ValueError):
+            gate.activate(self.folder, self.name, digest)
+        self.assertEqual(self.active.read_bytes(), self.original)
+
+    def test_cli_paths_and_hard_links(self):
+        for root in (".", str(self.root / "docs/..")):
+            with self.assertRaises(ValueError):
+                gate.main(["check", root, self.name])
+        os.link(self.folder / "drafts" / self.name, self.folder / "linked")
+        with self.assertRaises(ValueError):
+            self.check()
 
     def test_symlink_and_traversal(self):
         with self.assertRaises(ValueError):

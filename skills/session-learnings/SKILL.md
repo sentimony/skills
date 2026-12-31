@@ -15,7 +15,7 @@ leaves the final placement to a later triage.
 
 ```text
 record: collect -> filter -> check environment -> rung -> target -> dedupe -> draft -> check setup -> save draft -> report
-triage: read notes -> draft -> measure -> approve -> re-read -> apply -> prune -> report
+triage: review drafts -> approve -> activate -> read notes -> draft -> measure -> approve -> re-read -> apply -> prune -> report
 ```
 
 It runs on its own at any point the user asks and does not need any chain. It reads the
@@ -139,9 +139,9 @@ this session wrote: a defect filed there as a request is not recorded again.
 - Already recorded in the notes or the target, or declined in
   `docs/session-learnings/declined.md` or already applied (a line in
   `docs/session-learnings/applied.md`): skip it. New evidence that sharpens or
-  corrects a note goes into a new note naming it in `Supersedes:` (step 9).
+  corrects a note goes into a new note naming it in `supersedes` (step 9).
 - Recorded in an authoritative place: a pointer at most.
-- Contradicts an existing rule: write the note with `Conflict: <file and rule>`; triage
+- Contradicts an existing rule: write the note with a `conflict` field naming the file and rule; triage
   asks which one holds. Never present it as a rule beside the first.
 
 ## 7. Draft
@@ -203,8 +203,7 @@ When the root cannot be written (the environment forbids file edits in the root,
 background session does until it enters its own worktree, or the edit tool refuses), work
 around nothing: no shell, no notes in a worktree, no other file. Give the notes in
 the report in full and end with `Learnings: 0 -> none`; the Security Model rule for this
-case holds. Check it before step 7 (a refused edit or an instruction that bans edits is enough), so
-no chain is measured for notes with nowhere to go.
+case holds. Check it before step 7 (a refused edit or an instruction that bans edits is enough).
 
 Never stage or commit setup or notes on your own.
 
@@ -235,7 +234,7 @@ report marks the boundary for a repeat run. Its last line is, with the absolute 
 drafts directory (include individual file paths above):
 
 ```text
-Learnings: <n> -> <file>
+Learnings: <n> -> <drafts-directory>
 ```
 
 When nothing was written, that line is `Learnings: 0 -> none`.

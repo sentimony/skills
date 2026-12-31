@@ -1,4 +1,5 @@
 """Check inert drafts and install one exact, host-approved note at a time."""
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -53,6 +54,22 @@ def inspect_note(folder, name):
     return digest, note, block
 
 
+def decided(folder, digest):
+    history = folder / "drafts" / "history.jsonl"
+    if not os.path.lexists(history):
+        return False
+    found = False
+    for line in regular(history).decode("utf-8").splitlines():
+        entry = json.loads(line, object_pairs_hook=unique)
+        require(isinstance(entry, dict) and set(entry) == {"digest", "source", "decision", "date"})
+        require(all(isinstance(v, str) and v.strip() for v in entry.values()))
+        require(re.fullmatch("[0-9a-f]{64}", entry["digest"]))
+        require(entry["decision"] in ("activated", "declined", "removed"))
+        datetime.date.fromisoformat(entry["date"])
+        found |= entry["digest"] == digest
+    return found
+
+
 def activate(folder, name, approval):
     # The host verifies the human decision and source. This binds it to exact bytes.
     lock = folder / ".writing"
@@ -67,10 +84,15 @@ def activate(folder, name, approval):
         if heading in text.splitlines():
             require(heading + "\n\n" + block in text)
             return "already active"
-        for line in text.splitlines():
-            if re.sub(r"^(?:-|\d+\.)\s+", "", line) == note["rule"]:
+        if decided(folder, digest):
+            return "already decided"
+        lines = text.splitlines()
+        for line, target in zip(lines, lines[1:]):
+            if (re.sub(r"^(?:-|\d+\.)\s+", "", line) == note["rule"]
+                    and re.sub(r"^\s*(?:-|\d+\.)\s+Target: ", "", target) == note["target"]):
                 return "duplicate"
-        after = before + b"\n\n" + (heading + "\n\n" + block).encode()
+        gap = b"\n" * max(0, 2 - (len(before) - len(before.rstrip(b"\n"))))
+        after = before + gap + (heading + "\n\n" + block).encode()
         with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
             path = Path(tmp.name)
             try:
@@ -84,7 +106,10 @@ def activate(folder, name, approval):
                     path.unlink()
         return "activated"
     finally:
-        lock.rmdir()
+        try:
+            lock.rmdir()
+        except OSError as error:
+            raise RuntimeError("check active file and lock") from error
 
 
 def main(args):
@@ -104,5 +129,9 @@ def main(args):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except (OSError, ValueError, TypeError, RecursionError, RuntimeError):
+    except FileExistsError:
+        sys.exit("Writer busy. Retry after lock release.")
+    except RuntimeError:
+        sys.exit("Verify the active file and lock before retrying. The write may have completed.")
+    except (OSError, ValueError, TypeError):
         sys.exit("Note unavailable, unsafe, busy or changed. No approval inferred.")

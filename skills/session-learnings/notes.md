@@ -144,8 +144,8 @@ report in full, say they were not written and why, and end with `Learnings: 0 ->
 1. Ignore: when `git -C <root> check-ignore -q docs/session-learnings/AGENTS.md` fails,
    append the line `docs/session-learnings/` to the local exclude file, the path that
    `git -C <root> rev-parse --path-format=absolute --git-path info/exclude` prints
-   (create it when missing). Do this before creating the folder, so it never shows as
-   untracked.
+   (create it when missing). Create only the approved empty folder first, acquire the
+   setup lock, then recheck and add the exclude before writing any files.
 2. Steps 2 and 3 as above.
 3. No root pointer and no new root file. When no pointer is there yet, the report says
    `not wired` (or `mention only`): the next session will not load the notes until a
