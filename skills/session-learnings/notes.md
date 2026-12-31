@@ -84,8 +84,8 @@ branch.
 
 1. `.gitignore`: when `git -C <root> check-ignore -q docs/session-learnings/AGENTS.md`
    fails, append the line `docs/session-learnings/` to the root `.gitignore` (create it
-   when missing). When the folder is already tracked, do not ignore it: write the notes
-   and report that they are tracked.
+   when missing). If the folder is already tracked, stop before setup or recording.
+   Report safe proposals only and leave tracked content in place.
 2. `docs/session-learnings/CLAUDE.md`: exactly one line, `@AGENTS.md`. Claude Code resolves
    an import relative to the file that holds it, so this loads the notes beside it, not
    the root `AGENTS.md`. In a fresh clone the folder is absent, and the root import of a
@@ -194,7 +194,7 @@ offers moving the evidence to `evidence.md` as its own approval item, never on i
 
 Optional lines in the imported file: `Conflict: <file and rule>` when it contradicts an
 existing rule, `Supersedes: <heading and rule of the earlier note>` when it corrects or
-sharpens one, and `Pending: <PR link>` added by triage while the rule waits for a merge. Earlier sections are never edited: a corrected note is appended as a new one, and
+sharpens one, and `Pending: <PR link>` added by triage while the rule waits for a merge. Earlier sections are never edited: a correction starts as a draft and needs approval, and
 triage removes the note it supersedes. The date belongs in the heading only; the rule
 line stays free of dates and branch names.
 
@@ -232,7 +232,7 @@ non-empty file whose structure matches neither form is read by hand and reported
 With Claude Code the notes load in every session through the import, so they count
 toward its instruction size; with Codex the agent reads them on demand. When the project
 limits instruction size (a check script or a documented limit), run its check after
-appending and report the number; over the limit, recommend a triage instead of trimming
+approved changes to the active chain and report the number; over the limit, recommend a triage instead of trimming
 the notes yourself. When that check may not run in the notes root (its instructions
 forbid it there, or it needs dependencies the root lacks), measure with the recipe below,
 with the root `AGENTS.md` as the target, and report the number as measured by the skill
@@ -243,11 +243,11 @@ For a Codex chain, `project_doc_max_bytes` bounds only the project chain; the ho
 as a separate figure and never add it to the project chain. For a target in the home file
 measure the heaviest Codex chain of the current repository without it, showing the number
 next to the home file size in the approval item. The Claude Code import of the notes is a
-separate context cost, not part of the Codex budget. Before recording, measure with the
-draft of this run's notes added, so that a write that crosses the limit is seen before it
+separate context cost, not part of the Codex budget. Before activation, measure with the
+approved addition included, so that a write that crosses the limit is seen before it
 happens: add the bytes of the draft (`len(draft.encode())`; only the part that goes into the
-imported file, the rule and its `Target`), taken before the draft is
-written, to the figure that counts the notes: the project check's number when it counts
+imported file, including separators, heading, digest, rule, target and optional
+fields), taken before activation, to the figure that counts the notes: the project check's number when it counts
 them, else the recipe's `notes`, never the recipe's Codex chain.
 
 In triage, an edit to a file changes every chain that passes through it: the file plus
@@ -257,7 +257,7 @@ run this from the repository root with `bash` (zsh does not split an unquoted fi
 and `cat $files | wc -c` then prints 0). It walks nested instruction files that are
 tracked or new and not ignored (`--exclude-standard`): a gitignored `AGENTS.md`, such as a
 fixture under `docs/evals/**/workspace/`, is no instruction chain and is not walked. The ignored notes are reported apart, as `notes=<bytes>`. A nested repository
-shows as one directory entry and is not entered. When recording with the root `AGENTS.md`
+shows as one directory entry and is not entered. When measuring setup with the root `AGENTS.md`
 as the target, pass `root-only` as the second argument: it measures only that file plus
 the notes and walks no nested leaf. It also prints the size of the notes file as `notes=<bytes>` (`notes=0` without
 it). The first number is the Codex chain; report `notes` as its own figure and never add it

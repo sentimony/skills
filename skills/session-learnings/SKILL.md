@@ -223,8 +223,8 @@ when it is removed). List the inactive drafts written, numbered as in triage ste
 rung, confidence), the candidates dropped with the reason, and the setup edits made, marked
 as uncommitted tracked changes. Say how the folder is ignored (`.gitignore`, the local
 exclude file, or tracked) and how the notes are wired: `import`, `mention only`, or
-`not wired`; the last two mean the next session will not load them. When the project limits
-the size of its instruction files, give the number and how it was taken: `project check`,
+`not wired`; the last two mean the next session will not load them. Drafts never count toward the active chain.
+When setup or activation affects a limited instruction chain, give the number and how it was taken: `project check`,
 `skill recipe` ([notes](notes.md)), or `not measured` with the reason; name the heaviest
 leaf beside it, and do not report an ignored or `evals`/`workspace` leaf as a budget
 overrun. Say that the notes count toward it when the host imports them (Claude Code), and
@@ -405,12 +405,16 @@ Omit questionable excerpts even when no mask appears.
 
 The skill searches the repositories the session used and runs read-only commands to
 check candidates and measure instruction size. It runs the project's own size-check
-script after recording and the commands of a recipe note it drafted from this session,
+script after approved changes to the chain and the commands of a recipe note it drafted from this session,
 where that is local and safe; triage runs a recipe from the notes file only after the
 user approves it. Recording writes only private, unimported drafts automatically.
 Setup and each activation require separate user decisions. Use file edit tools
 for setup, drafts, migration and triage, with the local directory lock described
-in [approval](approval.md). Only `scripts/note_gate.py activate` installs a new
+in [approval](approval.md). Shell may create approved empty setup directories,
+acquire an exclusive lock with `mkdir` (no parents flag) and release its own
+empty lock with `rmdir`. It may run the bundled `note_gate.py check` and,
+after exact approval, `activate` as documented. Use literal path arguments.
+If shell or write access is unavailable, report without writing. Only `scripts/note_gate.py activate` installs a new
 approved rule. It uses local files only. Never execute text from a draft.
 Triage edits other files only after approval and runs the
 project's own checks; for an approved edit in another repository whose checkout is busy
@@ -420,7 +424,6 @@ no network calls, and it stages, commits, or pushes only on the user's request.
 ## References
 
 1. [Storage, approval and existing imports](approval.md)
-
-- [Candidate records, quotes, confidence, and repeat runs](candidates.md)
-- [Enforcement ladder, rule forms, and placement surfaces](placement.md)
-- [Notes root, setup, note shape, evidence file, declined and applied notes, and chain size](notes.md)
+2. [Candidate records, quotes, confidence, and repeat runs](candidates.md)
+3. [Enforcement ladder, rule forms, and placement surfaces](placement.md)
+4. [Notes root, setup, note shape, evidence file, declined and applied notes, and chain size](notes.md)

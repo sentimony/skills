@@ -84,8 +84,9 @@ class Gate(unittest.TestCase):
             calls.append([sys.executable, "-I", "-B", gate.__file__, "activate",
                           str(self.root), self.name, self.check()])
         jobs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for cmd in calls]
-        for cmd, job in zip(calls, jobs):
+        for job in jobs:
             job.communicate()
+        for cmd, job in zip(calls, jobs):
             if job.returncode:
                 subprocess.run(cmd, check=True, capture_output=True)
         for i in range(4):
