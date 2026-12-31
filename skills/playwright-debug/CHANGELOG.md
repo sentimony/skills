@@ -19,7 +19,8 @@ Each heading ends with the repository release that shipped the version.
    sanitized artifacts for evidence. Server log files and their printed paths are no longer
    created.
 3. Omit raw element data and screenshots from discovery examples unless proven safe.
-4. The SKILL.md automation example requires `BROWSER_EVIDENCE_DIR` for its sanitized artifact.
+4. **Breaking:** The SKILL.md automation example requires `BROWSER_EVIDENCE_DIR` for its
+   sanitized artifact.
 
 ### Added
 
