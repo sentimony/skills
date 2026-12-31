@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import voice_status
+import review_guard
 
 DEPTH_VAR = "CROSS_REVIEW_DEPTH"
 
@@ -526,6 +527,111 @@ def is_host_exclusion(path: str, excludes) -> bool:
                for item in excludes)
 
 
+def _screen(data, label="brief"):
+    reason = review_guard.gap(data)
+    if reason:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: %s in %s (%d bytes), "
+                               "stop handoff" % (reason, label, len(data)))
+
+
+def _host_context(repo, previous, supplied):
+    if previous and "resumed_from" in previous and previous.get("resume_inputs_saved") is not True:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: legacy resume lacks input provenance")
+    if not Path(repo).is_dir():
+        raise CrossReviewError(EXIT_INVALID_INPUT, "repo is not a directory: %s" % repo)
+    workspace = Path(repo).resolve()
+    worktree = None
+    contexts = []
+    try:
+        # Match both the requested directory and its nearest worktree. A
+        # linked worktree has a .git file, so do not require a directory.
+        for directory in (workspace, *workspace.parents):
+            try:
+                (directory / ".git").lstat()
+            except FileNotFoundError:
+                root = False
+            else:
+                root = True
+            if directory == workspace or root:
+                stored = review_guard.stored_context(directory)
+                try:
+                    stored.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    contexts.append((stored, directory))
+            if root:
+                worktree = directory
+                break
+    except OSError:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "UNAVAILABLE: review gap: unreadable host context")
+    saved = (previous or {}).get("host_context")
+    for path, expected in [*contexts, (saved, None), (supplied, None)]:
+        if path is not None:
+            if not isinstance(path, (Path, str)) or review_guard.host_gap(
+                    path, expected or workspace, worktree if expected is None else None):
+                raise CrossReviewError(EXIT_INVALID_INPUT,
+                                       "UNAVAILABLE: review gap: MCP isolation required "
+                                       "or invalid host context")
+    if saved and supplied and Path(saved).resolve() != Path(supplied).resolve():
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: changed host context")
+    return str(Path(supplied).absolute()) if supplied else saved
+
+
+def _screen_target(repo, info):
+    """Inspect selected snapshots, without substituting checkout bytes for a revision."""
+    repo = repo.resolve()
+    names = set(info["files"])
+    kind = info["kind"]
+    if kind == "tree":
+        revisions = [info["commit"]]
+    else:
+        revisions = [info.get("base", info["head"])]
+        if kind == "range":
+            revisions.append(info["head"])
+        # Include old paths of renames as well as the displayed destination.
+        changed = _paths(_git_bytes(repo, "diff", "--no-renames", "--name-only", "-z",
+                                    *revisions, "--"))
+        names.update(name for name in changed if not is_standard_exclusion(name)
+                     and not is_host_exclusion(name, info.get("host_excludes", ())))
+    labels = {name: "target item %d" % index
+              for index, name in enumerate(sorted(names), 1)}
+    screened = set()
+    for revision in revisions:
+        entries = {}
+        for item in _git_bytes(repo, "ls-tree", "-rz", revision).split(b"\0"):
+            if item:
+                meta, name = item.split(b"\t", 1)
+                entries[os.fsdecode(name)] = meta.split()
+        for name in sorted(names.intersection(entries)):
+            mode, kind_name, oid = entries[name]
+            if kind_name != b"blob":
+                raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unsupported Git object")
+            data = _git_bytes(repo, "cat-file", "blob", oid.decode())
+            _screen(data, labels[name])
+            screened.add(name)
+            if mode == b"120000":
+                dest = os.path.normpath(os.path.join(os.path.dirname(name), os.fsdecode(data)))
+                if dest not in names or dest not in entries or entries[dest][0] == b"120000":
+                    raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unverified link")
+    # Reviewers can also reopen selected files directly in their checkout.
+    # This is a separate access check, never a substitute for the snapshot.
+    for name in labels:
+        path = repo / name
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            if name not in screened:
+                raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: missing " + labels[name])
+            continue
+        resolved = path.resolve()
+        if (not resolved.is_file() or repo not in resolved.parents
+                or is_standard_exclusion(resolved.name)
+                or is_host_exclusion(str(resolved.relative_to(repo)), info.get("host_excludes", ()))):
+            raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: indirect or special file")
+        _screen(resolved.read_bytes(), labels[name])
+
+
 def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> dict:
     """File list, standard exclusions, and fingerprint of a review target.
 
@@ -537,6 +643,10 @@ def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> di
     Untracked symlinks that leave the repository are excluded.
     """
     repo = Path(repo).resolve()
+    # diff paths are root-relative while ls-tree and ls-files can be relative
+    # to the caller. Never mix these coordinate systems in the review scope.
+    if _git_bytes(repo, "rev-parse", "--show-prefix") != b"\n":
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: --repo must be the worktree root")
     info = {"kind": kind}
     untracked_hashes = {}
     if kind == "range":
@@ -561,7 +671,8 @@ def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> di
         for path in _paths(_git_bytes(repo, "ls-files", "--others", "--exclude-standard",
                                       "-z")):
             full = repo / path
-            if full.is_symlink() and repo not in full.resolve().parents:
+            if (is_standard_exclusion(path) or ".env" in Path(path).parts
+                    or not full.is_file() or (full.is_symlink() and repo not in full.resolve().parents)):
                 untracked_hashes[path] = None
                 continue
             try:
@@ -648,6 +759,7 @@ def compute_documents(paths: Mapping[str, Optional[str]]) -> dict:
         except OSError as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT, "cannot read --%s %s: %s"
                                    % (kind, path, exc.strerror or exc))
+        _screen(data, kind)
         documents[kind] = {"path": str(path), "sha256": hashlib.sha256(data).hexdigest()}
     return documents
 
@@ -964,6 +1076,7 @@ def compute_materials(paths) -> list:
         except OSError as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT, "cannot read --material %s: %s"
                                    % (path, exc.strerror or exc))
+        _screen(data, "material %d" % (len(items) + 1))
         items.append({"path": str(path), "sha256": hashlib.sha256(data).hexdigest(),
                       "bytes": len(data)})
     return items
@@ -1903,7 +2016,7 @@ def _create_private_file(path: Path) -> int:
     return fd
 
 
-def _read_brief(brief: Path) -> bytes:
+def _read_brief(brief: Path, label="brief") -> bytes:
     try:
         data = Path(brief).read_bytes()
     except OSError as exc:
@@ -1912,6 +2025,7 @@ def _read_brief(brief: Path) -> bytes:
         data.decode("utf-8")
     except UnicodeDecodeError:
         raise CrossReviewError(EXIT_INVALID_INPUT, "brief is not valid UTF-8: %s" % brief)
+    _screen(data, label)
     return data
 
 
@@ -2285,6 +2399,7 @@ def _execute(reviewer: str, repo: Path, model: str, effort: str, brief_data: byt
         if not review.strip():
             raise CrossReviewError(EXIT_EMPTY_RESULT, "%s returned an empty review" % reviewer,
                                    run_dir)
+        _screen(review.encode("utf-8"), "reviewer output retained locally")
         finished = True
         return run_dir
     except (KeyboardInterrupt, _Terminated):
@@ -2329,7 +2444,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                pass_env=(), documents: Optional[Mapping[str, Optional[str]]] = None,
                materials=(), continue_after_loop: bool = False,
                drop_materials: bool = False, fast: Optional[bool] = None,
-               excludes=()) -> Path:
+               excludes=(), host_context=None) -> Path:
     """Run one review and return the absolute run directory.
 
     target holds --target tokens; followup is the run directory of the previous round,
@@ -2362,6 +2477,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         round_no = (previous_meta.get("round") or 1) + 1
         if reviewer is None:
             reviewer = previous_meta["reviewer"]
+    context = _host_context(repo, previous_meta, host_context)
     if reviewer is None:
         raise CrossReviewError(EXIT_INVALID_INPUT, "--agent is required")
     _require_agent(reviewer)
@@ -2412,6 +2528,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         print("cross-review: review gap: %s" % gap, file=sys.stderr)
     extra = {"value_source": {key: "given" if given[key] else "default"
                               for key in ("model", "effort")}}
+    if context:
+        extra["host_context"] = context
     if mode_line and not _METHOD_RE.search(brief_text):
         extra["review_skill"] = SIBLING_SKILL
     elif mode_line:
@@ -2430,7 +2548,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     try:
         material_list = compute_materials(material_paths)
     except CrossReviewError as exc:
-        if not inherited:
+        if not inherited or "review gap" in exc.message:
             raise
         raise CrossReviewError(exc.code, "%s (inherited from the previous round: pass --material "
                                          "FILE for a new one or --no-material to drop it)"
@@ -2439,6 +2557,10 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         extra["materials"] = material_list
     if kind_ref is not None:
         info = compute_target(repo, *kind_ref, excludes=excludes)
+        try:
+            _screen_target(repo, info)
+        except (OSError, RuntimeError) as exc:
+            raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unreadable selected file") from exc
         warning = range_base_warning(repo, info)
         if warning:
             print("cross-review: %s" % warning, file=sys.stderr)
@@ -2469,6 +2591,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         except (OSError, ValueError) as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT,
                                    "cannot read the previous review.md: %s" % exc)
+        _screen(review.encode("utf-8"), "previous reviewer output")
         if not review.strip():
             raise CrossReviewError(EXIT_INVALID_INPUT, "the previous review.md is empty")
         previous_ids = list(dict.fromkeys(item["id"] for item in read_findings(review)))
@@ -2483,7 +2606,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                     % ("; it has: %s" % ", ".join(previous_ids) if previous_ids else ""))
             disposition_text = "none: the previous round had no findings"
         else:
-            disposition_text = _read_brief(dispositions).decode("utf-8")
+            disposition_text = _read_brief(dispositions, "dispositions").decode("utf-8")
             if not disposition_text.strip():
                 raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
             for warning in validate_dispositions(disposition_text, previous_ids):
@@ -2515,6 +2638,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
             # The runner cannot read verdicts; the host decides whether the round is worth it.
             print("cross-review: target and documents unchanged since round %d"
                   % (round_no - 1), file=sys.stderr)
+    _screen(brief_data)
     _require_cli(reviewer)
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_run_command(reviewer, repo, Path("/"), model, effort, session_id or "",
@@ -2541,7 +2665,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
 
 
 def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
-                  pass_env=()) -> Path:
+                  pass_env=(), host_context=None) -> Path:
     """Send a follow-up to the session of a previous run; return the new run directory.
 
     Reviewer, repo, model, and effort come from the validated run.log header and the
@@ -2553,6 +2677,30 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
         raise CrossReviewError(EXIT_INVALID_INPUT, "prompt must be non-empty")
     previous = Path(run_dir).absolute()
     meta, session = _load_previous_run(previous)
+    context = _host_context(meta["repo"], meta, host_context)
+    _screen(prompt.encode("utf-8"), "resume prompt")
+    for artifact in ("brief.md", "review.md"):
+        try:
+            _screen(_read_private_file(previous / artifact, 1 << 24), "prior " + artifact)
+        except (OSError, ValueError):
+            raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot screen prior artifact")
+    try:
+        compute_documents(_previous_documents(meta))
+        compute_materials(_previous_materials(meta))
+        excludes = _previous_excludes(meta)
+        if "target" in meta:
+            target = meta["target"]
+            if (not isinstance(target, dict) or target.get("kind") not in TARGET_KINDS
+                    or "ref" not in target or (target["ref"] is not None
+                                              and not isinstance(target["ref"], str))):
+                raise ValueError("invalid target")
+            tokens = [target["kind"]]
+            if target["ref"] is not None:
+                tokens.append(target["ref"])
+            kind, ref = parse_target(tokens)
+            _screen_target(Path(meta["repo"]), compute_target(Path(meta["repo"]), kind, ref, excludes))
+    except (CrossReviewError, OSError, RuntimeError, ValueError) as exc:
+        raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: cannot recheck prior inputs") from exc
     reviewer, model, effort = meta["reviewer"], meta["model"], meta["effort"]
     repo = Path(meta["repo"])
     fast = meta.get("speed") == "fast"
@@ -2567,18 +2715,22 @@ def resume_review(run_dir: Path, prompt: str, env: Mapping[str, str],
     except CrossReviewError as exc:
         raise CrossReviewError(EXIT_NO_SESSION, "cannot resume %s: %s" % (previous, exc.message))
     brief_data = _follow_up_brief(prompt).encode("utf-8")
+    _screen(brief_data)
     _require_cli(reviewer)
     untrusted = codex_untrusted_paths(repo) if reviewer == "codex" else None
     build_resume_command(reviewer, repo, Path("/"), model, effort, session,
                          untrusted=untrusted, fast=fast)
     # A followup round may start from this run, so it keeps what such a round takes over.
-    kept = {key: meta[key] for key in ("value_source", "excludes", "review_skill", "review_method")
+    kept = {key: meta[key] for key in ("value_source", "excludes", "review_skill", "review_method",
+                                            "documents", "materials", "target")
             if meta.get(key)}
+    if context:
+        kept["host_context"] = context
     run_dir = _execute(
         reviewer, repo, model, effort, brief_data, env,
         lambda new_dir: build_resume_command(reviewer, repo, new_dir, model, effort, session,
                                              untrusted=untrusted, fast=fast, env=env),
-        session, dict({"resumed_from": str(previous)}, **kept),
+        session, dict({"resumed_from": str(previous), "resume_inputs_saved": True}, **kept),
         previous_run=previous,
         pass_env=pass_env, round_no=meta.get("round") or 1, rounds_run=previous,
         mode=mode, fast=fast)
@@ -2746,6 +2898,8 @@ def _main(argv, env) -> int:
         resume.add_argument("--run-dir", required=True, type=Path)
         resume.add_argument("--prompt", required=True)
         resume.add_argument("--pass-env", action="append", default=[], metavar="NAME")
+        for command in (run, resume):
+            command.add_argument("--host-context", type=Path)
         voice = sub.add_parser("voice", help="speak the author's decisions about a round")
         voice.add_argument("--run-dir", required=True, type=Path)
         voice.add_argument("--host", choices=("claude-code", "codex", "pi"),
@@ -2766,9 +2920,10 @@ def _main(argv, env) -> int:
                                  materials=args.material,
                                  continue_after_loop=args.continue_after_loop,
                                  drop_materials=args.no_material, fast=args.fast,
-                                 excludes=args.exclude)
+                                 excludes=args.exclude, host_context=args.host_context)
         else:
-            run_dir = resume_review(args.run_dir, args.prompt, env, pass_env=args.pass_env)
+            run_dir = resume_review(args.run_dir, args.prompt, env, pass_env=args.pass_env,
+                                    host_context=args.host_context)
     except CrossReviewError as exc:
         if exc.run_dir is not None:
             _print_run(exc.run_dir)

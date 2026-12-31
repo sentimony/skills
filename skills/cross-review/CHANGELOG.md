@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.32] - 2026-12-31 - [0.0.127]
+
+### Added
+
+1. Screen selected inputs locally with the new review guard and check explicit host policy with the `--host-context` option.
+
+### Changed
+
+1. With `--target`, pass the Git worktree root to `--repo`. A subdirectory now stops the review with exit code 2. Working-tree targets exclude untracked files inside `.env/` and untracked paths that do not resolve to regular files.
+2. Resuming a review now stops with a coverage gap if a previous requirement document, material file or target revision is no longer available.
+3. The runner checks the launcher's saved `host.json` for the requested directory and its nearest Git worktree when present, even without `--host-context` or `--target`.
+4. If screening flags the reviewer's answer after the CLI runs, the runner exits with code 2 and keeps the answer local. Do not forward or reuse it.
+5. Start a fresh review instead of continuing a legacy resume that lacks input provenance. Explicit host policies may name the requested directory or its nearest worktree root.
+
+### Fixed
+
+1. Stop sensitive and binary handoffs before review, including short reviews and continuations. Require a separate sanitized set when originals could be reread. Report required MCP isolation as unavailable.
+
 ## [0.0.31] - 2026-12-28 - [0.0.127]
 
 ### Added

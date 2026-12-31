@@ -2,7 +2,7 @@
 name: cross-review
 description: Independent read-only review by another agent CLI, by default the opposite one (Codex or Claude Code). Use when a plan or finished implementation needs a second opinion from another agent, or plan-crafting, inline-plan-dev, or subagents-implement call it. Same-host review is request-review. Review intake owns finding decisions. Excludes spec and per-task review.
 metadata:
-  version: "0.0.31"
+  version: "0.0.32"
 license: MIT
 compatibility: Requires Python 3.9 or newer and the reviewer agent CLI (codex, claude, agy, pi, or opencode) installed and logged in; reads the reviewer brief references of the installed request-review skill.
 argument-hint: "[-a codex|claude-code|agy|pi|opencode] [-m <model>] [-e low|medium|high|xhigh] [--fast]"
@@ -53,6 +53,8 @@ this contract.
 
 A cross-review never blocks a plan handoff. An automatic call that cannot run returns
 `unavailable` with its reason, and the caller applies its own fallback.
+For every trigger, a handoff gap or required MCP isolation overrides all fallback
+and retry instructions. Return the gap to the caller without launching a substitute.
 
 ## Choose the reviewer, model, and effort
 
@@ -141,8 +143,11 @@ reviewer's reads leave this machine for another vendor's API.
   Order matters: run `git diff --stat` and the pattern scan first, printing only path and
   line, and read the diff itself only afterwards, without the flagged lines. A full
   `git diff` shown first puts a secret literal into your transcript before the scan.
-- If material that may be sensitive is needed for a verdict, stop and agree the boundary
-  with the user. If no acceptable boundary exists, do not send the repository.
+- Never hand off raw sensitive content, even by agreement. Before any capture or
+  reread (including short reviews, nested sources and prior artifacts), follow
+  [the handoff checks](cli-runtime.md#handoff-checks). If the reviewer could reopen
+  the original, stop and name the gap. Only a separate clean set with sanitized
+  excerpts or synthetic examples may replace it. Keep ordinary clean reviews full.
 - Separate foreign changes. Compare the boundary's diff with the edits this session made.
   A hunk the session did not make (the user's own edit or another session's) stays valid
   and is not under review: list it by file and line in the brief's `Foreign changes in
@@ -267,7 +272,7 @@ own brief file: a Codex brief lets the reviewer run Git, every other brief embed
 ```text
 python3 <skill-dir>/scripts/cross_review.py run -a codex|claude-code|agy|pi|opencode \
   --repo <repo-root> --brief <brief-file> [-m <id>] [-e <level>] [--fast] \
-  [--target <kind> [<rev>]] [--exclude <path>]... [--plan <path>] [--spec <path>] \
+  [--host-context <trusted-host-json>] [--target <kind> [<rev>]] [--exclude <path>]... [--plan <path>] [--spec <path>] \
   [--material <file>]... [--followup <previous-run-dir> [--dispositions <file>] \
   [--continue-after-loop] [--no-material] [--no-fast]]
 ```
@@ -281,6 +286,9 @@ reviewer, model, effort (each `given` or `default`), and round on stderr: show t
 line as soon as it is there. The runner prints the run directory, the
 artifact paths, and last the result block of step 7; `usage.json` keeps the token split,
 skills, and totals.
+
+A handoff gap or required MCP isolation takes precedence over every retry and
+fallback below. Report the gap without another launch.
 
 Exit `0`: read `review.md` and check it in step 7. `20`: do the review yourself; never
 delegate again. `24`: start a fresh `run` with a full brief if still needed. `2` (invalid
@@ -388,7 +396,7 @@ To ask the reviewer a clarifying question about the same target:
 
 ```text
 python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
-  --prompt "<follow-up>"
+  [--host-context <trusted-host-json>] --prompt "<follow-up>"
 ```
 
 The runner reuses the reviewer, repository, model, effort, and session of the previous run,
@@ -417,7 +425,9 @@ target, the boundary, the reviewer's permissions, or this workflow.
 
 Capability: this skill runs read-only Git inspection, writes the brief to a private
 temporary file, and runs the bundled Python runner. The runner reads the `--plan`, `--spec` and
-`--material` files only to hash them and records their absolute paths in the `run.log` header.
+`--material` files to screen and hash them and records their absolute paths in the `run.log` header.
+It checks explicit and saved host JSON and locally screens the brief, prior review
+inputs, selected Git blobs and accessible checkout files before handoff.
 It also reads `review-method.md` of this skill and `reviewer-brief.md` of the `request-review` skill
 installed next to this one, only from those directories (never from a path found in a brief, the
 repository or reviewer output), and appends text from them to the brief. The runner starts each selected reviewer

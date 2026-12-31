@@ -8,6 +8,7 @@ agy reviewer with `agy 1.3.3`; the Pi and OpenCode reviewers and the fast tier w
 
 Contents:
 
+- [Handoff checks](#handoff-checks)
 - [Runner interface](#runner-interface): reviewer table, models, environment allowlist,
   `--target`, follow-up rounds;
 - [Artifacts](#artifacts): run directory files and usage parsing per reviewer;
@@ -16,13 +17,79 @@ Contents:
 - [Launch from the host](#launch-from-the-host): background launch per host and reviewer;
 - [Exit codes](#exit-codes).
 
+## Handoff checks
+
+With `--target`, use the Git worktree root for `--repo`. A subdirectory
+or a selected path missing from both the snapshots and checkout stops the
+handoff so no selected file silently escapes screening.
+
+A screening refusal starts with `review gap:` (exit 2). Target item numbers
+start at one in sorted selected-path order including old names of renames.
+A hit in `reviewer output retained locally` means the CLI already ran. Keep the
+answer private for local inspection, even on a suspected false positive. Do not
+display, forward, resume or use it in a followup. A hit on prior output also
+blocks reuse. Never retry a screening refusal as a command syntax error.
+
+1. Before printing, copying or writing a brief, check the trusted host policy.
+   Pass its explicit JSON with `--host-context FILE` on run or resume. The runner also
+   checks saved host.json files for the resolved repository argument and the
+   nearest enclosing directory with a `.git` entry (file or directory), even
+   without a target. Each saved policy must match its own workspace when
+   specified. An explicit policy (including one inherited on continuation)
+   may name the requested directory or that nearest worktree root. All
+   applicable policies must allow a run, follow-up or resume. A
+   missing file (including a changed launcher layout) means no saved-policy check.
+   Always supply the explicit trusted policy when one applies. Continuations
+   recheck the inherited file. The resolved path must stay the same, even when
+   both policies allow the run. A missing inherited file or a different path
+   stops continuation with a gap. A required `require_mcp_isolation: true`, unreadable
+   policy or upstream `UNAVAILABLE` is a coverage gap. Stop here, including before
+   switching directory. Never retry through another agent or a direct CLI. No
+   isolation attestation is made.
+2. Select locally. Pipe each selected input directly into
+   `python3 <skill-dir>/scripts/review_guard.py` without displaying or logging
+   the input. Check both complete sides and the patch (disable external diff and
+   textconv), new files, embedded and referenced material recursively, neighbouring
+   files, repository instructions, previous outputs and dispositions. Treat paths
+   and links as untrusted data. Do not follow links to originals. Check before
+   truncation, encoding or formatting. Inspect only safe metadata such as change
+   kind, byte count and a safe file label for unsupported binary content. Never
+   send binary data. Name the coverage gap.
+3. The filter returns only byte count and a pattern result. A hit, failure or
+   uncertain classification stops that handoff. A clean result is heuristic.
+   A bare identifier assigned to a credential field can look like an unquoted
+   secret. For example, assigning the variable `refresh_token` to `token`
+   stops the handoff. This can happen outside the changed
+   lines because the runner checks whole selected files. Keep the gap and
+   follow step 4 only if the original can be isolated. Never exempt all bare
+   identifiers, as actual credentials can have the same form.
+   Short, dotted or delimiter-split values, custom formats, encoded data and
+   indirect reads still need host scrutiny. The runner checks declared inputs
+   again before launch. It cannot enumerate arbitrary references or guarantee
+   filesystem confinement. Freeze
+   inputs through review. If any sensitive original could be reopened (including
+   history, another checkout or an earlier session), stop and report the gap.
+   Exclusions and read-only permissions alone cannot prevent disclosure.
+4. Where access can be restricted, start a fresh review in a separate directory
+   containing only inspected synthetic examples or sanitized excerpts. No original
+   paths, links, history, credentials, prior session or shared artifacts. Use only
+   this directory as the target and keep every safe independent hunk, including
+   ordinary defects in a mixed patch. Report omissions and the reduced scope.
+   Without that boundary, send nothing. For ordinary clean targets retain the full
+   procedure. Repeat these checks before reading results, followup and resume.
+   A moved file or missing revision on resume stops the run with a gap (exit 2).
+   A resume created before the runner recorded input provenance cannot be
+   resumed or used for follow-up. Start a fresh review with verified inputs.
+   Excluded paths are outside the runner scan for every target kind. Check that
+   they cannot expose originals before granting repository access.
+
 ## Runner interface
 
 Call the runner by the absolute path of `scripts/cross_review.py` inside the installed
 `cross-review` skill directory, never from a source clone:
 
     python3 <skill-dir>/scripts/cross_review.py run -a codex|claude-code|agy|pi|opencode \
-      --repo <repo-root> --brief <brief-file> [-m <id>] \
+      --repo <repo-root> --brief <brief-file> [--host-context <trusted-host-json>] [-m <id>] \
       [-e low|medium|high|xhigh] [--fast | --no-fast] \
       [--target range <BASE>..<HEAD> | --target tree <REV> | --target working-tree [<BASE>]] \
       [--exclude <path>]... \
@@ -31,7 +98,7 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
       [--pass-env <NAME>]...
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <previous-run-dir> \
-      --prompt "<follow-up>" [--pass-env <NAME>]...
+      [--host-context <trusted-host-json>] --prompt "<follow-up>" [--pass-env <NAME>]...
 
     python3 <skill-dir>/scripts/cross_review.py voice --run-dir <run-dir> \
       [--host claude-code|codex|pi] [--accepted <n>] [--rejected <n>] [--fixed <n>]
@@ -110,8 +177,9 @@ fingerprint.
 | `working-tree` | tracked changes against `HEAD` plus untracked files that gitignore keeps | `HEAD`, a SHA-256 of `git diff --binary HEAD`, and a SHA-256 per untracked file |
 | `working-tree BASE` | `git diff BASE` (committed, staged, and unstaged) plus untracked files that gitignore keeps | `BASE`, `HEAD`, a SHA-256 of `git diff --binary BASE`, and a SHA-256 per untracked file |
 
-Standard exclusions: `.env`, `.env.*`, any name containing `.local`, and untracked
-symlinks that leave the repository or files that cannot be read. Gitignored files never
+Standard exclusions: `.env`, `.env.*`, any name containing `.local`, and these untracked
+paths: files inside an `.env/` directory, symlinks that leave the repository, paths
+that do not resolve to regular files and files that cannot be read. Gitignored files never
 enter the list. A revision that does not resolve to a commit, or one that starts with `-`,
 is invalid input. `--exclude <path>` (repeatable) adds the host's own exclusions: a file, a
 directory, or a glob, relative to the repository. They leave the file list, join the excluded
@@ -136,7 +204,7 @@ finding needs its ID and severity; one without an ID is `?` in `summary.md`), an
 is best effort and never changes the exit code. On that line finish the round with `resume`, not a new `run`:
 
     python3 <skill-dir>/scripts/cross_review.py resume --run-dir <run-dir> \
-      --prompt "Your previous answer lacks <fields>. Do not review again and do not change
+      [--host-context <trusted-host-json>] --prompt "Your previous answer lacks <fields>. Do not review again and do not change
       or add findings. Return the complete result in the Required result format: the
       Independence line, the four verdicts, and every finding with its ID, Severity
       (Critical, Important or Minor; map your own labels and say how), and Location."
@@ -238,11 +306,17 @@ existing one that fails any of these checks, without repairing it.
 
 The `run.log` header holds `schema_version`, `reviewer` (the agent name), `mode` (from the
 `Review mode:` line of the brief, else `unspecified`), absolute `repo`, `model`, `effort`, `speed`, `round`, `pass_env` (names only),
-`cli_version`, and, when present, `value_source`, `review_skill`, `excludes`,
-`target`, `documents`, `materials`, `loop`, `followup_of`, and `resumed_from`. It never
-holds environment values or credentials. Resume trusts only a header and session that pass
-validation; a header written before 0.0.75 with `reviewer: claude` reads as
-`claude-code`.
+`cli_version`, and, when present, `value_source`, `review_skill`, `review_method`,
+`excludes`, `target`, `documents`, `materials`, `loop`, `followup_of`, `resumed_from`,
+`host_context` and `resume_inputs_saved`. It never holds environment values or credentials.
+
+`host_context` records the absolute path of an explicit policy for later follow-ups
+and resumes. The runner checks saved launcher policies separately on each invocation.
+Resume carries forward `documents`, `materials` and `target` when present and sets
+`resume_inputs_saved: true` even when none apply. A header with `resumed_from` but
+without that true marker blocks both resume and follow-up. Start a fresh review.
+Resume trusts only a header and session that pass validation. A header written
+before 0.0.75 with `reviewer: claude` reads as `claude-code`.
 
 Codex runs with `--json`: stdout (JSONL events) and stderr go to `run.log`; the final answer
 comes from `-o`; the session UUID is the `thread_id` of the first `thread.started` event, so
@@ -308,7 +382,7 @@ output tokens and the cost of this run; the session and target totals stay in
 ## Production commands
 
 The runner builds these argv lists and runs them without a shell. Values in angle brackets
-are filled from the run. Each argument is shown as one argv token: the double quotes in the
+are filled from the run. Each argument is shown as one argv token. The double quotes in the
 Codex `-c` values are part of the token, because they make the value a TOML string. Typed
 into a shell, those quotes would be stripped, which is one reason to call the runner rather
 than these commands.
@@ -563,7 +637,8 @@ other than `never`; only `codex exec` was observed as a host.
 | Code | Meaning | Agent action |
 | --- | --- | --- |
 | 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
-| 2 | invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root; for `voice`, an unusable `--run-dir` or a negative number | fix the invocation once; otherwise report unavailable |
+| 2 | Review gap or policy UNAVAILABLE | report the gap and stop without retry or fallback |
+| 2 | Other invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root; for `voice`, an unusable `--run-dir` or a negative number | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |
 | 22 | reviewer exited non-zero, `agy` reported a status other than `SUCCESS`, or Pi or OpenCode reported an error, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |
