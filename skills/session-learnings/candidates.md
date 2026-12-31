@@ -127,6 +127,6 @@ When the skill already ran earlier in the same session, its previous report mark
 boundary: collect only events after it. A note already in the notes file, or one a
 triage moved to `declined.md`, is not written again unless a new event changed the
 evidence.
-Then the sharper or corrected version is appended as a new note with `Supersedes:`
+Then the sharper or corrected version is saved as a new draft with `Supersedes:`
 naming the earlier one; earlier notes are never rewritten, and triage removes the one
-superseded. Notes written in the current run may still be edited before its report.
+superseded. Treat saved drafts as immutable.

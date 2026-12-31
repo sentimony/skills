@@ -6,7 +6,7 @@ chain they join.
 
 The skill usually runs after the work is already squashed into the base branch, so a
 tracked edit would need a branch and a pull request of its own. Recording therefore
-writes into a gitignored folder that the next session still loads, and a later triage
+writes to private drafts outside the imported files, and a later triage
 moves each note to its real place.
 
 ## Where
@@ -61,6 +61,7 @@ a folder into the root.
 
 ## Setup, each step only when missing
 
+Follow [approval](approval.md) first for permission, storage and locking.
 Write every line below with the file edit or write tool, never a shell heredoc or
 `echo >>`. First decide whether the root checkout holds someone else's work:
 
@@ -155,7 +156,8 @@ after, and `git -C <root> status --porcelain -- docs/session-learnings` prints n
 
 ## Note shape
 
-One section per run, appended at the end:
+For approved activations use one section per rule, with the full draft digest after the host.
+Keep its evidence in the original unimported JSON. The legacy format follows:
 
 ```markdown
 ## <YYYY-MM-DD HH:MM> - <host>
@@ -202,7 +204,7 @@ Triage moves each declined note, whole, into `docs/session-learnings/declined.md
 `Declined: <date>` line added, under the heading of the section it came from, created only
 when a note moves into it. Nothing imports this file, so it does not count toward the
 chain size and is never read as a rule; recording and triage search it only to avoid
-proposing the same note again. New evidence makes a new note in `AGENTS.md` that names the
+proposing the same note again. New evidence makes a new inactive draft that names the
 declined one.
 
 ## Applied notes

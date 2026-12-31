@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.29] - 2026-12-31 - [0.0.127]
+
+### Changed
+
+1. Capture private drafts automatically and require explicit approval for setup and activation.
+2. Bind each activation to the reviewed draft, check it for secrets again and serialize writes.
+3. Review existing imports in place and preserve withdrawn notes and evidence in inactive history.
+
 ## [0.0.28] - 2026-12-29 - [0.0.127]
 
 ### Added
