@@ -103,8 +103,12 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
    the message explicitly. Immediately before merging, recheck the authorized repository,
    PR number, base, head repository, head branch and full head SHA against fresh forge data.
    Stop on missing or changed identity. Read the title and body from the same JSON response.
-   Write the body to a private temporary file and remove it afterwards. Pass the title as
-   one argument without a shell. Use the already authorized account and repository.
+   Write the body to a private temporary file and remove it afterwards. Use the already
+   authorized account and repository. Every host must apply all `squash_args` checks
+   and construct the same argument vector. Reject blank titles, titles over 72 Unicode
+   code points and any title containing Unicode categories Cc, Cs, Zl or Zp. Pass
+   `--subject=<title>` as one argument without a shell, preserving the exact title.
+   Hosts without Python must implement these same checks and arguments or stop.
    In a Python host load `scripts/finish_policy.py` from this trusted installation as
    `policy`. With trusted identifiers and a checked body file:
 
@@ -115,9 +119,9 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
 
    Never paste the title into shell source. Reconcile a nonzero exit before retrying.
    The PR description then becomes the squash commit body whatever the repository's
-   `squash_merge_commit_message` says. The helper rejects a supplied subject over 72
-   Unicode code points. Only edit the title with permission to update the PR, then
-   recheck the PR before merging. Otherwise stop and report the overlong title.
+   `squash_merge_commit_message` says. If the title fails validation, only edit it with
+   permission to update the PR, then recheck the PR before merging. Otherwise stop
+   and report the validation failure.
    The report says the body came from the PR. `--match-head-commit` takes only
    a full SHA; a short one fails. Leave out `--delete-branch`: it also deletes the local
    branch before the merged tree is checked. Step 7 handles authorized deletion.
