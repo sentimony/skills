@@ -155,6 +155,12 @@ def api_options(args):
     return found, paths
 
 
+def api_fills_repo(gh_args):
+    """True when gh api fills a placeholder, in the path or a --field, from GH_REPO or the remotes."""
+    options, paths = api_options(gh_args[1:])
+    return any(PLACEHOLDER.search(text) for text in (*paths, *(value for name, value in options if name == "--field")))
+
+
 def command_words(gh_args):
     """The group and the subcommand of a gh command; None when a flag before them hides which they are."""
     words, rest = [], iter(gh_args)
@@ -903,12 +909,10 @@ def ensure_named(account, gh_args, environ):
         raise Stop(CONFIG, "--account is not a GitHub login")
     foreign = []
     if gh_args[:1] == ["api"]:
-        options, paths = api_options(gh_args[1:])
-        foreign = [path for path in paths
+        foreign = [path for path in api_options(gh_args[1:])[1]
                    if "://" in path.partition("?")[0] and not path.startswith("https://api.github.com/")]
-        # gh fills these from GH_REPO and drops its host: github.com would get the request for a namesake.
-        filled = [*paths, *(value for name, value in options if name == "--field")]
-        named = [environ.get("GH_REPO", "")] if any(PLACEHOLDER.search(text) for text in filled) else []
+        # gh drops the host of GH_REPO: github.com would get the request for a namesake.
+        named = [environ.get("GH_REPO", "")] if api_fills_repo(gh_args) else []
     else:
         named = [environ.get("GH_REPO", ""), *repos_from_args(gh_args)[0], *addressed_repos(gh_args),
                  *(arg for arg in gh_args if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?/[\w.-]+/[\w.-]+", arg))]
@@ -1108,7 +1112,7 @@ def main(argv=None):
                 # Only what gh itself will use picks the account: a name that is not sure does not, and
                 # --target does not reach gh. Both still have to be repositories of the project.
                 # A literal API path names the repository itself: gh api takes GH_REPO only for placeholders.
-                literal = gh_args[:1] == ["api"] and sure
+                literal = gh_args[:1] == ["api"] and sure and not api_fills_repo(gh_args)
                 environ = {name: value for name, value in os.environ.items() if not (literal and name == "GH_REPO")}
                 message = ensure(args.cwd, (sure or [""])[-1], environ, switch=False, write=True,
                                  possible=[*named, args.target or ""], pinned=bool(sure))

@@ -953,6 +953,11 @@ class GhSwitchTest(unittest.TestCase):
                                    ("repos/other/repo/issues", 2)):
                 with self.subTest(path, repo=repo):
                     self.assertEqual(self.exec_probe(("api", path, "-f", "title=x"), env={"GH_REPO": repo})[0], expected)
+            # A placeholder further on is filled from GH_REPO all the same.
+            for gh_args in (("api", "repos/sentimony/demo-app/actions/workflows/{repo}/dispatches", "-f", "ref=main"),
+                            ("api", "repos/sentimony/demo-app/issues", "-F", "title={owner}")):
+                with self.subTest(gh_args, repo=repo):
+                    self.assertEqual(self.exec_probe(gh_args, env={"GH_REPO": repo})[:2], (2, None))
 
     def test_write_with_its_own_credentials_never_runs(self):
         self.set_acc("octo-home")
