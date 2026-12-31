@@ -180,7 +180,7 @@ def prints_token(gh_args):
     """True for the gh auth commands whose output holds a stored token."""
     if gh_args[:1] != ["auth"]:
         return False
-    return any(arg in ("token", "git-credential") or re.fullmatch(r"(?:--show-token|-[at]*t[at]*)(?:=.*)?", arg)
+    return any(arg in ("token", "git-credential") or re.fullmatch(r"--show-token(?:=.*)?|-[^-h]*t.*", arg)
                for arg in gh_args[1:])
 
 
@@ -234,9 +234,9 @@ def addressed_repos(gh_args):
 
 def routing_args(args):
     """Mask only proven text values for inspection. Stop interpreting flags at the first unknown form."""
-    if len(args) < 2 or args[0] not in ("pr", "issue") or args[1] not in ("create", "edit", "comment"):
+    if len(args) < 2 or args[0] not in ("pr", "issue", "release") or args[1] not in ("create", "edit", "comment"):
         return args
-    flags = {"--body", "-b", "--body-file", "-F"}
+    flags = {"--notes", "-n", "--notes-file", "-F"} if args[0] == "release" else {"--body", "-b", "--body-file", "-F"}
     if args[1] != "comment":
         flags.update(("--title", "-t"))
     result = list(args)

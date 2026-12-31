@@ -130,8 +130,8 @@ If a GitHub host has an unrecognized remote address, the helper adds no account 
 Reads still use an existing row for a known target or when no target is given.
 With `--exec`, a write that explicitly selects a known remote with `-R`, `--repo` or a literal
 repository API path can still use a clear account. An uncertain target needs `--account`.
-For `pr` and `issue` commands that create, edit or comment, the helper distinguishes ordinary
-body and title values from targets. For example, `gh pr comment 7 --body "See https://ci.example.test/run/1"`
+For `pr`, `issue` and `release` commands that create, edit or comment, the helper distinguishes ordinary
+body, notes and title values from targets. For example, `gh pr comment 7 --body "See https://ci.example.test/run/1"`
 still targets the current project. Once an unfamiliar flag makes the argument order uncertain,
 the helper checks possible addresses even after commas and spaces. Use `--body-file` for
 ambiguous text. All other writes stop with exit 2, among

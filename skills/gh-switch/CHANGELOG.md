@@ -25,7 +25,7 @@ Each heading ends with the repository release that shipped the version.
 - **Breaking:** with `--exec` a `gh` command that is not a known read runs only when the helper can tell its repository, that repository is a remote of the project, and the account is clear. Before, only some `pr`, `issue` and `release` subcommands counted as writes, and one for another repository, outside Git, or without a row ran under the active account. Commands that read go on.
 - When the helper cannot parse a GitHub remote, it adds no account row. Writes can still select a known remote explicitly with a clear account. Reads that cannot use a row report `gh-switch: unrecognized GitHub remote; account unchanged` (check exits 0).
 - **Breaking:** a write through `--exec` runs with `GH_PROMPT_DISABLED=1`, because an answer to a question of `gh` can lead to another target. A command that used to ask, such as `gh pr create` without `--title`, now needs its values as flags.
-- Built-in `ls` aliases count as reads. Ordinary pull request and issue titles and bodies can contain URLs without changing the target.
+- Built-in `ls` aliases count as reads. Ordinary titles, bodies and release notes can contain URLs without changing the target.
 - `--exec` refuses the `gh auth` commands that print a stored token: `token`, `status --show-token`, `git-credential`.
 - `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
 - The account of one named repository serves that command and is no longer added as the row of the checkout. `--target` cannot hide another `GH_REPO`.

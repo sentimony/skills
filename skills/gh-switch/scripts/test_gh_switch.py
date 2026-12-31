@@ -666,6 +666,8 @@ class GhSwitchTest(unittest.TestCase):
                      ("issue", "comment", "7", "-b", "CI failed, https://ci.example.test/run/1 has the log"),
                      ("pr", "comment", "7", "--body=-wip"),
                      ("pr", "comment", "7", "--body", "--hostname=ghe.test"),
+                     ("release", "create", "v1", "--notes", "https://example.test/changelog"),
+                     ("release", "edit", "v1", "-n", "https://example.test/changelog", "-tRx/y"),
                      ("pr", "comment", "7", "-bRx/y"), ("issue", "create", "-tRx/y", "-b=-Rx/y"),
                      ("issue", "create", "--title", "Fix", "--body", "https://github.com/other/repo/issues/1")):
             with self.subTest(args=args):
@@ -939,12 +941,13 @@ class GhSwitchTest(unittest.TestCase):
     def test_command_that_prints_a_token_never_runs(self):
         self.set_acc("octo-home")
         for gh_args in (("auth", "token"), ("auth", "status", "--show-token"), ("auth", "status", "-t"),
-                        ("auth", "status", "-at"), ("auth", "status", "--show-token=true"),
+                        ("auth", "status", "-at"), ("auth", "status", "-th", "github.com"), ("auth", "status", "-athgithub.com"), ("auth", "status", "--show-token=true"),
                         ("auth", "git-credential", "get")):
             for options in ((), ("--account", "octo-home")):
                 with self.subTest(gh_args, options=options):
                     self.assertEqual(self.exec_probe(gh_args, *options)[:2], (2, None))
-        self.assertEqual(self.exec_probe(("auth", "status", "--active", "--hostname", "github.com"))[0], 0)
+        for gh_args in (("auth", "status", "--active", "--hostname", "github.com"), ("auth", "status", "-ahgithub.com")):
+            self.assertEqual(self.exec_probe(gh_args)[0], 0)
 
     def test_literal_api_path_does_not_depend_on_gh_repo(self):
         self.set_acc("octo-home")
