@@ -141,7 +141,8 @@ secrets of an organization, GraphQL, aliases, and extensions.
 
 For such a write name the account: `--no-switch --exec --account <login> -- gh ...`. The helper checks
 that the login is stored and valid, uses it for that one command, and records nothing; it does not
-check the repository. Pass only a login that the user named, or that the instructions in effect name
+check the repository. In a `gh repo` command write a local path as `./path`: `a/b/c` reads as
+`host/owner/repo` and stops the command. Pass only a login that the user named, or that the instructions in effect name
 for this kind of command (for example, that an issue in another repository is filed by the account of
 the current project). Never pick one yourself. When neither names it, ask, and go on with the rest.
 An empty prefix before a write command (`api` with `-f`, `-F`, `--field`, `--raw-field` or `--input`

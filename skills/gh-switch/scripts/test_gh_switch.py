@@ -665,6 +665,8 @@ class GhSwitchTest(unittest.TestCase):
                      ("pr", "edit", "7", "--title", "-Rx/y"),
                      ("issue", "comment", "7", "-b", "CI failed, https://ci.example.test/run/1 has the log"),
                      ("pr", "comment", "7", "--body=-wip"),
+                     ("pr", "comment", "7", "--body", "--hostname=ghe.test"),
+                     ("pr", "comment", "7", "-bRx/y"), ("issue", "create", "-tRx/y", "-b=-Rx/y"),
                      ("issue", "create", "--title", "Fix", "--body", "https://github.com/other/repo/issues/1")):
             with self.subTest(args=args):
                 code, seen, err = self.exec_probe(args)

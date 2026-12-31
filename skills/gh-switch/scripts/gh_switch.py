@@ -235,6 +235,9 @@ def routing_args(args):
         elif arg.startswith("--") and "=" in arg and arg.partition("=")[0] in flags:
             result[index] = arg.partition("=")[0] + "=text"
             index += 1
+        elif not arg.startswith("--") and arg[:2] in flags and len(arg) > 2:
+            result[index] = arg[:2] + "text"
+            index += 1
         elif arg in ("-R", "--repo"):
             index += 2
         elif arg.startswith(("--repo=", "-R")) or not arg.startswith("-"):
@@ -1056,11 +1059,11 @@ def main(argv=None):
             gitlab_api.check(args.cwd, os.environ)
         elif args.exec_gh:
             write = args.write or is_write_command(gh_args)
-            hosts = [value for name, value in api_options(gh_args)[0] if name == "--hostname"]
+            inspected = routing_args(gh_args)
+            hosts = [value for name, value in api_options(inspected)[0] if name == "--hostname"]
             if (write or args.account is not None) and any(host.lower() != HOST for host in hosts):
                 raise Stop(CONFIG, f"--hostname names another host than {HOST}, which this helper does not check; "
                                    "gh not run")
-            inspected = routing_args(gh_args)
             named, sure = repos_from_args(inspected)
             for repo in sure:
                 if args.target and normalize_target(args.target) != normalize_target(repo):
