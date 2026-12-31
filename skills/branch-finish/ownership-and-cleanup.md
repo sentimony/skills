@@ -147,6 +147,10 @@ Use this gate for immediate and later cleanup. For each requested operation requ
 explicit user authorization in the current conversation. Check the merged PR, its
 base, head repository, branch name and full `headRefOid` against the verified record.
 Preserve on uncertainty or drift. Never delete the base or default branch.
+Before calling either branch deletion helper, the host must independently verify
+the PR base and the destination repository's default branch. Compare the target
+against both using full branch refs. Stop on either match or any unknown value.
+The helpers cannot identify protected branches from commit IDs.
 
 Use the pure checks in the installed `scripts/finish_policy.py` before each action.
 Call `deletion_allowed` with the verified SHA, current tip and explicit booleans for

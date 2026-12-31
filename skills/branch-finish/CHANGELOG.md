@@ -10,7 +10,7 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-1. Pass squash subjects as data and use the same head, destination and permission checks for immediate and later cleanup.
+1. Pass squash subjects as data, enforce the 72-character title limit and use the same head, destination and permission checks for immediate and later cleanup.
 
 ## [0.0.28] - 2026-12-29 - [0.0.127]
 

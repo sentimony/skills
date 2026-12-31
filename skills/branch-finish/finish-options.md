@@ -115,8 +115,9 @@ forge tooling that can merge a pull request (such as `gh`) are both present.
 
    Never paste the title into shell source. Reconcile a nonzero exit before retrying.
    The PR description then becomes the squash commit body whatever the repository's
-   `squash_merge_commit_message` says; keep the subject within 72 characters (GitHub adds the
-   `(#<n>)` suffix). The report says the body came from the PR. The flag takes only
+   `squash_merge_commit_message` says. The helper rejects a supplied subject over 72
+   Unicode code points. Correct the PR title and recheck it. Never truncate it silently.
+   The report says the body came from the PR. `--match-head-commit` takes only
    a full SHA; a short one fails. Leave out `--delete-branch`: it also deletes the local
    branch before the merged tree is checked. Step 7 handles authorized deletion.
    A pull request that changed after verification fails the pin: stop and re-verify.

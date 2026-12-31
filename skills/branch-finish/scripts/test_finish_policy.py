@@ -28,6 +28,13 @@ class FinishPolicyTests(unittest.TestCase):
              "--match-head-commit", "a" * 40, "--subject=" + title, "--body-file", "body file"],
         )
 
+    def test_subject_limit_preserves_the_exact_title(self):
+        title = "О" * 72
+        args = policy.squash_args("example/demo", 17, "a"*40, title, "body")
+        self.assertIn("--subject=" + title, args)
+        with self.assertRaises(ValueError):
+            policy.squash_args("example/demo", 17, "a"*40, title + "Я", "body")
+
     def test_invalid_title_and_pin(self):
         for title, sha in [("two\nlines", "a"*40), ("title", "abc"), ("title", "0"*40)]:
             with self.assertRaises(ValueError):

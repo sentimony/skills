@@ -403,6 +403,7 @@ not a reviewer's comment.
 - `environment-and-base.md` - detection procedure, base precedence with worked
   examples.
 - `finish-options.md` - the five finish procedures and the report templates.
+- `scripts/finish_policy.py` - squash arguments and pure cleanup checks for the host.
 - `ownership-and-cleanup.md` - ownership recognition, cleanup authority and ordering,
   observed `git worktree remove` outcomes.
 - `harness-handling.md` - platform capability handling and its degradations.

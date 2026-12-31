@@ -20,9 +20,9 @@ def squash_args(repository, number, verified_sha, title, body_file):
             r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repository
     ) or repository.rsplit("/", 1)[-1] in {".", ".."}:
         raise ValueError("Expected GitHub [HOST/]OWNER/REPO")
-    if (not isinstance(title, str) or not title.strip()
+    if (not isinstance(title, str) or not title.strip() or len(title) > 72
             or any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in title)):
-        raise ValueError("Expected a single-line PR title")
+        raise ValueError("Expected a single-line PR title of at most 72 characters")
     if not isinstance(body_file, (str, os.PathLike)):
         raise ValueError("Expected a body file path")
     path = os.fspath(body_file)
@@ -33,7 +33,7 @@ def squash_args(repository, number, verified_sha, title, body_file):
 
 
 def deletion_allowed(*, verified_sha, tip, destination_matches, authorized, tree_verified):
-    """Necessary checks only. A remote deletion still needs a lease at execution."""
+    """Host excludes base and default refs first. Remote deletion still needs a lease."""
     return (full_oid(verified_sha) and tip == verified_sha and destination_matches is True
             and authorized is True and tree_verified is True)
 
