@@ -82,7 +82,9 @@ def clean_lines(data, force_strict=False, hints_out=None):
         r"|(?<!\S)(?:-u[ \t]+|--user[= \t]+)[^\s:'\"]*:|(?:^|\s)(?:-u|--user)\s*$"
         r"|^\s*(?:#|//|--|;)\s*(?:password|passwd|passphrase|token|secret|credential|cookie|key|pwd)\b"
         r"|-----[A-Z ]*PRIVATE KEY|[?&](?:amp;)?(?:t|code|sig|signature|x-amz-signature)="
-        r"|\b[a-z][\w+.-]*://[^\s/@]*:(?!(?:[0-9]+|<port>)(?:[/?#\s]|$))[^\s/]*"
+        # Scan each scheme-like run once, retaining word starts after punctuation.
+        r"|(?<![\w+.-])(?=[\w+.-]*\b[a-z])[\w+.-]+://"
+        r"[^\s/@]*:(?!(?:[0-9]+|<port>)(?:[/?#\s]|$))[^\s/]*"
     )
     def credential_name(name):
         words = "authorization|tokens?|secrets?|passwords?|passwd|passphrase|credentials?|cookies?|key|pwd|pass"

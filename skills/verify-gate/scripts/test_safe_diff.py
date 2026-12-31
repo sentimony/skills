@@ -186,6 +186,18 @@ class SafeDiffTests(unittest.TestCase):
         self.assertFalse(gaps)
         self.assertEqual("\n".join(lines), text.rstrip("\n"))
 
+    def test_uri_hint_on_long_runs_and_punctuated_prefixes(self):
+        for prefix in (b"a.", b"a-"):
+            run = prefix * (safe_diff.MAX_LINE_BYTES // 2)
+            hints = []
+            safe_diff.clean_lines(run, hints_out=hints)
+            self.assertEqual(hints, [False])
+        for scheme in (b"https", b"git+ssh", b"-https", b"1.foo", b"1+ssh"):
+            with self.subTest(scheme=scheme):
+                hints = []
+                safe_diff.clean_lines(scheme + b"://user:example", hints_out=hints)
+                self.assertEqual(hints, [True])
+
     def test_broken_field_expressions_are_withheld(self):
         value = contract.gen("broken-field", contract.ALNUM, 43)
         forms = ["obj.password\n= \"" + value + "\"", "config[\"password\"]\n= \"" + value + "\"",
