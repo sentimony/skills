@@ -155,14 +155,14 @@ The helpers refuse a match or a missing or short ref, but cannot tell whether th
 supplied refs are the real ones.
 
 Use the pure checks in the installed `scripts/finish_policy.py` before each action.
-Call `deletion_allowed` with those refs, the verified SHA, current tip and explicit booleans for
-the destination, operation-specific permission and merged tree verification. The
-current tip is the SHA that `git ls-remote` prints for the remote ref in a remote
-deletion and `git rev-parse --verify refs/heads/<branch>` in a local one. For
-local force deletion use `force_deletion_allowed` instead. It repeats those checks
-and requires the actual branch, the exact branch explicitly authorized for force
-deletion (`authorized_branch`, otherwise None), and the full tree OIDs of the
-verified head and merge commit. Never substitute verification success for tree equality.
+Call `deletion_allowed` with those refs, the verified SHA, current tip and explicit booleans
+for the destination, operation-specific permission and merged tree verification. The current
+tip is the SHA that `git ls-remote` prints for the remote ref in a remote deletion and
+`git rev-parse --verify refs/heads/<branch>` in a local one. For local force deletion use
+`force_deletion_allowed` instead. It repeats those checks and requires the actual branch, the
+exact branch explicitly authorized for force deletion (`authorized_branch`, otherwise None),
+and the full tree OIDs of the verified head and merge commit. Never substitute verification
+success for tree equality.
 For remote deletion set `destination_matches` only after the URL checks in point 1.
 For either local deletion set it only when the current Git common directory and
 full local branch ref match the repository and branch recorded for the verified
