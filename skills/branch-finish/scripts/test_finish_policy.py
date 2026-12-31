@@ -49,7 +49,8 @@ class FinishPolicyTests(unittest.TestCase):
         self.assertIn("--subject=שלום", args)
 
     def test_invalid_title_and_pin(self):
-        for title, sha in [("two\nlines", "a"*40), ("title", "abc"), ("title", "0"*40)]:
+        for title, sha in [("", "a"*40), ("   ", "a"*40), (None, "a"*40),
+                           ("two\nlines", "a"*40), ("title", "abc"), ("title", "0"*40)]:
             with self.assertRaises(ValueError):
                 policy.squash_args("example/demo", 17, sha, title, "body")
 
