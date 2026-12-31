@@ -350,13 +350,13 @@ run of the helper fixes neither a rejected token nor a 403.
   with the arguments untouched, and never prints it. A switch changes the active account
   for every session that shares this `gh` configuration, and the helper does not switch
   back. Report this shared effect once after each confirmed switch as described in Run the
-  helper; do not offer to switch back. It never logs in and never touches Git or SSH credentials.
-  It writes only inside
-  `~/.sentimony/skills/gh-switch/` (`accounts.md`, its lock file, and a temporary file for
-  the atomic replace) and reads `accounts.md` as well: a missing `GH_ACC` row is appended
-  without asking, only for a login that is logged in and unambiguous, never under a
-  `GH_TOKEN` or `GITHUB_TOKEN` override; automatic adding never writes `GL_ACC`, and
-  `--migrate --yes` writes the rows the user confirmed. The directories are created 0700 and the files 0600, every component is opened
+  helper; do not offer to switch back. It never logs in and never touches Git or SSH
+  credentials. It writes only inside `~/.sentimony/skills/gh-switch/` (`accounts.md`, its
+  lock file, and a temporary file for the atomic replace) and reads `accounts.md` as well:
+  a missing `GH_ACC` row is appended without asking, only for a login that is logged in and
+  unambiguous, never under a `GH_TOKEN` or `GITHUB_TOKEN` override; automatic adding never
+  writes `GL_ACC`, and `--migrate --yes` writes the rows the user confirmed. The directories
+  are created 0700 and the files 0600, every component is opened
   without following symlinks and must belong to the current user, the write is atomic
   under an exclusive `flock`, and an unusable `HOME` stops the helper with no fallback
   path. `.env/.env` is read only for a GitLab call and for `--migrate`, never for a `gh` command, and is
