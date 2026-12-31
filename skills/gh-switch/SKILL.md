@@ -140,8 +140,8 @@ repository API path can still use a clear account. An uncertain target needs `--
 For `pr`, `issue` and `release` commands that create, edit or comment, the helper distinguishes ordinary
 body, notes and title values from targets. For example, `gh pr comment 7 --body "See https://ci.example.test/run/1"`
 still targets the current project. Once an unfamiliar flag makes the argument order uncertain,
-the helper checks possible addresses even after commas and spaces. Use `--body-file` for
-ambiguous text. All other writes stop with exit 2, among
+the helper checks possible addresses even after commas and spaces: `gh release create v1 --draft --notes
+"https://example.test/changelog"` stops. Use `--body-file`, or `--notes-file` for `release`, for ambiguous text. All other writes stop with exit 2, among
 them another repository, `gh api -X DELETE repos/<owner>/<repo>`, `gh repo`, `project` and `gist` commands, `pr update-branch` (the head branch
 can be in a fork), `issue transfer`, `label clone`, the `forks` and `transfer` paths of the API, the project
 flags of `pr` and `issue`,
