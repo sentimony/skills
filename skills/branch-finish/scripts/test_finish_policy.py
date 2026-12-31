@@ -73,7 +73,8 @@ class FinishPolicyTests(unittest.TestCase):
             self.assertFalse(policy.force_deletion_allowed(**{**record, **change}))
 
     def test_enterprise_repository_keeps_the_verified_host(self):
-        for repo in ("forge.example.org/team/demo", "forge.example.org:8443/team/demo"):
+        for repo in ("forge.example.org/team/demo", "forge.example.org:8443/team/demo",
+                     "user_enterprise/demo", "forge.example.org/user_enterprise/demo"):
             args = policy.squash_args(repo, 17, "a"*40, "title", Path("body"))
             self.assertEqual(args[args.index("--repo")+1], repo)
 

@@ -21,7 +21,7 @@ def squash_args(repository, number, verified_sha, title, body_file):
     # Shape only. The host verifies the exact destination, including any enterprise host.
     if not isinstance(repository, str) or not re.fullmatch(
             r"(?:[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?/)?"
-            r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repository
+            r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9_.-]+", repository
     ) or repository.rsplit("/", 1)[-1] in {".", ".."}:
         raise ValueError("Expected GitHub [HOST/]OWNER/REPO")
     if (not isinstance(title, str) or not title.strip() or len(title) > 72
