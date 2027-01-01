@@ -34,7 +34,7 @@ Each heading ends with the repository release that shipped the version.
 - Built-in `ls` aliases count as reads. Ordinary titles, bodies and release notes can contain URLs without changing the target.
 - `--exec` refuses the `gh auth` commands that print a stored token: `token`, `status --show-token`, `git-credential`.
 - **Breaking:** `--exec` runs only built-in commands of `gh`, also with `--account`. An alias, an extension, `extension exec` and `copilot` stop with exit 2, because they could print the token; run the built-in command an alias stands for. Commands newer than `gh` 2.81.0 need the version that was checked to have them (2.106.1).
-- `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
+- **Breaking:** `--exec` runs `gh` in the `--cwd` directory; it ran in the current one.
 - The account of one named repository serves that command and is no longer added as the row of the checkout. `--target` cannot hide another `GH_REPO`.
 - **Breaking:** GitLab failures have their own exit codes: 7 also for a rejected token (401), 8 for an HTTP error, 9 for no usable reply. They were 5.
 - `SKILL.md` no longer tells the agent to read the token in its own script or to `source` `.env/.env`, and names `glab` and other scripts as unprotected.

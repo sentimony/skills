@@ -14,11 +14,11 @@ Each heading ends with the repository release that shipped the version.
 
 ### Changed
 
-1. With `--target`, pass the Git worktree root to `--repo`. A subdirectory now stops the review with exit code 2. Working-tree targets exclude untracked files inside `.env/` and untracked paths that do not resolve to regular files.
-2. Resuming a review now stops with a coverage gap if a previous requirement document, material file or target revision is no longer available.
+1. **Breaking:** With `--target`, pass the Git worktree root to `--repo`. A subdirectory now stops the review with exit code 2. Working-tree targets exclude untracked files inside `.env/` and untracked paths that do not resolve to regular files.
+2. **Breaking:** Resuming a review now stops with a coverage gap if a previous requirement document, material file or target revision is no longer available.
 3. The runner checks the launcher's saved `host.json` for the requested directory and its nearest Git worktree when present, even without `--host-context` or `--target`.
 4. If screening flags the reviewer's answer after the CLI runs, the runner exits with code 2 and keeps the answer local. Do not forward or reuse it.
-5. Start a fresh review instead of continuing a legacy resume that lacks input provenance. Explicit host policies may name the requested directory or its nearest worktree root.
+5. **Breaking:** Start a fresh review instead of continuing a legacy resume that lacks input provenance. Explicit host policies may name the requested directory or its nearest worktree root.
 
 ### Fixed
 
@@ -30,6 +30,10 @@ Each heading ends with the repository release that shipped the version.
 
 1. The runner names the reviewer, model, effort, and round on stderr before the reviewer CLI starts, and says which values were given and which are defaults (ihororlovskyi/skills-aiassist#483).
 2. With the Chytanka hook connected to Codex, the runner speaks a short status when a review starts and ends, and `cross_review.py voice` speaks the author's decisions. The status travels beside the review and never enters its artifacts (ihororlovskyi/skills-aiassist#397).
+
+### Changed
+
+1. **Breaking:** `resume` refuses a Codex run whose `review.md` ends with a spoken paragraph (exit code 24), because the session goes on imitating it; start a fresh `run` instead.
 
 ### Fixed
 

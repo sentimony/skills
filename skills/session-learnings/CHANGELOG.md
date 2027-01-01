@@ -9,7 +9,7 @@
 
 ### Changed
 
-1. Capture private drafts automatically and require explicit approval for setup and activation.
+1. **Breaking:** Capture private drafts automatically and require explicit approval for setup and activation.
 2. Bind each activation to the reviewed draft, check it for secrets again and serialize writes.
 3. Review existing imports in place and preserve withheld notes and evidence in inactive history.
 
