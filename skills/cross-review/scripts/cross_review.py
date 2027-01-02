@@ -701,7 +701,7 @@ def compute_target(repo: Path, kind: str, ref: Optional[str], excludes=()) -> di
 
 
 def range_base_warning(repo: Path, info: Mapping) -> Optional[str]:
-    """Stderr text for a range whose base is not an ancestor of its head, else None.
+    """Error text for a range whose base is not an ancestor of its head, else None.
 
     The diff then shows the changes the base has and the head lacks as deletions. The
     text carries both SHAs and the merge base, which is the base to review from.
@@ -888,11 +888,13 @@ def _author_block(decision: str):
     return None, None
 
 
-def validate_dispositions(text: str, expected=()) -> list:
+def validate_dispositions(text: str, expected=(), clean: bool = False,
+                          rowless: bool = False) -> list:
     """Check the author of every `ID: disposition` row: `(host)`, `(host, <note>)`, or
     `(owner <date>: ...)`. Return warnings: rows without an author, which stay valid as
     `author unknown`, and the expected finding IDs that have no row. A malformed author
-    or a file without rows is invalid input."""
+    or a file without rows is invalid input; after a clean round the error says to leave
+    the file out. rowless accepts a file without rows."""
     rows, warnings, unnamed = set(), [], []
     for line in text.splitlines():
         match = _disposition_row(line, expected)
@@ -913,11 +915,14 @@ def validate_dispositions(text: str, expected=()) -> list:
                 "dispositions row %s: author \"%s\" is not in the accepted form; use %s"
                 % (match.group(1), block, AUTHOR_FORMS))
         unnamed.append(match.group(1))
-    if not rows:
-        raise CrossReviewError(EXIT_INVALID_INPUT,
-                               "the dispositions file has no `ID: decision (author)` rows%s"
-                               % ("; the previous review has: %s" % ", ".join(expected)
-                                  if expected else ""))
+    if not rows and not rowless:
+        hint = ""
+        if expected:
+            hint = "; the previous review has: %s" % ", ".join(expected)
+        elif clean:
+            hint = "; the previous round had no findings: omit --dispositions"
+        raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file has no "
+                               "`ID: decision (author)` rows%s" % hint)
     if unnamed:
         warnings.append("dispositions author unknown for %s: add %s after the decision"
                         % (", ".join(unnamed), AUTHOR_FORMS))
@@ -1247,16 +1252,18 @@ VERDICT_AXES = {
              ("Plan soundness", "Plan"), ("Verification adequacy", "Verification")),
 }
 SEVERITIES = ("Critical", "Important", "Minor")
+_VERDICT_NOTE = r"[ \t]*\([^()\n]{1,80}\)[ \t]*[:|][ \t]*"
 
 
 def read_verdicts(review: str, mode: str = "implementation") -> dict:
     """{verdict line name: PASS | FINDINGS | UNASSESSED | None} for the mode's four verdicts,
-    from `name: value` lines or a table row `| name | value |`."""
+    from `name: value` lines or a table row `| name | value |`. One short note in parentheses
+    may stand after the name on the same line; the value is read only after the separator."""
     text = "\n".join(_plain(raw).lstrip("| ") for raw in review.splitlines())
     verdicts = {}
     for axis, _ in VERDICT_AXES[mode]:
-        match = re.search(r"^%s\s*[:|]\s*(PASS|FINDINGS|UNASSESSED)\b" % re.escape(axis),
-                          text, re.I | re.M)
+        match = re.search(r"^%s(?:\s*[:|]\s*|%s)(PASS|FINDINGS|UNASSESSED)\b"
+                          % (re.escape(axis), _VERDICT_NOTE), text, re.I | re.M)
         verdicts[axis] = match.group(1).upper() if match else None
     return verdicts
 
@@ -2444,7 +2451,7 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
                pass_env=(), documents: Optional[Mapping[str, Optional[str]]] = None,
                materials=(), continue_after_loop: bool = False,
                drop_materials: bool = False, fast: Optional[bool] = None,
-               excludes=(), host_context=None) -> Path:
+               excludes=(), host_context=None, allow_diverged_base: bool = False) -> Path:
     """Run one review and return the absolute run directory.
 
     target holds --target tokens; followup is the run directory of the previous round,
@@ -2462,7 +2469,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
     takes both over unless they are given (fast=False turns the tier off). dispositions
     may be left out when the previous review has no findings. A followup round stops with code 2 when accepted
     Critical or Important findings fell in one file two rounds in a row, unless
-    continue_after_loop. Raises CrossReviewError with an exit code;
+    continue_after_loop. A range whose base is not an ancestor of its head stops with code 2
+    unless allow_diverged_base. Raises CrossReviewError with an exit code;
     run_dir is attached once it exists.
     """
     ensure_not_nested(env)
@@ -2562,6 +2570,8 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         except (OSError, RuntimeError) as exc:
             raise CrossReviewError(EXIT_INVALID_INPUT, "review gap: unreadable selected file") from exc
         warning = range_base_warning(repo, info)
+        if warning and not allow_diverged_base:
+            raise CrossReviewError(EXIT_INVALID_INPUT, warning)
         if warning:
             print("cross-review: %s" % warning, file=sys.stderr)
         brief_data += format_target(repo, info).encode("utf-8")
@@ -2595,21 +2605,28 @@ def run_review(reviewer: Optional[str], repo: Path, brief: Path, model: Optional
         if not review.strip():
             raise CrossReviewError(EXIT_INVALID_INPUT, "the previous review.md is empty")
         previous_ids = list(dict.fromkeys(item["id"] for item in read_findings(review)))
+        previous_mode = _run_mode(followup, previous_meta)
+        verdicts = read_verdicts(review, previous_mode if previous_mode in VERDICT_AXES
+                                 else "implementation")
+        # No finding to decide on: PASS alone needs no file, an UNASSESSED gap needs its text.
+        values = set() if previous_ids else set(verdicts.values())
+        clean = values == {"PASS"}
+        unassessed = "UNASSESSED" in values and values <= {"PASS", "UNASSESSED"}
         if dispositions is None:
-            previous_mode = _run_mode(followup, previous_meta)
-            verdicts = read_verdicts(review, previous_mode if previous_mode in VERDICT_AXES
-                                     else "implementation")
-            if previous_ids or any(value != "PASS" for value in verdicts.values()):
+            if not clean:
                 raise CrossReviewError(
                     EXIT_INVALID_INPUT, "--followup needs --dispositions unless every verdict of "
                     "the previous review is PASS and it has no findings%s"
-                    % ("; it has: %s" % ", ".join(previous_ids) if previous_ids else ""))
+                    % ("; it has: %s" % ", ".join(previous_ids) if previous_ids else
+                       "; it has no findings but an UNASSESSED verdict: say in the file, "
+                       "without rows, what changed about it" if unassessed else ""))
             disposition_text = "none: the previous round had no findings"
         else:
             disposition_text = _read_brief(dispositions, "dispositions").decode("utf-8")
             if not disposition_text.strip():
                 raise CrossReviewError(EXIT_INVALID_INPUT, "the dispositions file is empty")
-            for warning in validate_dispositions(disposition_text, previous_ids):
+            for warning in validate_dispositions(disposition_text, previous_ids, clean,
+                                                 unassessed):
                 print("cross-review: %s" % warning, file=sys.stderr)
         streak = loop_streak(previous_meta, review, disposition_text)
         extra["loop"] = {"round": round_no, "streak": streak}
@@ -2893,6 +2910,8 @@ def _main(argv, env) -> int:
         run.add_argument("--no-material", action="store_true",
                          help="a --followup round drops the materials of the previous round")
         run.add_argument("--continue-after-loop", action="store_true")
+        run.add_argument("--allow-diverged-base", action="store_true",
+                         help="review a range whose base is not an ancestor of its head")
         run.add_argument("--pass-env", action="append", default=[], metavar="NAME")
         resume = sub.add_parser("resume", help="ask a follow-up in the same session")
         resume.add_argument("--run-dir", required=True, type=Path)
@@ -2920,7 +2939,8 @@ def _main(argv, env) -> int:
                                  materials=args.material,
                                  continue_after_loop=args.continue_after_loop,
                                  drop_materials=args.no_material, fast=args.fast,
-                                 excludes=args.exclude, host_context=args.host_context)
+                                 excludes=args.exclude, host_context=args.host_context,
+                                 allow_diverged_base=args.allow_diverged_base)
         else:
             run_dir = resume_review(args.run_dir, args.prompt, env, pass_env=args.pass_env,
                                     host_context=args.host_context)

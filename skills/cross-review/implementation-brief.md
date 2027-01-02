@@ -14,8 +14,10 @@ The spec defines required behavior, and the plan defines the agreed tasks and co
 Pass both paths to the runner as `--spec` and `--plan`, which appends their content hashes,
 and tell the reviewer to read them before any code. For a change made from conversation
 requests with no spec or plan, set both to `none` and fill `Requirement sources
-(conversation)` with the user's requests and decisions, verbatim or closely; the
-fingerprint then needs no document hashes. Only a
+(conversation)` with quotes only: the user's requests and decisions, each with its date. Your
+own reading of them goes into `Host interpretation`, never among the quotes. A finding that
+the reviewer marks as resting only on that reading leads to a question to the user or a
+corrected brief. The fingerprint then needs no document hashes. Only a
 Codex reviewer may read files outside the repository root; for any other embed the
 full content of any source stored there, under its path. Copy into the brief the repository rules from
 `AGENTS.md` that bear on the review.
@@ -31,8 +33,8 @@ exclusions to the brief, so do not repeat them. Fill the boundary fields by hand
 Boundary check for `range BASE..HEAD`: BASE must be an ancestor of HEAD. Run `git
 merge-base --is-ancestor BASE HEAD`; exit `1` means the branch lags the base, and the
 diff from the base tip shows the base's own changes as deletions. Then take
-`git merge-base BASE HEAD` as BASE and name that in the round report (the runner prints
-the same on stderr), or merge the base into the branch first. A merge base chosen this way
+`git merge-base BASE HEAD` as BASE and name that in the round report, or merge the base into
+the branch first (the runner exits `2` with the same advice). A merge base chosen this way
 for the pair of SHAs in hand is the check's result, not a guess of the target branch.
 
 List hunks inside the boundary that this session did not make (the user's or another
@@ -80,8 +82,10 @@ repository, so for any other embed the diff in the brief too, after the secret s
 The first round has `Round scope: none`. The automatic round after accepted fixes reviews
 the delta of the fixes (SKILL.md, step 8): fill `Round scope` with the range of the delta,
 `--target range <head the reviewers saw>..<new head>` or `--target working-tree <that
-head>`, and the IDs of the findings it closes. A full-target round says `full target` and
-why.
+head>`, and the IDs of the findings it closes. When the change came from a suggestion or the
+user's request and not from a finding, name that source in place of the IDs and invent none.
+A full-target round says `full target` and why. After a merged base ([rounds.md](rounds.md))
+the field also names the merged PRs.
 
 ## Short brief
 
@@ -115,7 +119,12 @@ repository."
     Read the requirement sources first, in this order: <spec>, <plan>. Only then inspect
     the diff and the code it touches.
 
-    Requirement sources (conversation): <the user's requests and decisions, numbered> | none
+    Requirement sources (conversation): <quotes of the user's requests and decisions,
+    numbered, each with its date> | none
+    Host interpretation: <how the host understood the quotes> | none
+    Judge the requirements by the quotes. You may dispute the interpretation; when a finding
+    rests only on it, say so in the finding's Issue.
+    Requirements changed since the previous round: <what and why> | none
 
     Foreign changes in scope (not under review): <file:line - the user's or another
     session's edit> | none
@@ -153,9 +162,14 @@ repository."
     for any reviewer but Codex> | none
     Applies on: <sha or tree state the diff applies to> | none
     Resulting files: <where to read the files as they will be after the diff> | none
-    Round scope: none | full target (<why>) | delta <base>..<head> closing <finding IDs>
+    Round scope: none | full target (<why>) | delta <base>..<head> closing <finding IDs>,
+    or from <suggestion or user's request> | interaction with merged <PRs> only (<why>)
     On a delta round: review only the delta. Confirm that each listed finding is closed
     and that the delta added no defect; do not raise findings outside the delta.
+    Merged into the branch since the previous round: <PRs> | none
+    Check how the change interacts with them, in particular whether the rules and guards
+    they brought also hold for the new code of the branch. On an interaction round check
+    only that, not the whole diff again.
     Risk level and domain focus: <low | medium | high, with domains such as security,
     data, API compatibility, concurrency, frontend> | none
     Known review gaps: <gaps> | none
@@ -184,7 +198,9 @@ A later round of the same target uses the same brief, refreshed for the current
 fingerprint, and runs with `--followup <previous-run-dir> --dispositions <file>`. After
 accepted fixes the boundary is the delta by default (see "Round scope"); on a full-target
 round with uncommitted fixes the boundary stays `--target working-tree BASE`; the runner rehashes
-the previous round's `--spec` and `--plan` paths. The
+the previous round's `--spec` and `--plan` paths. After a round with every verdict PASS and
+no findings leave `--dispositions` out; with no findings but an UNASSESSED verdict the file
+says in plain text what changed about that gap, with no rows. Otherwise the
 dispositions file lists each prior finding's ID, decision from the intake record, reason
 and author. `(host, <intake skill>: <decision>)` identifies intake decisions and
 `(host, own judgment)` identifies decisions made directly by the host. The short form

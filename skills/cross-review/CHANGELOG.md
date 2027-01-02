@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Each heading ends with the repository release that shipped the version.
 
+## [0.0.33] - 2027-01-02 - [0.0.128]
+
+### Added
+
+1. `rounds.md` says what round follows after the base is merged into a reviewed branch: the full range, or a narrower check of the interaction when nothing overlaps; an earlier clean result never replaces it (ihororlovskyi/skills-aiassist#492).
+2. `rounds.md` covers a requirement that changes while a round runs: no edits under a working reviewer, whom to stop, what the next round covers, and how the interrupted one counts (ihororlovskyi/skills-aiassist#523).
+3. The brief keeps the user's dated quotes in `Requirement sources (conversation)` and the host's reading in `Host interpretation`, and names the requirements changed since the previous round (ihororlovskyi/skills-aiassist#506).
+4. `--allow-diverged-base` reviews on purpose a range whose base is not an ancestor of its head (ihororlovskyi/skills-aiassist#596).
+
+### Changed
+
+1. **Breaking:** `--target range BASE..HEAD` exits with code 2 before the reviewer starts when BASE is not an ancestor of HEAD; before, it only warned. Step 3 asks for `git fetch` before a round on a branch to be merged (ihororlovskyi/skills-aiassist#596).
+2. On the short path an accepted Critical or Important finding starts the next round, and a stated round count or goal wins over the one round (ihororlovskyi/skills-aiassist#466).
+3. The body of `SKILL.md` is under 500 lines again: the list of reference files is gone, since the steps link each of them.
+
+### Fixed
+
+1. A dispositions file without rows after a clean round gets an error that says to omit `--dispositions`; after a round with no findings and an `UNASSESSED` verdict it is accepted and its text goes to the reviewer. The brief guide says what `Round scope` holds when the change came from a suggestion or the user's request (ihororlovskyi/skills-aiassist#464).
+2. A verdict with a short note in parentheses between its name and the separator is read, and the review method asks for the note after the value (ihororlovskyi/skills-aiassist#583).
+
 ## [0.0.32] - 2026-12-31 - [0.0.127]
 
 ### Added

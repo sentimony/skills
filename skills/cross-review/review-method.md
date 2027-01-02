@@ -16,6 +16,8 @@ Review method:
   Otherwise give PASS, name what it rests on, and record the gap under Review gaps.
   Host evidence closes a gap when the brief gives the command and its output; a claim
   without them does not. "No comments" without verdicts is incomplete.
+- Put a note on a verdict after its value (`Scope compliance: PASS (docs only)`), never
+  between the name and the colon.
 - Report `Independence: independent`.
 - Keep reviewer uncertainty, self-contradiction, or a product or architecture
   decision visible for the party handling the findings; do not settle it.

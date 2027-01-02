@@ -16,7 +16,11 @@ one changed line or letting the reviewer open neighbours. The differences follow
 2. The brief limits the reviewer to the changed files and their direct neighbours (files
    they reference or import and files in the same directory) and tells it not to search
    the whole repository.
-3. One round, with no automatic follow-up round; the user may ask for another.
+3. One round when the result is clean or has only Minor findings; the user may ask for
+   another. An accepted Critical or Important finding starts the next round by itself, as in
+   [rounds.md](rounds.md). A round count or a goal the user states ("N rounds", "3x0") wins
+   over the one round. "Merge if the review passes" means a result on the tree that gets
+   merged: after fixes it needs a new round.
 4. A round with findings goes through review intake as usual; a round with none records
    `Review intake: <skill or host> - 0` without invoking the skill.
 5. The report starts with `Short path: <N> changed lines in <files>`.
