@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.0.30] - 2027-01-02 - [0.0.128]
+
+### Changed
+
+1. Step 1, `candidates.md` and `approval.md`: run `session_events.py` and `note_gate.py` by their path without `cd`, which could move the session's working directory into the skill; `-B` keeps `session_events.py` from leaving `__pycache__` there (ihororlovskyi/skills-aiassist#460).
+2. Triage first checks for candidates after the last `Learnings:` report and offers an ordinary record when there are any; it never starts the record itself (ihororlovskyi/skills-aiassist#444).
+3. Steps 1 and 10: events omitted by `--limit` are read or named as a gap; the report gives the range of session records, the skipped events with the reason, and one line per repository (ihororlovskyi/skills-aiassist#564).
+4. Triage step 1 checks a recipe for completeness against the code and names the gaps in the item; step 4 reconciles the group counts with the files and offers an independent review for a PR with a recipe that changes a live or shared environment (ihororlovskyi/skills-aiassist#499).
+5. Step 7, triage step 6 and the Security Model: a recipe that creates files or starts a server is checked in a temporary detached worktree, on a free port when the recipe allows it, stopping only its own process; a costly check may be replaced by `not checkable` or a successful run from this session; changes by others are reported and left alone (ihororlovskyi/skills-aiassist#501).
+
 ## [0.0.29] - 2026-12-31 - [0.0.127]
 
 ### Added
