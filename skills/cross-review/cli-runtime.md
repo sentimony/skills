@@ -92,7 +92,7 @@ Call the runner by the absolute path of `scripts/cross_review.py` inside the ins
       --repo <repo-root> --brief <brief-file> [--host-context <trusted-host-json>] [-m <id>] \
       [-e low|medium|high|xhigh] [--fast | --no-fast] \
       [--target range <BASE>..<HEAD> | --target tree <REV> | --target working-tree [<BASE>]] \
-      [--exclude <path>]... \
+      [--allow-diverged-base] [--exclude <path>]... \
       [--plan <path>] [--spec <path>] [--material <file>]... [--no-material] \
       [--followup <previous-run-dir> [--dispositions <file>] [--continue-after-loop]] \
       [--pass-env <NAME>]...
@@ -191,9 +191,11 @@ the whole computed target, goes into the `run.log` header.
 
 For `range BASE..HEAD` the runner also runs `git merge-base --is-ancestor BASE HEAD`. When BASE
 is not an ancestor, a branch that lags the base shows the base's own changes as deletions;
-the runner still runs and prints `cross-review: range base <sha> is not an ancestor of
-<sha> (merge base <sha>): ...` on stderr. Put that line in the round report, then rerun
-from the merge base, or merge the base into the branch first.
+the runner exits `2` before the reviewer starts, with `cross-review: range base <sha> is not
+an ancestor of <sha> (merge base <sha>): ...` on stderr. Run from the merge base and name it
+in the round report, or merge the base into the branch first. Only for a deliberate review of
+such a range (the delta of an amended commit, say) pass `--allow-diverged-base`: the runner
+prints the same line and runs; put it in the round report.
 
 ### Incomplete result
 
@@ -270,7 +272,10 @@ findings; an unreadable previous run or an empty dispositions file is invalid in
 ` - ` outside parentheses. A row without one
 stays valid as `author unknown`, a malformed author is invalid input, and both the rows without
 an author and the previous finding IDs without a row are named on stderr. A file
-without disposition rows is invalid input; the error lists the IDs of the previous review.
+without disposition rows is accepted, and its text passed on, only when the previous review
+has no findings and every verdict is PASS or UNASSESSED, at least one of them UNASSESSED.
+Otherwise it is invalid input; the error lists the IDs of the previous review, or says to omit
+`--dispositions` when that review was clean.
 
 The runner counts rounds in a row with accepted Critical or Important findings per file, from
 the finding-contract lines (`ID:`, `Severity:`, `Location or context:`) of the previous
@@ -638,7 +643,7 @@ other than `never`; only `codex exec` was observed as a host.
 | --- | --- | --- |
 | 0 | `review.md` holds a non-empty answer | check completeness, then run review intake |
 | 2 | Review gap or policy UNAVAILABLE | report the gap and stop without retry or fallback |
-| 2 | Other invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root; for `voice`, an unusable `--run-dir` or a negative number | fix the invocation once; otherwise report unavailable |
+| 2 | Other invalid input: unknown agent, effort outside the fixed set, empty or option-like model, missing repository, invalid `--target`, `--exclude`, or `--pass-env`, a range base that is not an ancestor of its head (no `--allow-diverged-base`), `--fast` with an agent other than Codex, unreadable `--plan`, `--spec` or `--material`, a `--followup` round that stops on a review loop (no `--continue-after-loop`), a plan brief with an empty required section, unusable `--followup` or `--dispositions`, a Codex trust path that cannot be determined or holds a control character, missing or non-UTF-8 brief, empty prompt, unsafe run root, or a failure to create the run root; for `voice`, an unusable `--run-dir` or a negative number | fix the invocation once; otherwise report unavailable |
 | 20 | `CROSS_REVIEW_DEPTH` is set: this process is already a reviewer | perform the review yourself; never retry delegation |
 | 21 | reviewer CLI not found or not executable | report unavailable and apply the fallback |
 | 22 | reviewer exited non-zero, `agy` reported a status other than `SUCCESS`, or Pi or OpenCode reported an error, or a runtime I/O failure after the run directory exists | report unavailable with the cause from `run.log`; partial output is no review |

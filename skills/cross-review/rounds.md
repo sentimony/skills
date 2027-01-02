@@ -12,7 +12,9 @@ Automatic rounds:
   `run --followup` with a new fingerprint and the previous findings with their
   dispositions. With several reviewers, each follows up on its own previous run, and its
   dispositions file lists its own findings. A reviewer whose previous round was clean (every
-  verdict PASS, no findings) needs no dispositions file. When it reviews a delta that closes
+  verdict PASS, no findings) needs no dispositions file. When it had no findings but an
+  UNASSESSED verdict, the file has no rows: it says in plain text what changed about that gap,
+  and invents no ID. When a reviewer with a clean round reviews a delta that closes
   another reviewer's findings, its `Round scope` names the range without the foreign IDs, and
   the text of those findings goes into the brief when it is needed.
 - **Count.** Every round of the target counts, including the first automatic one and
@@ -42,6 +44,17 @@ Automatic rounds:
   and the reason, and a clean delta round does not make the tree cross-reviewed in full:
   it lists the range each round covered (`Coverage: R1 <base>..<head1> full; R2
   <head1>..<head2> delta`).
+- **Merged base.** After the base is merged into a reviewed branch, an earlier clean result
+  does not cover the new tree, so it is no reason to skip the next round. That round covers
+  the full `--target range <new base>..<head>`. The brief names the merged PRs and asks the
+  reviewer to check the interaction, in particular whether the rules and guards the base
+  brought also hold for the new code of the branch. The same range may get a narrower task,
+  only that interaction and not the whole diff again, when all of these hold, and the round
+  report gives the reason: no conflict was resolved by hand; `git diff <base> <head> | git
+  patch-id --stable` gives the same ID before and after the merge; the merged changes touch no
+  file or contract of the branch (a script or contract that the branch's docs describe counts,
+  with no shared line too). A project rule or the user's word for a full repeat wins. The
+  target stays the same, so its round count goes on, and a goal has to be met on the new tree.
 - **Closing full round.** Before the target is called reviewed (a merge decision, or a goal
   of zero findings), run one round on the full target when more than three rounds saw only
   deltas, or when the fixes together changed more than half as many lines as the first
@@ -92,6 +105,24 @@ as it is written there (`R3-F1: accepted (host, received-review: ACCEPT) - fixed
 never your own label: the runner names every ID of that review that has no row. Add an accepted **Recurring
 findings** design decision as its own row with the same authorship convention.
 Place the author before the first ` - ` outside parentheses, which starts the explanation.
+
+## Changed requirements
+
+When the requirements in the brief changed between rounds, a corrected `Host interpretation`
+included, the next brief names what changed and why in `Requirements changed since the
+previous round`, and the round report repeats it to the user.
+
+### Requirement changed during a round
+
+1. Do not edit the tree until every reviewer that reads it has finished or been stopped.
+2. Stop the runners that still work when the change touches the reviewed files; otherwise wait
+   for them.
+3. Check the findings of the reviewers that finished against the new requirement, then pass
+   them through intake.
+4. The next round covers the full target with the new requirement in the brief. An interrupted
+   reviewer starts without `--followup`.
+5. The report has a line on the interrupted round: its reason, and that it counts as one round
+   of the target.
 
 ## Unchanged target
 

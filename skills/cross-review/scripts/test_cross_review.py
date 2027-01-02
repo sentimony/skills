@@ -3212,14 +3212,28 @@ class RangeAncestorTests(RunnerTestCase):
             self.assertIn(sha, warning)
         self.assertIn("not an ancestor", warning)
 
-    def test_run_review_prints_the_warning_on_stderr(self):
+    def run_range(self, *extra):
         stderr = io.StringIO()
-        with mock.patch.object(cr, "_execute", return_value=self.root), \
-                redirect_stderr(stderr):
-            cr.run_review("agy", self.repo, self.brief, None, None, self.env,
-                          target=["range", self.side + "..HEAD"])
-        self.assertIn("cross-review: range base %s is not an ancestor" % self.side,
-                      stderr.getvalue())
+        with mock.patch.object(cr, "_execute", return_value=self.root) as execute, \
+                mock.patch.object(cr, "_print_run"), redirect_stderr(stderr):
+            code = cr.main(["run", "-a", "agy", "--repo", str(self.repo), "--brief",
+                            str(self.brief), "--target", "range", self.side + "..HEAD", *extra])
+        return code, execute.called, stderr.getvalue()
+
+    def test_a_diverged_base_stops_before_the_reviewer_starts(self):
+        code, started, err = self.run_range()
+        self.assertEqual((code, started), (2, False))
+        for text in ("cross-review: range base %s is not an ancestor" % self.side,
+                     self.tip, "merge base %s" % self.root_sha,
+                     "review from the merge base or merge the base into the branch first"):
+            self.assertIn(text, err)
+
+    def test_a_diverged_base_runs_only_with_the_explicit_flag(self):
+        code, started, err = self.run_range("--allow-diverged-base")
+        self.assertEqual((code, started), (0, True))
+        self.assertIn("cross-review: range base %s is not an ancestor" % self.side, err)
+
+    def test_an_ancestor_base_runs_without_the_flag(self):
         stderr = io.StringIO()
         with mock.patch.object(cr, "_execute", return_value=self.root), \
                 redirect_stderr(stderr):
@@ -3280,6 +3294,38 @@ class ResultFieldTests(RunnerTestCase):
         self.brief.write_text("Review mode: implementation\n", encoding="utf-8")
         self.assertIn("result lacks Independence, verdict: Requirements/spec compliance",
                       self.run_antigravity("looks fine\n", reviewer="codex"))
+
+    def test_a_note_in_parentheses_before_the_separator_keeps_the_verdict(self):
+        axis = "Code/engineering quality"
+        line = axis + ": PASS"
+        for text, value in {
+            "3. %s (accuracy of the docs): **FINDINGS**, Minor only (F1, F2)." % axis: "FINDINGS",
+            "**%s (docs only):** UNASSESSED" % axis: "UNASSESSED",
+            "%s: FINDINGS (docs only)" % axis: "FINDINGS",
+            "| %s (docs only) | FINDINGS |" % axis: "FINDINGS",
+            "| %s | FINDINGS |" % axis: "FINDINGS",
+            "%s (PASS): FINDINGS" % axis: "FINDINGS",
+        }.items():
+            with self.subTest(line=text):
+                review = COMPLETE_RESULT.replace(line, text)
+                self.assertEqual(cr.read_verdicts(review)[axis], value)
+                self.assertEqual(cr.missing_result_fields(review), [])
+                row = cr.render_summary(review, "implementation", None, None,
+                                        Path("/run/review.md")).splitlines()[4]
+                self.assertEqual(row, "| FINDINGS | PASS | %s | UNASSESSED | 0 | 0 | 1 |" % value)
+
+    def test_a_note_never_supplies_the_verdict(self):
+        axis = "Code/engineering quality"
+        line = axis + ": PASS"
+        for text in ("%s (PASS)" % axis, "%s (PASS):" % axis, "%s (PASS): see below" % axis,
+                     "| %s (PASS) | |" % axis, "%s (docs only) PASS" % axis,
+                     "%s (docs only):\nPASS" % axis, "%s (docs\nonly): PASS" % axis,
+                     "%s (docs only: PASS" % axis, "%s (a) (b): PASS" % axis,
+                     "%s of the docs: PASS" % axis, "%s (%s): PASS" % (axis, "x" * 81)):
+            with self.subTest(line=text):
+                review = COMPLETE_RESULT.replace(line, text)
+                self.assertIsNone(cr.read_verdicts(review)[axis])
+                self.assertIn("verdict: " + axis, cr.missing_result_fields(review))
 
     def test_a_plan_review_is_checked_for_the_plan_verdicts(self):
         plan = ("Independence: independent\nSpec compliance: PASS\nScope compliance: PASS\n"
@@ -3667,6 +3713,55 @@ class RoundOptionTests(FakeCliCase):
         second, _ = self.run_codex(followup=first)
         self.assertIn("none: the previous round had no findings",
                       (second / "brief.md").read_text(encoding="utf-8"))
+
+    def test_a_file_without_rows_after_a_clean_review_says_to_leave_it_out(self):
+        first, _ = self.run_codex()
+        rows = Path(self._tmp.name) / "rows.md"
+        rows.write_text("No findings in round 1.\n", encoding="utf-8")
+        hint = "the previous round had no findings: omit --dispositions"
+        for review, hinted in ((self.CLEAN, True), ("looks fine\n", False),
+                               (review_with("ID: F1\nSeverity: Minor\n"), False)):
+            with self.subTest(review=review):
+                (first / "review.md").write_text(review, encoding="utf-8")
+                with self.assertRaises(cr.CrossReviewError) as caught:
+                    self.run_codex(followup=first, dispositions=rows)
+                self.assertEqual(caught.exception.code, 2)
+                self.assertEqual(caught.exception.message.endswith(hint), hinted)
+
+    def test_an_unassessed_review_without_findings_takes_a_file_without_rows(self):
+        first, _ = self.run_codex()
+        text = "No findings in round 1. The missing test output is in the brief now."
+        rows = Path(self._tmp.name) / "rows.md"
+        rows.write_text(text + "\n", encoding="utf-8")
+        gap = self.CLEAN.replace("concerns | PASS", "concerns | UNASSESSED")
+        (first / "review.md").write_text(gap, encoding="utf-8")
+        with self.assertRaises(cr.CrossReviewError) as caught:
+            self.run_codex(followup=first)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("say in the file, without rows", caught.exception.message)
+        second, _ = self.run_codex(followup=first, dispositions=rows)
+        self.assertIn("### Prior dispositions (author per row)\n\n" + text,
+                      (second / "brief.md").read_text(encoding="utf-8"))
+
+    def test_a_file_without_rows_needs_readable_verdicts_and_no_findings(self):
+        first, _ = self.run_codex()
+        rows = Path(self._tmp.name) / "rows.md"
+        rows.write_text("No findings in round 1.\n", encoding="utf-8")
+        gap = self.CLEAN.replace("concerns | PASS", "concerns | UNASSESSED")
+        scope = "Scope compliance | PASS"
+        self.assertIn(scope, gap)
+        for name, review in {
+            "missing verdict": gap.replace(scope, "Scope compliance | "),
+            "FINDINGS without an ID": gap.replace(scope, "Scope compliance | FINDINGS"),
+            "a finding": gap + "\nFindings:\nID: F1\nSeverity: Minor\n",
+            "a finding without an ID": gap + "\nFindings:\nSeverity: Minor\n",
+        }.items():
+            with self.subTest(name):
+                (first / "review.md").write_text(review, encoding="utf-8")
+                with self.assertRaises(cr.CrossReviewError) as caught:
+                    self.run_codex(followup=first, dispositions=rows)
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("has no `ID: decision (author)` rows", caught.exception.message)
 
     def old_run(self, **changes):
         """A finished run with the header form of 0.0.28: the mode is always unspecified."""

@@ -43,6 +43,7 @@ that indentation, or the runner does not see its `##` headings.
 
     Read the requirement sources first, in this order: <spec>, <behavioral specs>, then
     <plan>. Only then inspect the repository code the plan touches.
+    Requirements changed since the previous round: <what and why> | none
 
     Repository rules:
     <rules copied from AGENTS.md>
