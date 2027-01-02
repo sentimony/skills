@@ -48,8 +48,9 @@
 ```
 
 2. Include optional `supersedes` or `conflict` as in [notes](notes.md). Omit
-   suspicious material before writing anything. Verify each file from the trusted
-   skill directory with `python3 -I -B scripts/note_gate.py check ROOT NAME`.
+   suspicious material before writing anything. Verify each file with the script
+   of the trusted skill directory, by its path and without `cd`:
+   `python3 -I -B <skill-dir>/scripts/note_gate.py check ROOT NAME`.
    ROOT is the absolute physical project root. NAME is the basename including
    extension. Pass arguments literally. A digest binds every byte of this draft.
    Failure blocks use. For a failed new draft, while
@@ -90,7 +91,7 @@
    applies, repeat the evidence, rewind, secret, budget and deduplication checks,
    and compare the current check result with the digest shown. Stop on change.
    With the previously approved digest run
-   `python3 -I -B scripts/note_gate.py activate ROOT NAME DIGEST`.
+   `python3 -I -B <skill-dir>/scripts/note_gate.py activate ROOT NAME DIGEST`.
    This single approved write appends the rule and target in the notes format,
    preserving existing bytes. It refuses possible nested imports, rechecks the
    mask and digest under the lock and replaces the active file atomically.

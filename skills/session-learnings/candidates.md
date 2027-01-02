@@ -32,8 +32,9 @@ Target: <file and section>
 
 ## The session events script
 
-`python3 scripts/session_events.py`, run from this skill's directory, is read-only: it reads one
-transcript and prints bounded excerpts. It masks recognized credential fields,
+`python3 -B <skill-dir>/scripts/session_events.py`, run by its path without `cd`, is read-only:
+it reads one transcript and prints bounded excerpts (`-B` keeps Python from writing
+`__pycache__` into the skill). It masks recognized credential fields,
 headers, URL credentials, signed parameters, common token shapes and private keys
 before truncation. Skip ambiguous fragments and personal data in every destination.
 
@@ -81,7 +82,7 @@ day (several are listed, exit 3; none, exit 4);
    (default 2, up to 300 characters each): the text for the `Quote`, masked and with whitespace
    collapsed, so skip quotes whose meaning depends on lost line breaks.
 4. `--limit <n>` keeps the newest n rows per list (default 40); an omission is reported on
-   stderr. A Codex rollout is reshaped to the same form; its shell function name and exit-code
+   stderr as `limits:`, and step 1 says what to do then. A Codex rollout is reshaped to the same form; its shell function name and exit-code
    wording are matched loosely, so check a Codex row against `--around` before quoting it.
 
 An event listed here is a lead, not a candidate: it still needs a `Quote` from the record,
